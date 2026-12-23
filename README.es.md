@@ -1,26 +1,75 @@
 <p align="center"><img src="assets/logo.svg" width="110" alt=""></p>
 
-# Rīdā
+<h1 align="center">Rīdā</h1>
 
-Un lector de documentos para Windows, escrito desde cero en C99. Sin librerías,
-sin frameworks y sin entorno de ejecución: solo un compilador de C y lo que
-Windows ya trae.
+<p align="center">Un lector de documentos ligero para Windows, escrito desde cero en C99.<br>
+EPUB, PDF, DjVu y Word. Sin librerías, sin frameworks, sin entorno de ejecución.</p>
 
-[Read in English](README.md)
+<p align="center"><a href="docs/tour.es.md">Recorrido</a> · <a href="#compilar">Compilar</a> · <a href="#crear-complementos">Crear complementos</a> · <a href="README.md">English</a></p>
+
+![Biblioteca](docs/images/library.png)
+
+## Qué hace
 
 - **Abre** EPUB 2 y 3, PDF, DjVu y Word (docx). Cada formato es un complemento;
   solo descargas los que usas.
 - **Rápido.** Los archivos se abren leyendo su índice, no su contenido. Las
   páginas se dibujan por partes en otros hilos, y solo lo que está en pantalla.
   Usa la tarjeta gráfica que más conviene, la que elijas o el procesador.
+- **Encuentra tus documentos** en las carpetas que elijas o en todo el equipo,
+  sin las que dejes fuera.
 - **A tu gusto.** Color de la hoja, contraste, brillo y calidez; cualquier fuente,
   también las que añadas; una o dos páginas, desplazando o página a página.
 - **Recuerda.** Posición, marcadores, subrayados, notas y tiempo de lectura. Todo
-  se queda en tu ordenador.
+  se queda en tu equipo.
 - **Ampliable.** Temas, idiomas, formatos y extensiones se buscan, instalan,
   actualizan y desactivan desde la propia aplicación.
 
-[Cosas que conviene saber](docs/using.md) (en inglés): carpetas, búsquedas web propias, tarjetas gráficas.
+| | |
+|---|---|
+| ![Índice](docs/images/reader-contents.png) | ![Estilo de lectura](docs/images/reader-style.png) |
+| Índice plegable, marcadores y subrayados | Colores, luz, disposición y texto |
+| ![Dibujo](docs/images/reader-draw.png) | ![Citas](docs/images/quotes.png) |
+| Dibuja sobre cualquier página | Listas de citas de todos tus documentos |
+| ![Búsquedas web](docs/images/reader-web.png) | ![Carpetas](docs/images/browser.png) |
+| Tus propias búsquedas web | Un explorador que enseña lo que hay dentro |
+
+Todas las vistas, una a una: [recorrido por Rīdā](docs/tour.es.md).
+
+## Por qué sin dependencias
+
+Un EPUB es una página web metida en una caja, y lo habitual es incluir un navegador
+entero con el lector. Rīdā tiene su propio motor, con lo que usan los documentos y
+nada más: sin scripts, sin red y sin animaciones. Lo mismo pasa con el PDF, las
+fuentes, las imágenes y la interfaz. El programa ocupa alrededor de 1,4 MB, y todo
+lo que hace se puede leer en este repositorio.
+
+Qué funciona de CSS, qué no y por qué: [docs/css-support.md](docs/css-support.md) (en
+inglés).
+
+## Teclas
+
+| Tecla | Hace |
+|---|---|
+| Ctrl+O, Ctrl+L, Ctrl+, | abrir un archivo, biblioteca, ajustes |
+| Ctrl+F, F3, Mayús+F3 | buscar, siguiente, anterior |
+| Ctrl+A, Ctrl+C | seleccionar todo, copiar |
+| Ctrl+D | poner un marcador |
+| Ctrl+B, Ctrl+T | panel lateral, estilo de lectura |
+| Ctrl+G | ir a una página |
+| Alt+Izquierda | volver a donde estabas antes de seguir un enlace |
+| Ctrl+rueda, Ctrl+0 | zoom o tamaño del texto, tamaño normal |
+| Espacio, Av Pág, flechas | moverse |
+| F11 | pantalla completa |
+
+Las extensiones añaden las suyas: Ctrl+M guarda una nota, Ctrl+Q una cita y
+Ctrl+Mayús+D dibuja.
+
+## Privacidad
+
+No hay cuentas, y no se mide ni se envía nada. Rīdā usa la red para leer el catálogo
+de complementos y sus páginas, y para descargar los que instalas. Las búsquedas web
+se abren en tu navegador, y solo cuando pulsas el botón.
 
 ## Compilar
 
@@ -32,10 +81,21 @@ build.bat
 build\release\Rida.exe
 ```
 
+`build.bat debug app`, `build.bat pdf` o `build.bat tests` compilan solo eso. Los
+programas de `build\release\tests` comprueban todo lo que se puede comprobar sin una
+ventana.
+
 ## Crear complementos
 
-Las guías están en inglés, en [docs](docs): temas e idiomas (un archivo JSON, sin
-programar), extensiones, formatos y cómo publicarlos.
+Las guías están en inglés:
+
+| | |
+|---|---|
+| [Temas e idiomas](docs/themes-and-languages.md) | un archivo JSON, sin programar |
+| [Extensiones](docs/extensions.md) | una DLL que reacciona a lo que pasa y añade órdenes, vistas, dibujos y ajustes |
+| [Referencia de la API](docs/api-extensions.md) | cada evento, función y control |
+| [Formatos](docs/formats.md) | una DLL que enseña a Rīdā a abrir algo nuevo, con su referencia |
+| [Cómo publicar](docs/publishing.md) | un pull request; el resto es automático |
 
 ## Licencia
 

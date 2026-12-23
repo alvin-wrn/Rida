@@ -1,0 +1,106 @@
+# A tour of Rīdā
+
+The books in the pictures are samples made for them, with works in the public
+domain.
+
+## The first time
+
+![First steps](images/setup.png)
+
+Rīdā comes with no language, theme or format inside: you choose them here, and only
+those are downloaded. You can add or remove them later.
+
+## Library
+
+![Library](images/library.png)
+
+Every document in the folders you choose, with its cover and how far you are. The
+shelves at the left fill themselves: what you are reading, what you have not
+started, what you left half way. Sort by title, author, date or size, in either
+direction.
+
+The round **i** on a cover, or the right button, opens its page:
+
+![Page of a book](images/book.png)
+
+Correct its title and author, add a series, tags or a comment, rename the file or
+move it. What you write is kept by Rīdā; the document itself is never modified.
+
+![Statistics](images/statistics.png)
+
+**Statistics** counts only the time in which you are really reading, and never
+leaves your computer. It can be turned off.
+
+## Choosing folders
+
+![Folder browser](images/browser.png)
+
+Type a path, or walk through the folders. The panel at the right shows what is
+inside before you include it. A folder can also be left out, and that always wins.
+
+![Library settings](images/settings-library.png)
+
+## Reading
+
+![Reader](images/reader.png)
+
+Click the page to hide everything but the text, and again to bring it back. The
+label at the top says what kind of file it is and where; press a part of the path to
+open that folder.
+
+![Contents](images/reader-contents.png)
+
+The side panel has the contents, which fold and can be searched, the bookmarks and
+the highlights, plus the tabs of your extensions.
+
+![Reading style](images/reader-style.png)
+
+**Reading style** changes the colour of the page, its light and warmth, one or two
+pages, and in books that adapt, the font, its size and the spacing.
+
+## With a piece of text
+
+Select something and a bar appears: copy, find, search the web, read aloud,
+highlight in four colours, and what your extensions add.
+
+![Web searches](images/reader-web.png)
+
+The arrow beside the globe shows [your own searches](using.md#searching-the-web),
+those that suit that text.
+
+## Notes, quotes and drawing
+
+Three extensions, for whoever wants them.
+
+![A note](images/reader-note.png)
+![All the notes](images/notes.png)
+
+**Notes** are about a passage, a page or a whole document, with a title, a comment
+and a colour. A mark in the margin opens them.
+
+![Adding to a list](images/reader-quote.png)
+![Lists of quotes](images/quotes.png)
+
+**Quotes** keeps passages from every document in lists of your own.
+
+![Drawing](images/reader-draw.png)
+
+**Draw** paints over the pages and writes notes about an area. What you draw stays
+on the same words when the font or the window changes, and until you delete it.
+
+## Add-ons
+
+![Add-ons](images/addons.png)
+![Page of an add-on](images/addon-page.png)
+
+Formats, themes, languages and extensions, each with its own page. They can be
+turned off without removing them. [Making one](extensions.md) takes a JSON file or a
+small DLL.
+
+## Settings
+
+![Appearance](images/settings-appearance.png)
+![Web search](images/settings-web.png)
+![Performance](images/settings-performance.png)
+
+What each one does is in [things worth knowing](using.md).

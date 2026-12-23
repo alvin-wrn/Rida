@@ -28,6 +28,21 @@ typedef struct Job {
 static Cover covers[SLOTS];
 static int running;
 
+/* A picture a little narrower than the page leaves a strip of paper at each side.
+ * Returns how wide it is, 0 if the page is anything else. */
+static int strip(const Job *j) {
+    int n = 0;
+    for (; n < j->w / 10; n++)
+        for (int y = 0; y < j->h; y++)
+            if ((j->px[y * j->w + n] & j->px[y * j->w + j->w - 1 - n]) != 0xFFFFFFFF) goto end;
+end:
+    if (!n || n == j->w / 10) return 0;
+    /* text has paper all around; a picture reaches its edges from top to bottom */
+    int drawn = 0;
+    for (int y = 0; y < j->h; y++) drawn += j->px[y * j->w + n + 1] != 0xFFFFFFFF && j->px[y * j->w + j->w - 2 - n] != 0xFFFFFFFF;
+    return drawn * 10 > j->h * 9 ? n + 2 : 0;
+}
+
 static void work(void *arg) {
     Job *j = arg;
     const RidaFormat *f = format_for(j->ext);
@@ -49,6 +64,14 @@ static void work(void *arg) {
             for (int i = 0; i < j->w * j->h; i++) j->px[i] = 0xFFFFFFFF;
             RidaTile t = {scale, 0, 0, j->w, j->h, j->px, j->w, &j->cancel};
             j->ok = f->render(d, 0, &t) == RIDA_OK;
+            int side = j->ok ? strip(j) : 0;
+            if (side) { /* larger, so that the picture fills all of it */
+                t.scale = scale * (float)j->w / (float)(j->w - 2 * side);
+                t.x = (int)((pi.width * t.scale - (float)j->w) / 2);
+                t.y = K_MAX((int)((K_MIN(pi.height * scale, (float)j->h) * t.scale / scale - (float)j->h) / 2), 0);
+                for (int i = 0; i < j->w * j->h; i++) j->px[i] = 0xFFFFFFFF;
+                j->ok = f->render(d, 0, &t) == RIDA_OK;
+            }
         }
     }
     f->close(d);

@@ -2,7 +2,8 @@
 
 An extension is a DLL that exports one function. The whole interface is in
 [`sdk/include/rida/extension.h`](../sdk/include/rida/extension.h), which is
-commented; `plugins/extensions` has complete examples.
+commented; `plugins/extensions` has complete examples. This is the guide; every
+function, one by one, is in the [reference](api-extensions.md).
 
 ```c
 #include "rida/extension.h"
@@ -162,6 +163,7 @@ a copy of what you cannot read instead of writing over it, and say so.
 
 A document can be renamed or moved: `RIDA_EVENT_DOCUMENT_MOVED` has the path it had in
 `text`. Never write to the documents.
+
 ## Rules
 
 - Everything runs on the UI thread. Anything that may take more than a couple of

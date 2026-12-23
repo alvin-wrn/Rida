@@ -40,7 +40,7 @@ static void card(const LibItem *it, R r) {
         ui_icon(r_top(&c, 44), ICON_FILE, 34, theme.muted);
         ui_text(c, label, FONT_STRONG, theme.muted, UI_CENTER);
     }
-    if (h > 0.01f) {
+    if (h > 0.01f || over) { /* over: a tap presses before anything has appeared */
         ui_fill(r_inset(info, 2, 2), ui_alpha(theme.raised, h * 0.94f), 9);
         ui_fill(r_inset(star, 2, 2), ui_alpha(theme.raised, h * 0.94f), 9);
         if (over && ui_icon_button(ui_id("lib.info", id), r_inset(info, 2, 2), ICON_INFO, T(DETAILS), 0)) app_show_book(b);

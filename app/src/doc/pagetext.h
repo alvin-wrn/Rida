@@ -37,6 +37,7 @@ void pagetext_free(PageText *t);
 typedef struct TextPos { int page, run, ch; } TextPos;
 int textpos_compare(TextPos a, TextPos b);
 /* Position nearest to a point of the page. *exact says if it is over text. */
+/* exact, if it is not NULL: whether the point is on the text itself */
 TextPos pagetext_hit(const PageText *t, float x, float y, int *exact);
 void pagetext_word(const PageText *t, TextPos p, TextPos *a, TextPos *b);
 /* The whole line under a position. */

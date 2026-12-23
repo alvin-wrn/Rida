@@ -27,7 +27,8 @@ apart by themselves.
 
 Copy `plugins/languages/en` to `plugins/languages/<id>` and translate
 `strings.json`. Leave the keys and the `{0}` `{1}` marks as they are; the order
-of the marks may change. What is missing stays in English. To check it:
+of the marks may change. There is no language inside the app to fall
+back on: a text that is missing shows as its key, in lower case. To check it:
 
 ```
 build.bat tools

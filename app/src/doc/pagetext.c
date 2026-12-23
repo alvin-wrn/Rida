@@ -160,7 +160,7 @@ TextPos pagetext_hit(const PageText *t, float x, float y, int *exact) {
     TextPos p = {t->page, 0, 0};
     float best = 1e30f;
     int run = -1;
-    *exact = 0;
+    if (exact) *exact = 0;
     for (int i = 0; i < t->n; i++) {
         const TextRun *r = &t->runs[i];
         float dx = x < r->x ? r->x - x : x > r->x + r->w ? x - r->x - r->w : 0;
@@ -170,7 +170,7 @@ TextPos pagetext_hit(const PageText *t, float x, float y, int *exact) {
     }
     if (run < 0) return p;
     const TextRun *r = &t->runs[run];
-    *exact = best == 0;
+    if (exact) *exact = best == 0;
     p.run = run;
     p.ch = r->w > 0 ? K_CLAMP((int)((x - r->x) / r->w * (float)r->chars + 0.5f), 0, r->chars) : 0;
     return p;

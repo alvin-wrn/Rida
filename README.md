@@ -1,17 +1,23 @@
 <p align="center"><img src="assets/logo.svg" width="110" alt=""></p>
 
-# Rīdā
+<h1 align="center">Rīdā</h1>
 
-A document reader for Windows, written from scratch in C99. No libraries, no
-frameworks, no runtime: only a C compiler and what Windows already has.
+<p align="center">A light document reader for Windows, written from scratch in C99.<br>
+EPUB, PDF, DjVu and Word. No libraries, no frameworks, no runtime.</p>
 
-[Leer en español](README.es.md)
+<p align="center"><a href="docs/tour.md">Tour</a> · <a href="docs/using.md">Using it</a> · <a href="#building">Building</a> · <a href="#making-add-ons">Making add-ons</a> · <a href="README.es.md">Español</a></p>
+
+![Library](docs/images/library.png)
+
+## What it does
 
 - **Opens** EPUB 2 and 3, PDF, DjVu and Word (docx). Each format is an add-on;
   you download only the ones you use.
 - **Fast.** Files are opened by reading their index, not their content. Pages are
   drawn in tiles on worker threads, and only what is on the screen is drawn. It
   uses the graphics card that suits best, the one you choose, or the processor.
+- **Finds your documents** in the folders you choose or in the whole computer,
+  without those you leave out.
 - **Yours.** Page colours, contrast, brightness and warmth; any font, including
   ones you add; one or two pages, scrolling or page by page.
 - **Remembers.** Position, bookmarks, highlights, notes, reading time. All of it
@@ -19,7 +25,26 @@ frameworks, no runtime: only a C compiler and what Windows already has.
 - **Extensible.** Themes, languages, formats and extensions are found, installed,
   updated and turned off from inside the app.
 
-[Things worth knowing](docs/using.md): folders, web searches of your own, graphics cards.
+| | |
+|---|---|
+| ![Contents](docs/images/reader-contents.png) | ![Reading style](docs/images/reader-style.png) |
+| Contents that fold, bookmarks, highlights | Colours, light, layout and text |
+| ![Drawing](docs/images/reader-draw.png) | ![Quotes](docs/images/quotes.png) |
+| Draw on any page | Lists of quotes from every document |
+| ![Web searches](docs/images/reader-web.png) | ![Folders](docs/images/browser.png) |
+| Web searches of your own | A folder browser that shows what is inside |
+
+Every view, one by one: [a tour of Rīdā](docs/tour.md).
+
+## Why no dependencies
+
+A book in EPUB is a web page in a box, and the usual answer is to ship a whole
+browser with the reader. Rīdā has its own engine instead, with what documents use
+and nothing else: no scripts, no network, no animations. The same goes for PDF,
+fonts, images and the interface. The program takes about 1.4 MB, and everything it
+does can be read in this repository.
+
+What of CSS works, what does not and why: [docs/css-support.md](docs/css-support.md).
 
 ## Keys
 
@@ -35,6 +60,14 @@ frameworks, no runtime: only a C compiler and what Windows already has.
 | Ctrl+wheel, Ctrl+0 | zoom or text size, back to normal |
 | Space, Page Down, arrows | move |
 | F11 | full screen |
+
+Extensions add theirs: Ctrl+M saves a note, Ctrl+Q a quote, Ctrl+Shift+D draws.
+
+## Privacy
+
+There is no account and nothing is measured or sent. Rīdā uses the network to read
+the catalog of add-ons and their pages, and to download those you install. A web search opens in your
+browser, only when you press it.
 
 ## Building
 
@@ -54,17 +87,17 @@ build\release\tools\mkindex.exe local build\release\catalog
 
 `build.bat debug app`, `build.bat pdf`, `build.bat tests` build only that. The
 programs in `build\release\tests` check everything that can be checked without a
-window.
+window. How the program is organised: [docs/architecture.md](docs/architecture.md).
 
 ## Making add-ons
 
-- [Themes and languages](docs/themes-and-languages.md): a JSON file, no programming
-- [Extensions](docs/extensions.md): a DLL that reacts to events and adds commands, tabs and settings
-- [Formats](docs/formats.md): a DLL that teaches Rīdā to open something new
-- [How to publish](docs/publishing.md): a pull request; the rest is automatic
-
-How the program is organised: [docs/architecture.md](docs/architecture.md). What
-of CSS works: [docs/css-support.md](docs/css-support.md).
+| | |
+|---|---|
+| [Themes and languages](docs/themes-and-languages.md) | a JSON file, no programming |
+| [Extensions](docs/extensions.md) | a DLL that reacts to events and adds commands, views, drawings and settings |
+| [Extension API reference](docs/api-extensions.md) | every event, function and control |
+| [Formats](docs/formats.md) | a DLL that teaches Rīdā to open something new, with its reference |
+| [How to publish](docs/publishing.md) | a pull request; the rest is automatic |
 
 ## Licence
 
