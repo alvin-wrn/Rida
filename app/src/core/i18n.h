@@ -213,6 +213,7 @@
     X(READ, "Read")                                                                     \
     X(CONTINUE_READING, "Continue reading")                                             \
     X(PAGES, "Pages")                                                                   \
+    X(SECTIONS, "Sections")                                                             \
     X(PARAGRAPHS, "Paragraphs")                                                         \
     X(WORDS, "Words")                                                                   \
     X(LETTERS, "Letters")                                                               \

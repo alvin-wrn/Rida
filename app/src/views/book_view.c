@@ -86,6 +86,10 @@ static void tile(R r, const char *value, const char *label) {
 static float numbers(R r, float y) {
     char v[8][48];
     const char *labels[8] = {T(PAGES), T(PARAGRAPHS), T(WORDS), T(LETTERS), T(TIME_TO_READ), T(TIME_READ), T(LAST_OPENED), T(ADDED_ON)};
+    char ext[16];
+    path_extension(book->path, ext, sizeof(ext));
+    const RidaFormat *f = format_for(ext);
+    if (f && (f->flags & RIDA_FORMAT_REFLOW)) labels[0] = T(SECTIONS); /* it has no pages of its own */
     const BookCounts *c = &book->counts;
     int counting = inspect_counting(book), known = c->stamp == book_stamp(book) && !counting;
     if (!known && !counting) inspect_count(book); /* another count was under way when this was shown */

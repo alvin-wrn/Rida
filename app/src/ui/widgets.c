@@ -329,7 +329,7 @@ void ui_overlays(void) {
     if (toast.until > ui.time) {
         float w = K_MIN(ui_text_width(toast.text, FONT_BODY) + 40, ui.w - 40);
         float left = (float)(toast.until - ui.time), a = K_CLAMP(left / 0.25f, 0, 1);
-        R r = r_make((ui.w - w) / 2, ui.h - 72, w, 42);
+        R r = r_make((ui.w - w) / 2, ui.h - 124, w, 42);
         ui_shadow(r, 12, 18, 0.4f * a);
         ui_fill(r, ui_alpha(theme.active, a), 12);
         ui_text(r_inset(r, 16, 0), toast.text, FONT_BODY, ui_alpha(theme.text, a), UI_CENTER);

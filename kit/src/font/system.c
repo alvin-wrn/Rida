@@ -24,11 +24,9 @@ static const struct { const char *word; int weight; } weights[] = {
     {"Demi", 600}, {"Bold", 700}, {"ExtraBold", 800}, {"Black", 900}, {"Heavy", 900}};
 
 /* "Segoe UI Semibold Italic" -> "Segoe UI", 600, italic */
-static void add_face(char *name, const wchar_t *path, int index) {
-    Face f;
-    memset(&f, 0, sizeof(f));
-    f.weight = 400;
-    f.index = index;
+static void split_name(char *name, int *weight, int *italic) {
+    *weight = 400;
+    *italic = 0;
     for (int changed = 1; changed;) {
         changed = 0;
         size_t n = strlen(name);
@@ -36,18 +34,25 @@ static void add_face(char *name, const wchar_t *path, int index) {
         char *sp = strrchr(name, ' ');
         if (!sp) break;
         if (!strcmp(sp + 1, "Italic") || !strcmp(sp + 1, "Oblique")) {
-            f.italic = 1;
+            *italic = 1;
             *sp = 0;
             changed = 1;
             continue;
         }
         for (int i = 0; i < K_COUNT(weights) && !changed; i++) {
             if (strcmp(sp + 1, weights[i].word)) continue;
-            f.weight = weights[i].weight;
+            *weight = weights[i].weight;
             *sp = 0;
             changed = 1;
         }
     }
+}
+
+static void add_face(char *name, const wchar_t *path, int index) {
+    Face f;
+    memset(&f, 0, sizeof(f));
+    f.index = index;
+    split_name(name, &f.weight, &f.italic);
     f.family = k_strdup(name);
     size_t bytes = (wcslen(path) + 1) * sizeof(wchar_t);
     f.path = k_alloc(bytes);
@@ -145,7 +150,13 @@ static int font_name(const u8 *d, size_t n, char *out, size_t size) {
     return 1;
 }
 
-int k_font_family_name(const u8 *data, size_t n, char *out, int size) { return font_name(data, n, out, (size_t)size); }
+/* The name k_sysfont knows it by, so without the style. */
+int k_font_family_name(const u8 *data, size_t n, char *out, int size) {
+    int weight, italic;
+    if (!font_name(data, n, out, (size_t)size)) return 0;
+    split_name(out, &weight, &italic);
+    return 1;
+}
 
 void k_sysfont_add_folder(const wchar_t *dir) {
     WIN32_FIND_DATAW d;

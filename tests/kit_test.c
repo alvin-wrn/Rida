@@ -120,6 +120,11 @@ static void fonts(void) {
     KFont *jp = k_sysfont_for_char(0x65E5, 400, 0);
     CHECK(jp && k_font_glyph(jp, 0x65E5));
     CHECK(k_sysfont("No Such Font", 400, 0) == NULL);
+    /* the name read from a file must be one that finds it again */
+    size_t bold_size;
+    const u8 *bold = k_file_map(L"C:\\Windows\\Fonts\\arialbd.ttf", &bold_size);
+    char family[80] = "";
+    CHECK(bold && k_font_family_name(bold, bold_size, family, sizeof(family)) && !strcmp(family, "Arial"));
 }
 
 /* Random bytes must never crash a decoder. */
