@@ -485,7 +485,11 @@ static void content(Talk *t, R p, float middle, float quote, float field, float 
     }
     if (t->n) {
         R m = r_top(&in, middle);
-        if (box.count != t->n) box.scroll.target = K_MAX(content_h - m.h, 0), box.count = t->n;
+        if (box.count != t->n) { /* the last one, from its start */
+            float last = message_height(&t->v[t->n - 1], m.w - (content_h > m.h + 1 ? 12 : 0));
+            box.scroll.target = K_MAX(content_h - K_MAX(m.h, last), 0);
+            box.count = t->n;
+        }
         ui_scroll_begin(scroll, m, &box.scroll);
         messages(t, r_make(m.x, m.y, m.w - (content_h > m.h + 1 ? 12 : 0), m.h), m.y - box.scroll.y);
         ui_scroll_end(scroll, m, &box.scroll, content_h);

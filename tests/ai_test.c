@@ -282,6 +282,8 @@ static void tools_told(void) {
         const char *name = k_json_str(j, "name", "?");
         CHECK(j != NULL);
         CHECK(strlen(k_json_str(j, "description", "")) < 2048); /* some programs cut there */
+        const KJson *need = k_json_get(k_json_get(j, "inputSchema"), "required");
+        for (const KJson *r = need ? need->child : NULL; r; r = r->next) CHECK(k_json_get(all, r->str) != NULL);
         snprintf(s, sizeof(s), "\n### `%s`\n", name);
         CHECK(strstr(manual, s) != NULL);
         char *part = strstr(manual, s), *next = part ? strstr(part + 5, "\n### `") : NULL;

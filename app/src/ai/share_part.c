@@ -171,7 +171,7 @@ static char *options(const Share *s) {
 
 static int aloud(Share *s, const char *what) {
     if (!share_yes(s->args, "aloud", 0) || !setting_num("ai.voice", 1) || !speech_available()) return 0;
-    reader_say(what);
+    reader_say(what, k_json_str(s->args, "language", ""), NULL, 0);
     return 1;
 }
 
@@ -321,6 +321,7 @@ static void go_to(Share *s) {
 }
 
 static void speak(Share *s) {
+    char voice[90] = "";
     const char *t = s->found.text ? s->found.text : words(s, !share_yes(s->args, "stop", 0));
     if (s->error || stale(s)) return;
     if (share_yes(s->args, "stop", 0)) {
@@ -332,11 +333,12 @@ static void speak(Share *s) {
         share_refuse(s, "no_voice", "This computer has no voice installed. Write it instead.");
         return;
     } else {
-        reader_say(t);
+        reader_say(t, k_json_str(s->args, "language", ""), voice, sizeof(voice));
     }
     k_buf_byte(&s->text, '{');
     yes(&s->text, "done", 1);
     nothing(&s->text, "finished");
+    text(&s->text, "voice_language", voice);
     k_buf_byte(&s->text, '}');
 }
 

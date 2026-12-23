@@ -155,7 +155,8 @@ void reader_toolbar_draw(R r);
 void reader_find_draw(R r);
 void reader_find_show(int hit);
 void reader_read_aloud(int on);
-void reader_say(const char *text); /* instead of what was being read */
+/* Instead of what was being read. language and got: as in speech_language. */
+void reader_say(const char *text, const char *language, char *got, size_t size);
 void reader_chip_draw(R r, float show); /* reader_chip.c */
 void reader_overlay_set(int i, R r);
 #define READER_HOLES 6

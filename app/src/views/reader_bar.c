@@ -73,19 +73,21 @@ static void say_page(int page) {
 }
 
 void reader_read_aloud(int on) {
+    speech_stop();
+    speech_language(NULL, NULL, 0);
     if (on && rd.nrows && speech_available()) {
         say_page(rd.page);
     } else {
         reading = -1;
         reading_serial++;
-        speech_stop();
     }
 }
 
 static void quiet(void *none) { (void)none, reader_read_aloud(0); }
 
-void reader_say(const char *text) {
+void reader_say(const char *text, const char *language, char *got, size_t size) {
     reader_read_aloud(0);
+    speech_language(language, got, size);
     speech_say(text);
     ui_toast_offer(T(AI_SPEAKING), T(STOP_READING), quiet, NULL);
 }

@@ -6,6 +6,8 @@
 
 #include "kit/base.h"
 
+#include <wchar.h>
+
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #include <windows.h>
@@ -44,6 +46,72 @@ int speech_available(void) {
         voice = NULL;
     }
     return voice != NULL;
+}
+
+/* A property or a method, by its name. 0 = it could not be. */
+static int invoke(IDispatch *d, const wchar_t *what, WORD how, VARIANTARG *arg, VARIANT *out) {
+    IID none;
+    DISPID id = name(d, what), put = DISPID_PROPERTYPUT;
+    DISPPARAMS p = {arg, NULL, arg ? 1 : 0, 0};
+    memset(&none, 0, sizeof(none));
+    if (how == DISPATCH_PROPERTYPUTREF) p.rgdispidNamedArgs = &put, p.cNamedArgs = 1;
+    if (out) VariantInit(out);
+    return id != DISPID_UNKNOWN && SUCCEEDED(IDispatch_Invoke(d, id, &none, LOCALE_USER_DEFAULT, how, &p, out, NULL, NULL));
+}
+
+/* The language of a voice: the first of those that it says, in hexadecimal. */
+static LANGID speaks(IDispatch *token) {
+    VARIANTARG a;
+    VARIANT v;
+    LANGID l = 0;
+    VariantInit(&a);
+    V_VT(&a) = VT_BSTR;
+    V_BSTR(&a) = SysAllocString(L"Language");
+    if (invoke(token, L"GetAttribute", DISPATCH_METHOD, &a, &v)) {
+        if (V_VT(&v) == VT_BSTR && V_BSTR(&v)) l = (LANGID)wcstoul(V_BSTR(&v), NULL, 16);
+        VariantClear(&v);
+    }
+    VariantClear(&a);
+    return l;
+}
+
+static void use(IDispatch *token) {
+    VARIANTARG a;
+    VariantInit(&a);
+    V_VT(&a) = VT_DISPATCH;
+    V_DISPATCH(&a) = token; /* it is not given away */
+    invoke(voice, L"Voice", DISPATCH_PROPERTYPUTREF, &a, NULL);
+}
+
+void speech_language(const char *wanted, char *got, size_t size) {
+    static IDispatch *usual;
+    IDispatch *found = NULL;
+    VARIANT list, count, v;
+    wchar_t w[40] = L"", real[LOCALE_NAME_MAX_LENGTH] = L"";
+    LANGID want = 0;
+    if (got) *got = 0;
+    if ((!voice && !wanted) || !speech_available()) return;
+    if (!usual && invoke(voice, L"Voice", DISPATCH_PROPERTYGET, NULL, &v) && V_VT(&v) == VT_DISPATCH) usual = V_DISPATCH(&v); /* kept */
+    if (!usual) return;
+    if (wanted && *wanted && MultiByteToWideChar(CP_UTF8, 0, wanted, -1, w, 39)) want = LANGIDFROMLCID(LocaleNameToLCID(w, LOCALE_ALLOW_NEUTRAL_NAMES));
+    LANGID now = speaks(usual);
+    if (want && PRIMARYLANGID(want) != PRIMARYLANGID(now) && invoke(voice, L"GetVoices", DISPATCH_METHOD, NULL, &list)) {
+        IDispatch *all = V_VT(&list) == VT_DISPATCH ? V_DISPATCH(&list) : NULL;
+        if (all && invoke(all, L"Count", DISPATCH_PROPERTYGET, NULL, &count)) {
+            for (LONG i = 0; i < V_I4(&count) && !found; i++) {
+                VARIANTARG a;
+                VariantInit(&a);
+                V_VT(&a) = VT_I4, V_I4(&a) = i;
+                if (!invoke(all, L"Item", DISPATCH_METHOD, &a, &v)) continue;
+                if (V_VT(&v) == VT_DISPATCH && PRIMARYLANGID(speaks(V_DISPATCH(&v))) == PRIMARYLANGID(want)) found = V_DISPATCH(&v), now = speaks(found);
+                else VariantClear(&v);
+            }
+        }
+        VariantClear(&list);
+    }
+    use(found ? found : usual);
+    if (found) IDispatch_Release(found);
+    if (got && LCIDToLocaleName(MAKELCID(now, SORT_DEFAULT), real, LOCALE_NAME_MAX_LENGTH, 0)) WideCharToMultiByte(CP_UTF8, 0, real, -1, got, (int)size, NULL, NULL);
 }
 
 void speech_say(const char *utf8) {

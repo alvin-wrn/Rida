@@ -61,11 +61,12 @@ const char welcome_part[] =
     "- `go_to`: takes them to a place. `speak`: reads aloud. `remove`: takes away a mark of yours. `conversations`: all of them.\n"
     FIRST_STEPS;
 
-#define KIND(name, title, text, properties, look) \
-    "{\"name\":\"" name "\",\"title\":\"" title "\",\"description\":\"" text "\",\"inputSchema\":{\"type\":\"object\",\"properties\":{" properties "},\"additionalProperties\":false}," \
+#define KIND(name, title, text, needed, properties, look) \
+    "{\"name\":\"" name "\",\"title\":\"" title "\",\"description\":\"" text "\",\"inputSchema\":{\"type\":\"object\"," needed "\"properties\":{" properties "},\"additionalProperties\":false}," \
     "\"annotations\":{\"readOnlyHint\":" look ",\"destructiveHint\":false,\"idempotentHint\":" look ",\"openWorldHint\":false}}"
-#define TOOL(name, title, text, properties) KIND(name, title, text, properties, "true")
-#define ACT(name, title, text, properties) KIND(name, title, text, properties, "false")
+#define TOOL(name, title, text, properties) KIND(name, title, text, "", properties, "true")
+#define ACT(name, title, text, properties) KIND(name, title, text, "", properties, "false")
+#define NEEDS(names) "\"required\":[" names "],"
 
 #define A_PAGE(more) "\"page\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"" more "\"}"
 #define A_NEXT "\"offset\":{\"type\":\"integer\",\"minimum\":0,\"default\":0,\"description\":\"Where to go on. Only a next_offset given by the previous part\"}"
@@ -74,8 +75,9 @@ const char welcome_part[] =
     "\"until\":{\"type\":\"string\",\"description\":\"With quote: the last words of the passage, in the same page. Everything between both is included\"}," \
     "\"which\":{\"type\":\"integer\",\"minimum\":1,\"default\":1,\"description\":\"With quote: which one, if the page has it several times\"}"
 #define A_CONVERSATION "\"conversation\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"Its number, as `listen`, `conversations` or `mark` gave it\"}"
-#define A_ALOUD "\"aloud\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Also read `text` aloud\"}"
-#define A_OPTIONS "\"options\":{\"type\":\"array\",\"maxItems\":4,\"items\":{\"type\":\"string\",\"maxLength\":60},\"description\":\"Up to 4 short answers for the person to choose with a click. They can always write another\"}"
+#define A_ALOUD "\"aloud\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Also read `text` aloud\"}," A_LANGUAGE
+#define A_LANGUAGE "\"language\":{\"type\":\"string\",\"description\":\"Of what is read aloud, such as en, es or fr, to choose a voice that speaks it. Without it: the usual voice of Windows\"}"
+#define A_OPTIONS "\"options\":{\"type\":\"array\",\"maxItems\":4,\"items\":{\"type\":\"string\",\"maxLength\":120},\"description\":\"Up to 4 short answers for the person to choose with a click, without the character |. They can always write another\"}"
 
 const char *const tools[] = {
     TOOL("guide", "Read the manual",
@@ -100,11 +102,11 @@ const char *const tools[] = {
          "\"what\":{\"type\":\"string\",\"enum\":[\"page\",\"document\",\"visible\",\"paragraph\",\"selection\",\"region\"],\"default\":\"page\",\"description\":\"page: a whole page, the current one unless `page` says another. "
          "document: page after page, from `page` or from the first. visible: only what is on the screen now. paragraph: the one under the mouse, or the nearest. selection: the selected text. region: what they framed\"},"
          A_PAGE("From 1 to document.page_count. It is the position in the file, not the number printed on the paper. Only with what=page or what=document") "," A_NEXT),
-    TOOL("find", "Search in the document",
+    KIND("find", "Search in the document",
          "Every place of the open document with those words, in order, up to 40 in each call. Returns query, matches (page and text: the words with what is around them), count, pages_searched, cut (true: a page has too many; look for more words), pages_have_text (false: scanned, so nothing can be found) "
          "and next_page: if it is not null, there are pages left; call again with page = next_page.",
-         "\"query\":{\"type\":\"string\",\"description\":\"The words, one after another as in the document. Capitals, spaces, ends of line and hyphens do not matter; accents do\"},"
-         A_PAGE("Where to start. Without it: the first page")),
+         NEEDS("\"query\""), "\"query\":{\"type\":\"string\",\"description\":\"The words, one after another as in the document. Capitals, spaces, ends of line and hyphens do not matter; accents do\"},"
+         A_PAGE("Where to start. Without it: the first page"), "true"),
     TOOL("see", "See an image",
          "A picture: for scanned pages, figures, formulas, tables, drawings, or to check what the person points at. "
          "Returns the image and JSON: what, page, width and height in pixels, ring, part_of_page. "
@@ -143,11 +145,11 @@ const char *const tools[] = {
          "\"seconds\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":600,\"default\":50,\"description\":\"How long to wait at most. The longest that your own limit for a tool allows\"},"
          "\"changes\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Return also when they move, select or point at something else\"},"
          "\"since\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"With changes: the moment of your last answer\"}"),
-    ACT("reply", "Answer in a conversation",
+    KIND("reply", "Answer in a conversation",
          "Writes in a conversation, in the box beside the page. It is how questions of `listen` are answered. Plain text: Markdown is shown as it is written.\\n"
          "If your answer rests on a passage, give its words in `quote`: they appear under your message and take the person there with a click, when they want. It is better than `go_to`, which moves them.",
-         A_CONVERSATION ",\"text\":{\"type\":\"string\",\"description\":\"What you say. Short; at most 4000 bytes. Needed\"}," A_QUOTE "," A_PAGE("With quote: where to look for it") "," A_OPTIONS "," A_ALOUD ","
-         "\"replace\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Instead of your last message, to correct it, if they have not written after it\"}"),
+         NEEDS("\"conversation\",\"text\""), A_CONVERSATION ",\"text\":{\"type\":\"string\",\"description\":\"What you say. Short; at most 4000 bytes. Needed\"}," A_QUOTE "," A_PAGE("With quote: where to look for it") "," A_OPTIONS "," A_ALOUD ","
+         "\"replace\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Instead of your last message, to correct it, if they have not written after it\"}", "false"),
     ACT("conversations", "Every conversation",
          "All the marks and conversations between the person and any agent in the open document, by page, as `listen` gives them: to know what has been said, or to find what was left without an answer (waiting_for_you true) or has not been read (seen_by_person false). "
          "Returns conversation_count, conversations (at most 40 in each call) and next_offset.", A_NEXT),
@@ -158,15 +160,16 @@ const char *const tools[] = {
          "\"area\":{\"type\":\"array\",\"minItems\":4,\"maxItems\":4,\"items\":{\"type\":\"number\"},\"description\":\"[left, top, width, height] in percent of the page. For figures and scanned pages\"},"
          "\"text\":{\"type\":\"string\",\"description\":\"Your note, at most 4000 bytes. Without it, only the highlight\"},"
          "\"color\":{\"type\":\"string\",\"enum\":[\"violet\",\"yellow\",\"green\",\"blue\",\"pink\"],\"default\":\"violet\",\"description\":\"To tell kinds apart, if it helps\"}," A_OPTIONS "," A_ALOUD),
-    ACT("remove", "Remove a mark of yours",
-         "Removes a mark or note that an agent made, if the person has not written in it. Theirs cannot be removed.", A_CONVERSATION),
+    KIND("remove", "Remove a mark of yours",
+         "Removes a mark or note that an agent made, if the person has not written in it. Theirs cannot be removed.", NEEDS("\"conversation\""), A_CONVERSATION, "false"),
     ACT("go_to", "Take them to a place",
          "Moves the page of the person to a passage, which shines for a moment, to a conversation or to the start of a page. They can go back with a button. "
          "Do it only when they ask where something is, or accept to see it.",
          A_QUOTE "," A_PAGE("Alone: the page. With quote: where to look for it") "," A_CONVERSATION),
     ACT("speak", "Read aloud",
-         "Reads aloud your words (`text`) or a passage (`quote`) with the voice of Windows. It replaces what was being read, and answers without waiting for the end, unless `wait` is true. Only if they ask for it or like to listen.",
+         "Reads aloud your words (`text`) or a passage (`quote`) with the voice of Windows. It replaces what was being read, and answers without waiting for the end, unless `wait` is true. Only if they ask for it or like to listen. `voice_language` in the answer is that of the voice that reads: if it is not the one of the text, tell them that Windows has no voice for it.",
          "\"text\":{\"type\":\"string\",\"description\":\"What to say, at most 4000 bytes\"}," A_QUOTE "," A_PAGE("With quote: where to look for it") ","
+         A_LANGUAGE ","
          "\"stop\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Be quiet\"},"
          "\"wait\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Answer when it has been read (finished true), to go on with the next passage; or sooner if the person writes to you (finished false: go to `listen`)\"}")
 };

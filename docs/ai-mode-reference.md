@@ -3,7 +3,8 @@
 This is the complete manual of the tools that Rīdā gives to an AI agent. It is
 written for the agent. The tool `guide` returns this same text, which travels
 inside the program, so it always describes the version you are connected to. If
-you are a person who wants to set it up, read [ai-mode.md](ai-mode.md).
+you are a person who wants to set it up, read [ai-mode.md](ai-mode.md), which has
+nothing that an agent needs.
 
 Nothing here is optional knowledge that has to be guessed: if something is not in
 this manual, the tools do not do it.
@@ -85,8 +86,10 @@ until they tell you to stop
   ask for the longest that your tool can bear, up to 600 seconds. If your tool cuts
   commands at 2 minutes, `seconds` 110. If you can leave a command running and be
   told when it ends, that is the best: listen that way with `seconds` 600.
-- **If a question will take you long,** answer first with a line ("I am looking at
-  the chapter, one moment"), and then correct it with `replace`.
+- **They see that you are working.** From when you receive a question until you
+  answer, the box says "Working on it", for a minute and a half after your last
+  request. Only if it will take you longer, answer first with a line ("I am
+  reading the whole chapter") and then change it with `replace`.
 - **Nothing is lost while you do not listen.** Questions wait, and are kept if the
   app is closed. A question that was given and got no reply in time is given once
   more. Later it is only in `conversations`, with `waiting_for_you` true.
@@ -197,8 +200,9 @@ again.
 **Lines.** The text keeps the line breaks of the page (`\n`), so a paragraph comes
 in several lines, and a word cut with a hyphen at the end of a line comes cut. Join
 them when you quote. Columns, headers, footnotes and page numbers come in the order
-in which the file has them, which may not be the reading order: if a text looks
-shuffled, use `see`.
+in which the file has them, which may not be the reading order. A table comes cell after
+cell, without columns: to know what goes with what, or if a text looks shuffled, use
+`see`.
 
 **Arguments** are checked. An unknown name, a number between quotes or a value out
 of its limits gives the error `bad_argument` and nothing is done. An argument with
@@ -310,7 +314,7 @@ Values of `view`:
 |---|---|---|
 | `page` | integer | On which page |
 | `area` | list of 4 numbers | `[left, top, width, height]`, in percent of the page |
-| `text` | text or null | The text inside it. null: a figure or a scanned page: use `see` with `what=region` |
+| `text` | text or null | The lines with their middle inside it, only the part that is inside. If they cut a line or a row, read around it with `read_text`. null: a figure or a scanned page: use `see` with `what=region` |
 | `text_cut` | boolean | true: there was more than 6000 bytes |
 | `in_sight` | boolean | true: its middle is on the screen now |
 
@@ -689,14 +693,16 @@ the person sees a notice.
 | `text` | text | needed | What you say. 4000 bytes at most |
 | `options` | list of texts | none | From 1 to 4 short answers, up to 120 bytes each and without the character `\|`, that they can choose with a click. What they choose comes to you as a message of theirs. They can always write another |
 | `quote`, `until`, `which`, `page` | | none | A passage on which your answer rests: it appears under it, and takes them there with a click |
-| `aloud` | boolean | false | Also read it aloud, if they allow it |
+| `aloud` | boolean | false | Also read `text` aloud, if they allow it. To read a passage of the document, `speak` |
+| `language` | text | the usual voice | With `aloud`: the language of `text`. See `speak` |
 | `replace` | boolean | false | Instead of your last message, with its options and its passage: to correct it. Only if the person has not written after it |
 
 ```json
 {"done": true, "conversation": 14, "document": "Document 2", "page": 1, "quote": "Document 2, page 1", "times_in_page": 1, "source": "page 7", "read_aloud": false}
 ```
 
-`page` and `quote` are those of the conversation. `source` is the passage that was
+**Be careful with the names:** in the answer, `page` and `quote` are those of the
+conversation, and what you gave as `quote` comes back as `source`: the passage that was
 found, and `times_in_page` how many times it is in its page; both are null without
 `quote`. `read_aloud` tells if it is being read.
 
@@ -735,7 +741,7 @@ Opens a conversation, or makes a mark. What it is about depends on what you give
 | `page` | integer, from 1 | with `quote`, the nearest that has it; if not, the current one | Which page |
 | `text` | text | none | Your note, 4000 bytes at most. They can answer it, and it comes to you by `listen` |
 | `color` | word | `violet` | `violet`, `yellow`, `green`, `blue` or `pink` |
-| `options`, `aloud` | | | As in `reply`. Only with `text` |
+| `options`, `aloud`, `language` | | | As in `reply`. Only with `text` |
 
 **From a picture to an `area`.** In an image of `see` with `what=page`, the percentages
 are those of the image. In one of `what=pointer` or `region`, with `P` =
@@ -779,11 +785,22 @@ person can stop it with a button or with Escape.
 |---|---|---|---|
 | `text` | text | none | What to say, 4000 bytes at most |
 | `quote`, `until`, `which`, `page` | | none | A passage of the document to read, instead of `text` |
+| `language` | text | the usual voice of Windows | The language of what is read: `en`, `es`, `pt-BR`... A voice that speaks it is chosen, if there is one. **Give it always**: a voice reads other languages very badly |
 | `wait` | boolean | false | true: answer when it ends |
 | `stop` | boolean | false | true: be quiet. Nothing else is needed |
 
-Returns `done` and `finished`: null without `wait`; true if it ended or was stopped;
-false if the person wrote to you meanwhile, and then the voice goes on: call `listen`.
+It reads as the text is written: it does not translate. "Read this to me" takes two
+calls: `speak` with the passage in `quote`, and `reply` to say what you have to say.
+
+```json
+{"done": true, "finished": null, "voice_language": "en-US"}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `done` | boolean | true: Windows has been asked to read it. Whether it is heard depends on the speakers |
+| `finished` | boolean or null | null without `wait`. true: it ended, or the person stopped it. false: they wrote to you meanwhile, and the voice goes on; call `listen` |
+| `voice_language` | text or null | That of the voice that reads. If it is not the one you asked for, there is no voice for it: tell the person that they can add it in the settings of Windows, in *Time and language > Speech*. null with `stop` |
 
 Errors: `no_document`, `not_allowed`, `no_voice`, `quote_not_found`,
 `document_changed`, `bad_argument`.

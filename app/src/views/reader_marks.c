@@ -380,6 +380,7 @@ static void selection_bar(R last) {
     if (rules && ui_icon_button(ui_id("sel.rules", 0), r_left(&in, 20), web_menu ? ICON_UP : ICON_DOWN, T(WEB_CHOOSE), web_menu)) web_menu = !web_menu;
     if (voice && ui_icon_button(ui_id("sel.speak", 0), r_left(&in, 36), ICON_SPEAK, T(READ_ALOUD), 0)) {
         char *s = reader_selection();
+        speech_language(NULL, NULL, 0);
         speech_say(s);
         k_free(s);
     }

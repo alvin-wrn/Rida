@@ -82,8 +82,13 @@ static void hear(Share *s) {
         Sleep(150);
         ask_ui(s, share_talking);
     } while (s->waited && !talk_news && ai_on() && (!s->alive || s->alive(s->user)) && GetTickCount64() < end);
-    s->text.len = 0;
-    k_buf_fmt(&s->text, "{\"done\": true, \"finished\": %s}", s->waited ? "false" : "true");
+    KBuf b = {0};
+    char *t = k_buf_cstr(&s->text), *at = strstr(t, "null"); /* finished, which goes before any other */
+    if (!at) return;
+    *at = 0;
+    k_buf_fmt(&b, "%s%s%s", t, s->waited ? "false" : "true", at + 4);
+    k_buf_free(&s->text);
+    s->text = b;
 }
 
 /* ---- */
