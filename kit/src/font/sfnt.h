@@ -29,6 +29,7 @@ void k_gpos_init(KSfnt *s);
 void k_gsub_init(KSfnt *s);
 int k_gpos_kern(const KSfnt *s, int left, int right); /* font units */
 u8 *k_woff_unpack(const u8 *d, size_t n, size_t *size);
+extern u8 *(*k_woff2_unpack)(const u8 *d, size_t n, size_t *size); /* NULL until k_font_use_woff2 */
 
 /* Bounds-checked big-endian reads: out of range reads as 0. */
 static inline int k_t16(KTable t, size_t o) { return o + 2 <= t.n ? k_be16(t.p + o) : 0; }

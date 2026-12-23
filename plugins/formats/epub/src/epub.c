@@ -59,6 +59,7 @@ static int epub_open(const RidaHost *host, const wchar_t *path, const char *pass
     }
     copy_layout(d, layout);
     WebLoader l = {d, load};
+    k_font_use_woff2();
     d->env = web_env_new(&l, IMAGE_BUDGET);
     *out = d;
     return RIDA_OK;

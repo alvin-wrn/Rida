@@ -6,11 +6,14 @@
 
 typedef struct KFont KFont;
 
-/* sfnt (TrueType, OpenType/CFF, TTC), WOFF 1, bare CFF or Type 1. The data is
- * copied unless `borrow` is set, in which case it must outlive the font.
+/* sfnt (TrueType, OpenType/CFF, TTC), WOFF, bare CFF or Type 1, by content. The
+ * data is copied unless `borrow` is set, in which case it must outlive the font.
  * Fonts are immutable once open and can be used from any thread. */
 KFont *k_font_open(const u8 *data, size_t n, int index, int borrow);
 void k_font_free(KFont *f);
+/* From now on k_font_open takes WOFF 2 as well. Only the programs that call this
+ * carry the decoder and its 54 KB dictionary. */
+void k_font_use_woff2(void);
 
 int k_font_glyph_count(const KFont *f);
 int k_font_glyph(const KFont *f, u32 cp);                     /* 0 = missing */
