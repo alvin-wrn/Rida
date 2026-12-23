@@ -68,9 +68,9 @@ static char *as_json(void) {
     k_buf_str(&b, "{\"version\": 1, \"notes\": [");
     for (int i = 0; i < count; i++) {
         const Note *n = &notes[i];
-        if (n->gone) continue;
         k_buf_fmt(&b, "%s\n{\"scope\": %d, \"color\": %d, \"made\": %.0f, \"changed\": %.0f", first ? "" : ",", (int)n->scope, n->color, n->made, n->changed);
         k_buf_fmt(&b, ", \"at\": [%d, %d, %d, %.3f, %.3f, %.3f], \"rough\": %d", n->at.page, n->at.index, n->at.chars, (double)n->at.dx, (double)n->at.dy, (double)n->at.unit, n->rough);
+        if (n->gone) k_buf_fmt(&b, ", \"gone\": %.0f", n->gone);
         field(&b, "path", n->path), field(&b, "doc", n->doc), field(&b, "author", n->author), field(&b, "where", n->where);
         field(&b, "title", n->title), field(&b, "quote", n->quote), field(&b, "comment", n->comment);
         k_buf_str(&b, "}");
@@ -166,6 +166,7 @@ static int read_notes(const KJson *root) {
         n->color = K_CLAMP(n->color, 0, COLORS - 1);
         n->made = k_json_num(j, "made", 0), n->changed = k_json_num(j, "changed", 0);
         n->rough = k_json_num(j, "rough", 0) != 0;
+        n->gone = k_json_num(j, "gone", 0);
         n->path = text_of(j, "path"), n->doc = text_of(j, "doc"), n->author = text_of(j, "author"), n->where = text_of(j, "where");
         n->title = text_of(j, "title"), n->quote = text_of(j, "quote"), n->comment = text_of(j, "comment");
         double v[6] = {0, -1, -1, 0, 0, 0};

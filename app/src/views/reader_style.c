@@ -1,10 +1,9 @@
 /* How to read: sheet, light, arrangement and lettering. Shown beside the page
  * and in Settings. */
-#include "core/fonts.h"
 #include "core/i18n.h"
 #include "core/settings.h"
-#include "library/shelf.h"
 #include "ui/icon.h"
+#include "views/font_picker.h"
 #include "views/reader_state.h"
 #include "views/views.h"
 
@@ -65,62 +64,14 @@ static float custom_colors(R r, float y, int *changed) {
     return y + 4;
 }
 
-/* ---- fonts ---- */
-
-static float font_picker(R r, float y, int *changed) {
-    static int open;
-    static char filter[60];
-    static UiScroll scroll;
-    float h;
-    R box = r_make(r.x, y, r.w, 36);
-    if (ui_click(ui_id("style.font", 0), box, &h)) open = !open;
-    ui_fill(box, ui_mix(theme.hover, theme.active, h), 9);
-    R in = r_inset(box, 12, 0);
-    ui_icon(r_right(&in, 20), open ? ICON_UP : ICON_DOWN, 16, theme.muted);
-    ui_text(in, style.font[0] ? style.font : T(FONT_BOOK), FONT_BODY, theme.text, UI_LEFT);
-    y += 42;
-    if (!open) return y;
-    const FontFamily *f;
-    int n = fonts_list(&f);
-    ui_text_field(ui_id("style.filter", 0), r_make(r.x, y, r.w, 34), filter, sizeof(filter), T(FONT_SEARCH), ICON_SEARCH);
-    y += 40;
-    R list = r_make(r.x, y, r.w, 230);
-    ui_fill(list, theme.window, 9);
-    if (!n) {
-        ui_spinner(list, theme.accent);
-        return y + 240;
-    }
-    static int *shown, cap;
-    int count = 0;
-    if (!filter[0]) K_PUSH(shown, count, cap, -1);
-    for (int i = 0; i < n; i++)
-        if (!filter[0] || text_contains(f[i].name, filter)) K_PUSH(shown, count, cap, i);
-    ui_scroll_begin(ui_id("style.fonts", 0), list, &scroll);
-    for (int i = K_MAX((int)(scroll.y / 30), 0); i < count; i++) {
-        R row = r_make(list.x + 4, list.y + 4 + (float)i * 30 - scroll.y, list.w - 18, 28);
-        if (row.y > list.y + list.h) break;
-        const char *name = shown[i] < 0 ? "" : f[shown[i]].name;
-        int on = !strcmp(name, style.font);
-        if (ui_click(ui_id("style.font.item", i), row, &h)) {
-            k_strlcpy(style.font, name, sizeof(style.font));
-            *changed = 1;
-        }
-        ui_fill(row, on ? theme.accent_soft : ui_alpha(theme.hover, h), 7);
-        R t = r_inset(row, 10, 0);
-        if (shown[i] >= 0 && f[shown[i]].added) ui_icon(r_right(&t, 18), ICON_PLUS, 13, theme.accent);
-        ui_text(t, *name ? name : T(FONT_BOOK), FONT_BODY, on ? theme.accent : theme.text, UI_LEFT);
-    }
-    ui_scroll_end(ui_id("style.fonts", 0), list, &scroll, (float)count * 30 + 8);
-    y += 238;
-    if (ui_button(ui_id("style.install", 0), r_make(r.x, y, ui_button_width(T(FONT_INSTALL)), 34), T(FONT_INSTALL), BTN_NORMAL, 1)) app_browse(BROWSE_FONT);
-    return y + 42;
-}
+/* ---- lettering ---- */
 
 static float lettering(R r, float y) {
+    static FontPicker picker;
     int changed = 0;
     char s[24];
     y = title(r, y, T(LETTERING));
-    y = font_picker(r, y, &changed);
+    y = font_picker(r, y, &picker, FONT_FOR_BOOKS, style.font, sizeof(style.font), T(FONT_BOOK), &changed);
     float size = (float)setting_num("font_scale", 1);
     int resized = 0;
     snprintf(s, sizeof(s), "%d%%", (int)(size * 100 + 0.5f));

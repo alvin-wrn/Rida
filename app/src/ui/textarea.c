@@ -2,7 +2,7 @@
 #include "core/i18n.h"
 #include "platform/shell.h"
 #include "platform/window.h"
-#include "ui/ui.h"
+#include "ui/parts.h"
 
 #include <math.h>
 
@@ -125,12 +125,12 @@ static int after(const char *s, int i) {
     return i;
 }
 static int space(char c) { return c == ' ' || c == '\n'; }
-static int word_before(const char *s, int i) {
+int word_before(const char *s, int i) {
     while (i > 0 && space(s[i - 1])) i--;
     while (i > 0 && !space(s[i - 1])) i--;
     return i;
 }
-static int word_after(const char *s, int i) {
+int word_after(const char *s, int i) {
     while (s[i] && !space(s[i])) i++;
     while (space(s[i])) i++;
     return i;
@@ -220,7 +220,7 @@ static int keys(char *buf, int size, float w, int page) {
     if (ui_key('Z', 1)) changed |= step_back(&area.undo, &area.redo, buf, size), area.follow = 1;
     if (ui_key('Y', 1) || ui_key('Z', 3)) changed |= step_back(&area.redo, &area.undo, buf, size), area.follow = 1;
     ui_key(VK_RETURN, 0); /* it comes as a character too */
-    for (int i = 0; i < ui.nchars; i++) {
+    for (int i = 0; i < ui.nchars && !ui.blocked; i++) {
         char t[5] = {0};
         u32 c = ui.chars[i] == '\r' ? '\n' : ui.chars[i];
         if ((c < 32 && c != '\n') || (c == '\n' && ui.chars[i] != '\r') || c == 127) continue;
@@ -229,7 +229,7 @@ static int keys(char *buf, int size, float w, int page) {
         replace(buf, size, t);
         changed = 1;
     }
-    ui.nchars = 0;
+    if (!ui.blocked) ui.nchars = 0;
     if (changed) area.follow = 1, area.column = -1;
     return changed;
 }
@@ -245,9 +245,9 @@ int ui_text_area(u32 id, R r, char *buf, int size, const char *hint) {
     float h, lh = ui_line_height(FONT_BODY);
     int changed = 0;
     ui_tab_stop(id);
-    R bar = r_make(r.x + r.w - 12, r.y + 4, 12, r.h - 8);
+    R bar = r_make(r.x + r.w - 14, r.y + 4, 14, r.h - 8);
     R press = r;
-    if (ui_text_area_height(r.w, buf) > r.h + 0.5f) press.w -= 12; /* the scroll bar has its own */
+    if (ui_text_area_height(r.w, buf) > r.h + 0.5f) press.w -= 14; /* the scroll bar has its own */
     ui_click(id, press, &h);
     int focus = ui.focus == id;
     R in = r_inset(r, PAD, PAD);
@@ -264,6 +264,7 @@ int ui_text_area(u32 id, R r, char *buf, int size, const char *hint) {
         area.follow = 1;
         ui_area = id;
     }
+    if (ui.right_pressed && ui.hot == id) ui.focus = id, edit_menu(ui_area == id && area.caret != area.anchor);
     int mine = ui_area == id;
     if (focus) {
         int len = (int)strlen(buf);

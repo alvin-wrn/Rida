@@ -1,7 +1,7 @@
 /*
  * Quotes: passages kept in lists of your own, across all documents.
  *
- *     quotes.c    what lists and quotes do, deleting and undoing, events
+ *     quotes.c    what lists and quotes do, the trash, events
  *     store.c     quotes.json
  *     chooser.c   the panel to choose a list for the selected text
  *     page.c      the library of quotes
@@ -10,10 +10,14 @@
 #include "quotes.h"
 
 #include <stdio.h>
+#include <stdlib.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 
 #define I_QUOTE "M10.500 6.500C7 7.500 5 10 5 13.500v3A1.500 1.500 0 0 0 6.500 18h2.500a1.500 1.500 0 0 0 1.500-1.500V14A1.500 1.500 0 0 0 9 12.500H5.200M19 6.500c-3.500 1-5.500 3.500-5.500 7v3A1.500 1.500 0 0 0 15 18h2.500a1.500 1.500 0 0 0 1.500-1.500V14a1.500 1.500 0 0 0-1.500-1.500h-3.800"
 
 const RidaApp *app;
+int trash_days = 30;
 
 const char *tr(const char *en, const char *es) { return strcmp(app->language(app->ctx), "es") ? en : es; }
 
@@ -76,46 +80,82 @@ void quote_go(const Quote *q) {
 
 /* ---- deleting ---- */
 
-typedef struct Removed { int list; u32 id; } Removed;
-static Removed removed[100];
-static int nremoved;
-
-static void remember(int list, u32 id) {
-    const Removed x = {list, id};
-    if (nremoved == K_COUNT(removed)) memmove(removed, removed + 1, sizeof(Removed) * (size_t)--nremoved);
-    removed[nremoved++] = x;
-    store_changed();
+static double now(void) {
+    FILETIME f;
+    GetSystemTimeAsFileTime(&f);
+    return (double)(((u64)f.dwHighDateTime << 32 | f.dwLowDateTime) / 10000000 - 11644473600ull);
 }
 
 void remove_quote(u32 id) {
     Quote *q = quote_find(id);
-    if (q) q->gone = 1, remember(0, id);
+    if (!q) return;
+    q->gone = now();
+    store_changed();
+    app->notify(app->ctx, tr("Quote moved to the trash of the quotes", "Cita movida a la papelera de las citas"));
 }
 
 void remove_list(u32 id) {
     List *l = list_find(id);
-    if (l) l->gone = 1, remember(1, id);
+    if (!l) return;
+    l->gone = now();
+    store_changed();
+    app->notify(app->ctx, tr("List moved to the trash of the quotes. Its quotes were kept", "Lista movida a la papelera de las citas. Sus citas se conservan"));
 }
 
-int removed_what(char *out, size_t size) {
-    if (!nremoved) return 0;
-    const Removed *x = &removed[nremoved - 1];
-    const List *l = x->list ? list_find(x->id) : NULL;
-    if (l) snprintf(out, size, tr("List deleted: %.60s. Its quotes were kept", "Lista eliminada: %.60s. Sus citas se conservan"), l->name);
-    else k_strlcpy(out, tr("Quote deleted", "Cita eliminada"), size);
-    return 1;
-}
-
-void removed_undo(void) {
-    if (!nremoved) return;
-    const Removed x = removed[--nremoved];
-    List *l = x.list ? list_find(x.id) : NULL;
-    Quote *q = x.list ? NULL : quote_find(x.id);
-    if (l) l->gone = 0;
-    if (q) q->gone = 0;
+static void quote_out(int i) {
+    quote_free(&quotes[i]);
+    memmove(&quotes[i], &quotes[i + 1], (size_t)(--count - i) * sizeof(*quotes));
     store_changed();
 }
 
+static void list_out(int i) {
+    u32 id = lists[i].id;
+    for (int k = 0; k < count; k++) {
+        Quote *q = &quotes[k];
+        int n = 0;
+        for (int j = 0; j < q->n; j++)
+            if (q->in[j] != id) q->in[n++] = q->in[j];
+        q->n = n;
+    }
+    k_free(lists[i].name);
+    memmove(&lists[i], &lists[i + 1], (size_t)(--nlists - i) * sizeof(*lists));
+    store_changed();
+}
+
+void erase_quote(u32 id) {
+    for (int i = count - 1; i >= 0; i--)
+        if (quotes[i].id == id && quotes[i].gone) quote_out(i);
+}
+
+void erase_list(u32 id) {
+    for (int i = nlists - 1; i >= 0; i--)
+        if (lists[i].id == id && lists[i].gone) list_out(i);
+}
+
+int trash_count(void) {
+    int n = 0;
+    for (int i = 0; i < count; i++) n += quotes[i].gone > 0;
+    for (int i = 0; i < nlists; i++) n += lists[i].gone > 0;
+    return n;
+}
+
+static void older_than(double limit) {
+    for (int i = count - 1; i >= 0; i--)
+        if (quotes[i].gone && quotes[i].gone <= limit) quote_out(i);
+    for (int i = nlists - 1; i >= 0; i--)
+        if (lists[i].gone && lists[i].gone <= limit) list_out(i);
+}
+
+void trash_empty(void) { older_than(1e300); }
+
+void trash_expire(void) {
+    if (trash_days) older_than(now() - 86400.0 * trash_days);
+}
+
+static void every_hour(void *user) {
+    trash_expire();
+    app->post_later(app->ctx, 3600000, every_hour, user);
+}
 /* ---- life ---- */
 
 static void choose(void *user) { (void)user, chooser_open(); }
@@ -133,12 +173,15 @@ static void add_everything(void) {
 }
 
 static int load(const RidaApp *a) {
+    char s[8];
     if (!RIDA_HAS(a, data_dir)) {
         a->notify(a->ctx, "Quotes needs a newer version of the reader");
         return 0;
     }
     app = a;
+    if (app->setting_get(app->ctx, "trash_days", s, sizeof(s)) > 0) trash_days = K_CLAMP(atoi(s), 0, 3650);
     store_load();
+    every_hour(NULL);
     add_everything();
     return 1;
 }
@@ -149,7 +192,7 @@ static void unload(void) {
     store_flush();
     for (int i = 0; i < count; i++) quote_free(&quotes[i]);
     for (int i = 0; i < nlists; i++) k_free(lists[i].name);
-    count = nlists = nremoved = 0;
+    count = nlists = 0;
 }
 
 static int event(const RidaEvent *e) {
@@ -170,6 +213,6 @@ static int event(const RidaEvent *e) {
 }
 
 const RidaExtension *rida_extension_entry(uint32_t host_abi) {
-    static const RidaExtension x = {RIDA_EXTENSION_ABI, sizeof(RidaExtension), "quotes", "1.0.0", load, unload, event};
+    static const RidaExtension x = {RIDA_EXTENSION_ABI, sizeof(RidaExtension), "quotes", "1.1.0", load, unload, event};
     return host_abi == RIDA_EXTENSION_ABI ? &x : NULL;
 }

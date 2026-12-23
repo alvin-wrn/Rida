@@ -2,12 +2,14 @@
 #include "addons/formats.h"
 #include "core/i18n.h"
 #include "core/paths.h"
+#include "library/bin.h"
 #include "library/covers.h"
 #include "library/fileops.h"
 #include "library/inspect.h"
 #include "library/shelf.h"
 #include "platform/shell.h"
 #include "ui/icon.h"
+#include "views/library_parts.h"
 #include "views/reading_style.h"
 #include "views/views.h"
 
@@ -150,15 +152,25 @@ static void file_actions(R r, float *y) {
         ui_focus(ui_id("book.name", 0));
     }
     r_left(&row, 8);
-    if (ui_button(ui_id("book.move", 0), r_left(&row, ui_button_width(T(MOVE))), T(MOVE), BTN_NORMAL, 1)) app_browse(BROWSE_MOVE);
+    if (ui_button(ui_id("book.move", 0), r_left(&row, ui_button_width(T(MOVE))), T(MOVE), BTN_NORMAL, 1)) moving_set(&book, 1), app_browse(BROWSE_MOVE);
     r_left(&row, 8);
     if (ui_button(ui_id("book.where", 0), r_left(&row, ui_button_width(T(SHOW_FOLDER))), T(SHOW_FOLDER), BTN_NORMAL, 1)) show_in_folder(book->path);
+    r_left(&row, 8);
+    if (ui_button(ui_id("book.collect", 0), r_left(&row, ui_button_width(T(COLLECTION_ADD))), T(COLLECTION_ADD), BTN_NORMAL, 1)) library_collect(book, ui.mx, ui.my);
+    *y += 44;
+    row = r_make(r.x, *y, r.w, 36);
+    float over;
+    R del = r_left(&row, ui_button_width(T(DELETE_IT)) + 14);
+    if (ui_click(ui_id("book.delete", 0), del, &over)) books_delete(&book, 1);
+    ui_fill(del, ui_alpha(theme.danger, 0.12f + 0.12f * over), 9);
+    ui_icon(r_left(&del, 38), ICON_TRASH, 17, theme.danger);
+    ui_text(del, T(DELETE_IT), FONT_STRONG, theme.danger, UI_LEFT);
     *y += 52;
 }
 
 void book_draw(R r) {
     char title[300], label[64], s[96];
-    if (!book) {
+    if (!book || book->trashed || book->deleted) {
         app_go(VIEW_LIBRARY);
         return;
     }

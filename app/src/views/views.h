@@ -17,6 +17,7 @@ void app_browse(BrowseMode mode);
 void app_browse_end(void); /* back to where it was called from */
 void app_show_book(Book *b);
 void app_show_addons(AddonKind kind);
+void app_show_updates(void);
 
 /* setup.c: first run */
 int setup_needed(void);
@@ -32,6 +33,7 @@ void book_view_show(Book *b);
 Book *book_shown(void);
 void addons_draw(R r);
 void addons_show_kind(AddonKind kind);
+void addons_show_updates(void); /* those with a newer version */
 void settings_draw(R r);
 
 /* Shared pieces */

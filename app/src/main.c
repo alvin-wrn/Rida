@@ -69,6 +69,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
     settings_load();
     style_load();
     books_load();
+    fonts_start();
     app_log("Rida %s", APP_VERSION);
     addons_load();
     catalog_location(catalog);

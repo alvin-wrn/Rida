@@ -1,9 +1,11 @@
 /* The main window: title bar with the navigation, and the current view. */
 #include "addons/extensions.h"
 #include "addons/formats.h"
+#include "addons/updates.h"
 #include "core/i18n.h"
 #include "core/paths.h"
 #include "core/settings.h"
+#include "library/bin.h"
 #include "library/inspect.h"
 #include "library/library.h"
 #include "platform/window.h"
@@ -12,6 +14,8 @@
 #include "views/reader.h"
 #include "views/reading_style.h"
 #include "views/views.h"
+
+#include <stdio.h>
 
 static ViewId view = VIEW_LIBRARY, before_browser;
 static char ext_key[160];
@@ -47,6 +51,20 @@ void app_show_addons(AddonKind kind) {
     app_go(VIEW_ADDONS);
 }
 
+void app_show_updates(void) {
+    addons_show_updates();
+    app_go(VIEW_ADDONS);
+}
+
+/* The mouse has buttons for this, and so do some keyboards. */
+static void back_and_forward(void) {
+    if (ui_key(VK_BROWSER_BACK, 0) || ui_key(VK_LEFT, 4)) {
+        if (view == VIEW_BROWSER) app_browse_end();
+        else if (view != VIEW_LIBRARY) app_go(VIEW_LIBRARY);
+    }
+    if ((ui_key(VK_BROWSER_FORWARD, 0) || ui_key(VK_RIGHT, 4)) && view == VIEW_LIBRARY && reader_active()) app_go(VIEW_READER);
+}
+
 void app_setup_finished(void) {
     in_setup = 0;
     view = VIEW_LIBRARY;
@@ -59,7 +77,18 @@ void app_setup_finished(void) {
     extensions_emit_text(RIDA_EVENT_APP_READY, NULL);
 }
 
-static int nav(R *in, const char *name, const char *icon, const char *label, int selected, int compact) {
+/* How many of something are waiting, on the corner of an icon. */
+static void badge(R icon, int n) {
+    char s[8];
+    if (n < 1) return;
+    snprintf(s, sizeof(s), n > 9 ? "9+" : "%d", n);
+    R b = r_make(icon.x + icon.w - 9, icon.y + 3, 14, 14);
+    ui_fill(b, theme.accent, 7.5f);
+    UiFont f = {9.5f, 600, 0};
+    ui_text(b, s, f, theme.on_accent, UI_CENTER);
+}
+
+static int nav(R *in, const char *name, const char *icon, const char *label, int selected, int compact, int waiting) {
     float h, w = compact ? 40 : 46 + ui_text_width(label, FONT_BODY);
     u32 id = ui_id(name, 0);
     R r = r_inset(r_left(in, w), 2, 7);
@@ -69,10 +98,12 @@ static int nav(R *in, const char *name, const char *icon, const char *label, int
     u32 c = selected ? theme.accent : ui_mix(theme.muted, theme.text, h);
     if (compact) {
         ui_icon(r, icon, 19, c);
+        badge(r_center(r, 24, r.h), waiting);
         if (ui.hot == id) ui_tooltip(r, label);
         return click;
     }
     ui_icon(r_make(r.x + 6, r.y, 24, r.h), icon, 18, c);
+    badge(r_make(r.x + 3, r.y - 1, 24, r.h), waiting);
     ui_text(r_make(r.x + 33, r.y, r.w - 36, r.h), label, FONT_BODY, c, UI_LEFT);
     return click;
 }
@@ -108,6 +139,8 @@ void app_frame(void) {
     }
     follow_addons();
     catalog_follow_language();
+    updates_step();
+    trash_step();
     inspect_step();
 
     /* shortcuts that work everywhere */
@@ -139,19 +172,19 @@ void app_frame(void) {
         int logo = 0, compact = ui.w < 820 + 120 * (float)npages;
         R in = titlebar(&r, &logo);
         if (logo) app_go(VIEW_LIBRARY);
-        if (nav(&in, "nav.library", ICON_LIBRARY, T(LIBRARY), view == VIEW_LIBRARY || view == VIEW_BOOK, compact)) app_go(VIEW_LIBRARY);
-        if (reader_active() && nav(&in, "nav.reader", ICON_BOOK, T(READING), view == VIEW_READER, compact)) app_go(VIEW_READER);
+        if (nav(&in, "nav.library", ICON_LIBRARY, T(LIBRARY), view == VIEW_LIBRARY || view == VIEW_BOOK, compact, 0)) app_go(VIEW_LIBRARY);
+        if (reader_active() && nav(&in, "nav.reader", ICON_BOOK, T(READING), view == VIEW_READER, compact, 0)) app_go(VIEW_READER);
         for (int i = 0; i < npages; i++) {
             char name[200] = "nav.";
             k_strlcpy(name + 4, pages[i].key, sizeof(name) - 4);
             int sel = view == VIEW_EXTENSION && !strcmp(ext_key, pages[i].key);
-            if (nav(&in, name, pages[i].icon ? pages[i].icon : ICON_EXTENSION, pages[i].title, sel, compact)) {
+            if (nav(&in, name, pages[i].icon ? pages[i].icon : ICON_EXTENSION, pages[i].title, sel, compact, 0)) {
                 k_strlcpy(ext_key, pages[i].key, sizeof(ext_key));
                 app_go(VIEW_EXTENSION);
             }
         }
-        if (nav(&in, "nav.addons", ICON_ADDONS, T(ADDONS), view == VIEW_ADDONS, compact)) app_go(VIEW_ADDONS);
-        if (nav(&in, "nav.settings", ICON_SETTINGS, T(SETTINGS), view == VIEW_SETTINGS, compact)) app_go(VIEW_SETTINGS);
+        if (nav(&in, "nav.addons", ICON_ADDONS, T(ADDONS), view == VIEW_ADDONS, compact, updates_count())) app_go(VIEW_ADDONS);
+        if (nav(&in, "nav.settings", ICON_SETTINGS, T(SETTINGS), view == VIEW_SETTINGS, compact, 0)) app_go(VIEW_SETTINGS);
         /* commands of extensions live next to the navigation */
         ExtCommand cmds[6];
         int n = extension_commands(RIDA_PLACE_MENU, cmds, 6), run = -1;
@@ -194,5 +227,6 @@ void app_frame(void) {
     }
     }
     extension_shortcuts();
+    back_and_forward();
     style_tint(r_make(0, 0, ui.w, ui.h));
 }

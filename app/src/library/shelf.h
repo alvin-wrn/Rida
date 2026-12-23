@@ -15,15 +15,20 @@ typedef enum {
     SHELF_FINISHED,
     SHELVES
 } Shelf;
+#define SHELF_TRASH 900
+#define SHELF_COLLECTION 1000 /* and its id: a collection is one more section */
 
 typedef enum { SORT_TITLE, SORT_AUTHOR, SORT_RECENT, SORT_ADDED, SORT_SIZE, SORTS } ShelfSort;
-int shelf_sortable(Shelf s); /* the others have an order of their own */
+int shelf_sortable(int s); /* the others have an order of their own */
 int sort_ascending(ShelfSort sort, int reversed);
 
 /* Recomputed only when something changed. Valid until the next call. */
-int shelf_list(Shelf s, ShelfSort sort, int reversed, const char *query, const LibItem *const **v);
-int shelf_count(Shelf s);
-int book_on_shelf(const Book *b, Shelf s, u64 now);
+/* type: name of a format, as format_label gives it; "" = all of them */
+int shelf_list(int s, ShelfSort sort, int reversed, const char *query, const char *type, const LibItem *const **v);
+int shelf_count(int s);
+int book_on_shelf(const Book *b, int s, u64 now);
+typedef struct ShelfType { char name[64]; int count; } ShelfType;
+int shelf_types(int s, ShelfType *v, int max); /* the kinds of document there are in it */
 
 /* For a document that may not be in the library folders. */
 const LibItem *shelf_item(Book *b);

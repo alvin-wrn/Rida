@@ -21,7 +21,11 @@ shelves at the left fill themselves: what you are reading, what you have not
 started, what you left half way. Sort by title, author, date or size, in either
 direction.
 
-The round **i** on a cover, or the right button, opens its page:
+Show only one type of document, make collections of your own, choose several at once
+and delete what you do not want: [how it works](using.md#finding-grouping-and-deleting).
+
+The round **i** on a cover opens its page, and the right button a menu with
+everything that can be done:
 
 ![Page of a book](images/book.png)
 
@@ -48,7 +52,8 @@ inside before you include it. A folder can also be left out, and that always win
 
 Click the page to hide everything but the text, and again to bring it back. The
 label at the top says what kind of file it is and where; press a part of the path to
-open that folder.
+open that folder. To go fast, drag the bar at the right or press the wheel and move
+the mouse away; the right button has a menu.
 
 ![Contents](images/reader-contents.png)
 

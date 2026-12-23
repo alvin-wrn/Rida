@@ -347,6 +347,86 @@
     X(STATS_FINISHED, "Finished this year / ever")                                      \
     X(STATS_AVERAGE, "On an average reading day")                                       \
     X(STATS_MONTH, "Last 30 days")                                                      \
+    X(CUT, "Cut") \
+    X(PASTE, "Paste") \
+    X(SELECT_ALL, "Select all") \
+    X(SELECT, "Select") \
+    X(SELECT_NONE, "Select none") \
+    X(SELECTED_ONE, "1 selected") \
+    X(SELECTED, "{0} selected") \
+    X(UNDO, "Undo") \
+    X(CREATE, "Create") \
+    X(HIGHLIGHT, "Highlight") \
+    X(HIGHLIGHT_EDIT, "Write a note on it") \
+    X(HIGHLIGHT_REMOVE, "Remove the highlight") \
+    X(HIGHLIGHT_REMOVED, "Highlight removed") \
+    X(LINK_COPY, "Copy the link") \
+    X(GO_FORWARD, "Forward again") \
+    X(COLLECTIONS, "Collections") \
+    X(COLLECTION_NEW, "New collection") \
+    X(COLLECTION_ADD, "Add to a collection") \
+    X(COLLECTION_REMOVE, "Take out of this collection") \
+    X(COLLECTION_ADDED, "Added to {0}") \
+    X(COLLECTION_LEFT, "Taken out of {0}") \
+    X(COLLECTION_RENAME, "Rename the collection") \
+    X(COLLECTION_TAKEN, "There is already a collection with that name") \
+    X(COLLECTION_DELETE, "Delete the collection") \
+    X(COLLECTION_DELETE_ASK, "Delete the collection \"{0}\"?") \
+    X(COLLECTION_DELETE_HINT, "Its documents stay in the library.") \
+    X(COLLECTION_EMPTY, "Right click on any document to add it here") \
+    X(TYPES_ALL, "All types") \
+    X(TYPES_NONE, "Nothing of that type here") \
+    X(TYPES_SHOW_ALL, "Show all types") \
+    X(KEY_DELETE, "Del") \
+    X(DELETE_IT, "Delete") \
+    X(DELETE_THESE, "Delete these {0}") \
+    X(DELETE_ASK_ONE, "Delete \"{0}\"?") \
+    X(DELETE_ASK, "Delete {0} documents?") \
+    X(DELETE_FOREVER_HINT, "The file is deleted from the disk and cannot be brought back.") \
+    X(DELETE_WINDOWS_HINT, "It goes to the recycle bin of Windows, and can be brought back from there.") \
+    X(DELETE_FOREVER_YES, "Delete for good") \
+    X(DELETE_FAILED_ONE, "1 document could not be deleted. Another program may be using it") \
+    X(DELETE_FAILED, "{0} documents could not be deleted. Another program may be using them") \
+    X(DELETED_ONE, "1 document deleted for good") \
+    X(DELETED, "{0} documents deleted for good") \
+    X(TO_WINDOWS_ONE, "1 document sent to the recycle bin of Windows") \
+    X(TO_WINDOWS, "{0} documents sent to the recycle bin of Windows") \
+    X(TRASHED_ONE, "1 document moved to the trash") \
+    X(TRASHED, "{0} documents moved to the trash") \
+    X(TRASH, "Trash") \
+    X(TRASH_EMPTY, "Empty the trash") \
+    X(TRASH_RESTORE, "Restore") \
+    X(TRASH_IS_EMPTY, "The trash is empty") \
+    X(TRASH_HINT, "The files stay in their folders until you empty the trash.") \
+    X(TRASH_HINT_DAYS, "The files stay in their folders until you empty the trash, or for {0} days.") \
+    X(TRASH_AUTO, "Empty it by itself") \
+    X(TRASH_AUTO_HINT, "Documents that have been in the trash that long are deleted from the disk without asking.") \
+    X(DAYS, "{0} days") \
+    X(DELETE_SETTINGS, "Deleting documents") \
+    X(DELETE_SETTINGS_HINT, "What happens when you delete a document from the library. Your marks and notes are kept in any case.") \
+    X(DELETE_TO_TRASH, "Move it to the trash of this app") \
+    X(DELETE_TO_TRASH_HINT, "It leaves the library, but the file is not touched until you empty the trash.") \
+    X(DELETE_TO_WINDOWS, "Send it to the recycle bin of Windows") \
+    X(DELETE_TO_WINDOWS_HINT, "The file goes there at once.") \
+    X(DELETE_AT_ONCE, "Delete it for good") \
+    X(DELETE_AT_ONCE_HINT, "The file is deleted from the disk, after asking you.") \
+    X(UPDATES, "New versions") \
+    X(UPDATES_LOOK, "Look for new versions of the add-ons") \
+    X(UPDATES_LOOK_HINT, "When the app opens, and once a day. Only the public list of add-ons is downloaded; nothing about you is sent.") \
+    X(UPDATES_AUTO, "Install them by themselves") \
+    X(UPDATES_AUTO_HINT, "When the app opens. If you turn it off, you are told and you decide.") \
+    X(UPDATES_FOUND_ONE, "1 add-on has a new version") \
+    X(UPDATES_FOUND, "{0} add-ons have new versions") \
+    X(UPDATES_SEE, "See") \
+    X(UPDATES_FAILED, "Some add-ons could not be updated") \
+    X(UPDATE_ALL, "Update all") \
+    X(UPDATING, "Updating the add-ons") \
+    X(UPDATED, "Updated: {0}") \
+    X(UI_FONT, "Font of the interface") \
+    X(UI_FONT_HINT, "For menus, lists and buttons. Documents keep their own.") \
+    X(UI_FONT_USUAL, "The usual one") \
+    X(UI_FONT_BAD, "That font has no letters for the interface") \
+    X(UI_FONT_READY, "{0} is now the font of the interface") \
     X(ABOUT, "About")                                                                   \
     X(ABOUT_TEXT, "R\xC4\xAB" "d\xC4\x81 {0}. Free software under the MIT licence.")
 

@@ -11,6 +11,39 @@ With formats for Markdown or HTML installed, every such file in those folders is
 listed, and programs bring many. If the whole computer is included, leave out the
 folders of your projects, or turn the format off when you do not need it.
 
+## Finding, grouping and deleting
+
+- **By type.** The button at the right of the order shows only PDF, only DjVu or
+  whatever you have. It stays until you choose *All types* again.
+- **Collections** are lists of your own, at the left. Add documents with the right
+  button; one can be in several. Deleting a collection keeps its documents.
+- **Several at once.** Press the round mark on a cover, or Ctrl+click; Shift+click
+  takes everything in between, and dragging from an empty place draws a rectangle.
+  The bar at the bottom works on all of them.
+- **Deleting** does what you choose in Settings > Library:
+
+| | |
+|---|---|
+| Trash of the app (the usual) | the document leaves the library, but its file is not touched until you empty the trash, or after the days you set |
+| Recycle bin of Windows | the file goes there at once |
+| For good | the file is deleted from the disk, after asking |
+
+Bookmarks, highlights and notes are kept in every case, and come back if the same
+file does. Notes and quotes have a trash of their own, in their pages, which is
+emptied after 30 days unless you change it in Settings > Extensions.
+
+## New versions of the add-ons
+
+Rīdā reads the public list of add-ons when it opens, and once a day. What is new is
+installed then, and a message says what. If you turn off *Install them by themselves*
+in Settings > Extensions, you are only told: a number appears on **Add-ons**, with a
+button to update each one or all of them. Looking for them can be turned off too.
+
+## The font of the interface
+
+Settings > Appearance changes the font of menus, lists and buttons. Documents keep
+their own, or the one in *Reading style*. A font without letters is not accepted.
+
 ## Where add-ons are kept
 
 You choose the folder the first time, and can change it in Settings > Extensions.

@@ -14,6 +14,7 @@
 #define I_COPY "M9.500 8.500h8A1.500 1.500 0 0 1 19 10v8a1.500 1.500 0 0 1-1.500 1.500h-8A1.500 1.500 0 0 1 8 18v-8a1.500 1.500 0 0 1 1.500-1.500zM5 15.500V6a1.500 1.500 0 0 1 1.500-1.500H14"
 #define I_EXPORT "M12 15V4.500M7.500 8.500L12 4l4.500 4.500M5 14v4a1.500 1.500 0 0 0 1.500 1.500h11A1.500 1.500 0 0 0 19 18v-4"
 #define I_CHECK "M5 12.500l4.500 4.500L19 7.500"
+#define I_RESTORE "M4.500 9.500h10a5 5 0 0 1 0 10H9M8.500 5.500l-4 4 4 4"
 #define DOT "  \xC2\xB7  "
 
 const u32 palette[COLORS] = {0xFFE8B84A, 0xFF7DBB6A, 0xFF6BA6DC, 0xFFE07F9C, 0xFFB08AE0, 0xFFE58B4E};
@@ -169,22 +170,91 @@ static void card(const RidaUi *ui, Note *n, int show_doc) {
     else if (go) note_go(n);
 }
 
-static void undo_bar(const RidaUi *ui) {
+static void problems(const RidaUi *ui) {
     void *c = ui->ctx;
-    char s[80];
     if (store_problem()) ui->text(c, store_problem());
     if (store_failing()) ui->text(c, tr("Your notes are not being saved: the folder of the extension cannot be used.", "Tus notas no se est\xC3\xA1n guardando: no se puede usar la carpeta de la extensi\xC3\xB3n."));
-    if (!removed_count()) return;
-    snprintf(s, sizeof(s), removed_count() == 1 ? tr("1 note deleted", "1 nota eliminada") : tr("%d notes deleted", "%d notas eliminadas"), removed_count());
-    ui->group_begin(c);
-    ui->row_begin(c, NULL, 0);
-    ui->text(c, s);
-    ui->space(c, 8);
-    if (ui->button(c, tr("Undo", "Deshacer"))) removed_undo();
-    ui->row_end(c);
-    ui->group_end(c);
 }
 
+/* ---- the trash ---- */
+
+static int in_trash;            /* it is what is being shown */
+static u32 asking;              /* whether to delete this one for good */
+#define ALL_OF_THEM 0xFFFFFFFFu
+
+static void trash_button(const RidaUi *ui, const char *path) {
+    char tip[80];
+    int n = trash_count(path);
+    if (!n) in_trash = 0;
+    snprintf(tip, sizeof(tip), "%s (%d)", in_trash ? tr("Back to the notes", "Volver a las notas") : tr("Trash", "Papelera"), n);
+    if (n && ui->icon_button(ui->ctx, "trash", I_TRASH, tip, in_trash)) in_trash = !in_trash, asking = 0, edit_close();
+}
+
+/* 1 = yes */
+static int sure(const RidaUi *ui, const char *question) {
+    void *c = ui->ctx;
+    int yes;
+    ui->text(c, question);
+    ui->row_begin(c, NULL, 0);
+    yes = ui->button(c, tr("Delete for good", "Eliminar definitivamente"));
+    if (yes || ui->button(c, tr("Cancel", "Cancelar"))) asking = 0;
+    ui->row_end(c);
+    return yes;
+}
+
+static int newest_first(const void *a, const void *b) {
+    double x = (*(Note *const *)a)->gone, y = (*(Note *const *)b)->gone;
+    return (x < y) - (x > y);
+}
+
+static void trash(const RidaUi *ui, const char *path) {
+    static const float wide[] = {0, 36, 36};
+    void *c = ui->ctx;
+    char s[200], label[160], name[120];
+    int n = 0, empty = 0;
+    u32 restore = 0, erase = 0;
+    Note **v = k_alloc((size_t)(count + 1) * sizeof(Note *));
+    for (int i = 0; i < count; i++)
+        if (notes[i].gone && (!path || !strcmp(notes[i].path, path))) v[n++] = &notes[i];
+    qsort(v, (size_t)n, sizeof(Note *), newest_first);
+    if (asking == ALL_OF_THEM) {
+        snprintf(s, sizeof(s), n == 1 ? tr("Delete 1 note for good? It cannot be brought back.", "\xC2\xBF" "Eliminar 1 nota definitivamente? No se podr\xC3\xA1 recuperar.")
+                                      : tr("Delete %d notes for good? They cannot be brought back.", "\xC2\xBF" "Eliminar %d notas definitivamente? No se podr\xC3\xA1n recuperar."), n);
+        ui->group_begin(c);
+        empty = sure(ui, s);
+        ui->group_end(c);
+    } else {
+        if (trash_days) snprintf(s, sizeof(s), tr("Each note is deleted for good %d days after it comes here.", "Cada nota se elimina definitivamente %d d\xC3\xAD" "as despu\xC3\xA9s de llegar aqu\xC3\xAD."), trash_days);
+        else k_strlcpy(s, tr("The notes stay here until you empty the trash.", "Las notas se quedan aqu\xC3\xAD hasta que vac\xC3\xAD" "es la papelera."), sizeof(s));
+        ui->muted(c, s);
+        if (ui->button(c, tr("Empty the trash", "Vaciar la papelera"))) asking = ALL_OF_THEM;
+    }
+    for (int i = 0; i < n; i++) {
+        Note *x = v[i];
+        note_name(x, name, sizeof(name));
+        snprintf(label, sizeof(label), "%s##gone%u", name, x->id);
+        ui->group_begin(c);
+        ui->group_color(c, palette[x->color]);
+        ui->row_begin(c, wide, 3);
+        note_place(x, s, sizeof(s));
+        if (!path) snprintf(s, sizeof(s), "%.150s", x->doc);
+        ui->list_item(c, label, s, 0);
+        snprintf(label, sizeof(label), "restore%u", x->id);
+        if (ui->icon_button(c, label, I_RESTORE, tr("Restore", "Restaurar"), 0)) restore = x->id;
+        snprintf(label, sizeof(label), "erase%u", x->id);
+        if (ui->icon_button(c, label, I_TRASH, tr("Delete for good", "Eliminar definitivamente"), 0)) asking = x->id;
+        ui->row_end(c);
+        if (*x->quote) excerpt(ui, ui->muted, x->quote, 320, "\xE2\x80\x9C", "\xE2\x80\x9D");
+        if (*x->comment && (*x->title || strlen(x->comment) > 80)) excerpt(ui, ui->text, x->comment, 400, "", ""); /* or it is the name */
+        if (asking == x->id && sure(ui, tr("It cannot be brought back.", "No se podr\xC3\xA1 recuperar."))) erase = x->id;
+        ui->group_end(c);
+    }
+    k_free(v);
+    /* only now: these change the array the pointers were to */
+    if (restore) note_restore(restore);
+    if (erase) note_erase(erase);
+    if (empty) trash_empty(path);
+}
 static void search_box(const RidaUi *ui) {
     if (ui->text_field(ui->ctx, tr("Search", "Buscar"), query, sizeof(query))) stale = 1;
 }
@@ -193,7 +263,7 @@ static void search_box(const RidaUi *ui) {
 
 static void add(Scope scope) {
     Note *n = note_create(scope);
-    if (n) *query = 0, only_color = 0, stale = 1, edit_open(n, 0);
+    if (n) in_trash = 0, *query = 0, only_color = 0, stale = 1, edit_open(n, 0);
 }
 
 static void panel(void *user, const RidaUi *ui) {
@@ -208,9 +278,15 @@ static void panel(void *user, const RidaUi *ui) {
     if (ui->icon_button(c, "page", I_ADD, tr("Note about this page", "Nota sobre esta p\xC3\xA1gina"), 0)) add(PAGE);
     if (ui->icon_button(c, "whole", I_BOOK, tr("Note about the whole document", "Nota sobre todo el documento"), 0)) add(WHOLE);
     if (ui->icon_button(c, "export", I_EXPORT, tr("Export these notes", "Exportar estas notas"), 0)) export_file(path);
+    trash_button(ui, path);
     ui->row_end(c);
+    if (in_trash) {
+        trash(ui, path);
+        k_free(path);
+        return;
+    }
     search_box(ui);
-    undo_bar(ui);
+    problems(ui);
     sorting = 2; /* here, always in the order of the document */
     Note **v = chosen(path, 0, &n);
     sorting = keep;
@@ -225,17 +301,22 @@ static void panel(void *user, const RidaUi *ui) {
 /* ---- page ---- */
 
 static void page(void *user, const RidaUi *ui) {
-    static const float wide[] = {0, 36}, title[] = {0, 36, 36};
+    static const float wide[] = {0, 36, 36}, title[] = {0, 36, 36};
     void *c = ui->ctx;
     const char *const orders[] = {tr("Newest", "Recientes"), tr("Oldest", "Antiguas"), tr("In order", "En orden")};
     u32 filter[COLORS + 1] = {0xFF808080};
     char s[400], label[440], key[8];
     int n;
     (void)user;
-    ui->row_begin(c, wide, 2);
-    ui->heading(c, tr("Notes", "Notas"));
+    ui->row_begin(c, wide, trash_count(NULL) ? 3 : 2);
+    ui->heading(c, in_trash ? tr("Trash of the notes", "Papelera de las notas") : tr("Notes", "Notas"));
     if (ui->icon_button(c, "export", I_EXPORT, tr("Export all as Markdown", "Exportar todas como Markdown"), 0)) export_file(NULL);
+    trash_button(ui, NULL);
     ui->row_end(c);
+    if (in_trash) {
+        trash(ui, NULL);
+        return;
+    }
     search_box(ui);
     ui->row_begin(c, NULL, 0);
     if (ui->choice(c, "##sort", orders, 3, &sorting)) snprintf(key, sizeof(key), "%d", sorting), app->setting_set(app->ctx, "sort", key);
@@ -246,7 +327,7 @@ static void page(void *user, const RidaUi *ui) {
     app->theme_color(app->ctx, "text", filter); /* all of them */
     ui->color(c, "##filter", filter, COLORS + 1, &only_color);
     ui->row_end(c);
-    undo_bar(ui);
+    problems(ui);
     Note **v = chosen(NULL, grouped, &n);
     for (int i = 0; i < n; i++) {
         if (grouped && (!i || strcmp(v[i]->path, v[i - 1]->path))) {
@@ -277,6 +358,16 @@ static void settings(void *user, const RidaUi *ui) {
     (void)user;
     if (ui->toggle(ui->ctx, tr("Mark the notes on the page", "Marcar las notas en la p\xC3\xA1gina"), &marks)) app->setting_set(app->ctx, "marks", marks ? "1" : "0");
     if (ui->toggle(ui->ctx, tr("Show a message when saving", "Mostrar un mensaje al guardar"), &confirm)) app->setting_set(app->ctx, "confirm", confirm ? "1" : "0");
+    static const int days[] = {7, 30, 90, 0};
+    const char *const names[] = {tr("7 days", "7 d\xC3\xAD" "as"), tr("30 days", "30 d\xC3\xAD" "as"), tr("90 days", "90 d\xC3\xAD" "as"), tr("Never", "Nunca")};
+    int at = 3;
+    char s[16];
+    for (int i = 0; i < 3; i++) if (days[i] == trash_days) at = i;
+    if (ui->choice(ui->ctx, tr("Delete for good what has been in the trash for", "Eliminar definitivamente lo que lleve en la papelera"), names, 4, &at)) {
+        trash_days = days[at];
+        snprintf(s, sizeof(s), "%d", trash_days);
+        app->setting_set(app->ctx, "trash_days", s);
+    }
 }
 
 void views_add(void) {

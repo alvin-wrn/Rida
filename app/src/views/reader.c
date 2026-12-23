@@ -18,6 +18,7 @@
 #include "views/views.h"
 
 #include <math.h>
+#include <stdio.h>
 
 #define SIDE 300.0f
 #define IDLE 180.0 /* seconds without touching anything that still count as reading */
@@ -201,7 +202,8 @@ static void open_done(void *arg) {
     Document *d = rd.doc = o->d;
     InterlockedExchange(&closing, 0);
     Book *b = rd.book = book_get(d->path);
-    b->missing = 0;
+    b->missing = b->deleted = 0;
+    b->trashed = 0; /* what is being read is not to be thrown away */
     b->size = d->size;
     b->modified = d->modified;
     if (!o->reload) b->times++;
@@ -438,6 +440,8 @@ static void ask_password(R r) {
     if (go && rd.password[0]) start(rd.path, 0);
 }
 
+static float widest; /* row on screen */
+
 static void scroll_step(void) {
     if (rd.paged) {
         /* inside the row, which is taller than the view only when zoomed in */
@@ -451,7 +455,7 @@ static void scroll_step(void) {
         if (fabs(rd.scroll - rd.target) < 0.4) rd.scroll = rd.target;
         else ui.animating = 1;
     }
-    float widest = 0;
+    widest = 0;
     for (int i = reader_row_at(rd.scroll); i <= reader_last_row(); i++) widest = K_MAX(widest, rd.rows[i].w);
     rd.scroll_x = K_CLAMP(rd.scroll_x, 0, K_MAX(widest + 24 - rd.view.w, 0));
 }
@@ -479,6 +483,60 @@ static void wheel(void) {
     ui.wheel = ui.wheel_x = 0;
 }
 
+/* The wheel, pressed: see ui_pan. */
+static void pan(R r) {
+    static float pages_due;
+    float dx, dy;
+    int wide = widest + 24 > rd.view.w + 1;
+    for (int i = 0; i < READER_HOLES && ui.middle_pressed; i++)
+        if (r_has(reader_overlay_hole(i), ui.mx, ui.my)) return;
+    if (!ui_pan(ui_id("reader.pan", 0), r, wide, 1, &dx, &dy)) {
+        pages_due = 0;
+        return;
+    }
+    rd.goal_page = -1;
+    rd.scroll_x += dx;
+    const Row *row = &rd.rows[reader_row_at(rd.scroll)];
+    double to = rd.scroll + (double)dy, end = row->y + (double)K_MAX(row->h - rd.view.h, 0);
+    if (rd.paged && (to < row->y || to > end)) { /* there is no in-between: a page at a time */
+        rd.scroll = rd.target = K_CLAMP(to, row->y, end);
+        pages_due += dy / K_MAX(rd.view.h, 1);
+        if (fabsf(pages_due) >= 1) reader_turn(pages_due > 0 ? 1 : -1), pages_due = 0;
+    } else {
+        rd.scroll = rd.target = to;
+    }
+}
+
+/* Which page the thumb is at, beside it, while it is being moved. */
+static void place_beside(R track) {
+    char s[48];
+    int now, total;
+    reader_place(&now, &total);
+    snprintf(s, sizeof(s), "%d / %d", now, total);
+    float w = ui_text_width(s, FONT_STRONG) + 24;
+    R b = r_make(track.x - w - 10, K_CLAMP(ui.my - 17, track.y, K_MAX(track.y + track.h - 34, track.y)), w, 34);
+    ui_shadow(b, 9, 14, 0.4f);
+    ui_fill(b, theme.raised, 9);
+    ui_text(b, s, FONT_STRONG, theme.text, UI_CENTER);
+}
+
+static void bars(R r, R down, R across) {
+    if (rd.paged) { /* a thin line of progress: there is nothing to drag */
+        float part = (float)(reader_row_at(rd.scroll) + 1) / (float)rd.nrows;
+        ui_fill(r_make(r.x, r.y + r.h - 3, r.w * part, 3), ui_alpha(theme.accent, 0.8f), 0);
+    } else {
+        float pos = (float)rd.scroll;
+        u32 id = ui_id("reader.bar", 0);
+        if (ui_scrollbar(id, down, &pos, r.h, (float)rd.total)) {
+            rd.scroll = rd.target = (double)pos;
+            rd.goal_page = -1;
+            ui.animating = 1;
+        }
+        if (ui.active == id) place_beside(down);
+    }
+    if (across.w > 0) ui_scrollbar(ui_id("reader.across", 0), across, &rd.scroll_x, r.w, widest + 24);
+}
+
 static void prefetch(int last, float scale, u32 paper) {
     for (int i = last + 1; rd.paged && i <= last + 2 && i < rd.nrows; i++)
         for (int k = rd.rows[i].first; k < rd.rows[i].first + rd.rows[i].n; k++) {
@@ -502,6 +560,7 @@ static void prefetch(int last, float scale, u32 paper) {
 
 static void pages(R r) {
     if (!ui.blocked && r_has(r, ui.mx, ui.my)) wheel();
+    pan(r);
     scroll_step();
     ui_clip_push(r);
     Recolor recolor = style_recolor(rd.reflow);
@@ -558,18 +617,17 @@ static void pages(R r) {
         extensions_emit(&e);
     }
     if (rd.find_open) reader_find_draw(r);
+    /* the page must not take the presses meant for the scroll bars */
+    static const R none = {0, 0, 0, 0};
+    int tall = !rd.paged && rd.total > (double)r.h, wide = widest + 24 > r.w + 1;
+    R down = tall ? r_make(r.x + r.w - 18, r.y + 4, 18, r.h - 8 - (wide ? 14 : 0)) : none;
+    R across = wide ? r_make(r.x + 4, r.y + r.h - 16, r.w - 26, 14) : none;
+    reader_overlay_set(3, down);
+    reader_overlay_set(4, across);
     reader_mouse(r);
     reader_selection_draw();
     ui_clip_pop();
-
-    float pos = (float)rd.scroll;
-    if (rd.paged) { /* a thin line of progress: there is nothing to drag */
-        float part = (float)(reader_row_at(rd.scroll) + 1) / (float)rd.nrows;
-        ui_fill(r_make(r.x, r.y + r.h - 3, r.w * part, 3), ui_alpha(theme.accent, 0.8f), 0);
-    } else if (ui_scrollbar(ui_id("reader.bar", 0), r_make(r.x + r.w - 14, r.y + 4, 14, r.h - 8), &pos, r.h, (float)rd.total)) {
-        rd.scroll = rd.target = (double)pos;
-        rd.goal_page = -1;
-    }
+    bars(r, down, across);
 }
 
 int reader_quiet(void) { return rd.doc && rd.quiet; }

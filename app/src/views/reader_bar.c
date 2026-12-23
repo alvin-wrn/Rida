@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static R bars[3];
+static R bars[5]; /* below, search, name, and the two scroll bars */
 
 void reader_overlay_set(int i, R r) { bars[i] = r; }
 

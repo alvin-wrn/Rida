@@ -21,7 +21,11 @@ estantes de la izquierda se llenan solos: lo que estás leyendo, lo que no has
 empezado, lo que dejaste a medias. Ordena por título, autor, fecha o tamaño, en los
 dos sentidos.
 
-La **i** redonda de una portada, o el botón derecho, abre su ficha:
+Puedes ver un solo tipo de documento, crear colecciones, elegir varios a la vez y
+eliminar lo que no quieras, con una papelera por si te arrepientes.
+
+La **i** redonda de una portada abre su ficha, y el botón derecho un menú con todo lo
+que se puede hacer:
 
 ![Ficha de un libro](images/book.png)
 
@@ -49,7 +53,8 @@ dentro antes de incluirla. También puedes excluir una carpeta, y eso siempre ma
 
 Haz clic en la página para esconder todo menos el texto, y otra vez para recuperarlo.
 La etiqueta de arriba dice qué tipo de archivo es y dónde está; pulsa una parte de la
-ruta para abrir esa carpeta.
+ruta para abrir esa carpeta. Para ir deprisa, arrastra la barra de la derecha o pulsa la
+rueda y aleja el ratón; el botón derecho tiene un menú.
 
 ![Índice](images/reader-contents.png)
 

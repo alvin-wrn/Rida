@@ -44,6 +44,10 @@ typedef struct Book {
     int *starts, nstarts; /* characters before each page, and in all; see reader_flow.c */
     int favorite;
     int missing;     /* could not be read last time; not saved */
+    u64 trashed;     /* since when it is in the trash, 0 = it is not */
+    int deleted;     /* from here, for good; until the file appears again */
+    int *in, nin, cin; /* collections */
+    int picked;      /* chosen in the library; not saved */
     /* the reader's own, NULL if untouched */
     char *title, *author, *series, *tags, *comment;
     char *sections;  /* open branches of the contents; see reader_contents.c */

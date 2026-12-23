@@ -103,7 +103,7 @@ static void part_done(void *arg) {
         LibItem *it = &items[count++];
         *it = p->v[i];
         it->book = book_appeared(it->path, it->size, it->modified, books_count());
-        it->book->missing = 0;
+        it->book->missing = it->book->deleted = 0;
     }
     generation++;
     k_free(p->v);
@@ -192,7 +192,7 @@ static void scan_done(void *arg) {
     for (int i = 0; i < s->n; i++) {
         LibItem *it = &s->items[i];
         it->book = book_appeared(it->path, it->size, it->modified, known);
-        it->book->missing = 0;
+        it->book->missing = it->book->deleted = 0;
         fp = k_hash(&s->items[i].key, sizeof(u64), fp);
     }
     if (reading && wcscmp(reading->path, open)) reader_path_changed(open, reading->path);

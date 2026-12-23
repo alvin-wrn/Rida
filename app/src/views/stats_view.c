@@ -71,7 +71,7 @@ static float chart(R r, float y) {
 
 static float most_read(R r, float y) {
     const LibItem *const *v;
-    int n = K_MIN(shelf_list(SHELF_MOST_READ, SORT_TITLE, 0, "", &v), 8);
+    int n = K_MIN(shelf_list(SHELF_MOST_READ, SORT_TITLE, 0, "", "", &v), 8);
     if (!n) return y;
     ui_text(r_make(r.x, y, r.w, 28), T(SHELF_MOST_READ_NAME), FONT_HEADING, theme.text, UI_LEFT);
     y += 38;

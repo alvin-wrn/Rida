@@ -14,13 +14,14 @@
 #include "notes.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #define I_NOTE "M6.500 4h11A1.500 1.500 0 0 1 19 5.500V15l-5 5H6.500A1.500 1.500 0 0 1 5 18.500v-13A1.500 1.500 0 0 1 6.500 4zM19 15h-5v5M12 8v5M9.500 10.500h5"
 
 const RidaApp *app;
-int confirm = 1, marks = 1;
+int confirm = 1, marks = 1, trash_days = 30;
 
 const char *tr(const char *en, const char *es) { return strcmp(app->language(app->ctx), "es") ? en : es; }
 
@@ -163,28 +164,58 @@ void note_go(Note *n) {
 
 /* ---- deleting ---- */
 
-static u32 removed[100];
-static int nremoved;
-
 void note_remove(u32 id) {
     Note *n = note_find(id);
     if (!n) return;
     edit_close();
-    n->gone = 1;
-    if (nremoved == K_COUNT(removed)) memmove(removed, removed + 1, sizeof(u32) * (size_t)--nremoved);
-    removed[nremoved++] = id;
+    n->gone = now();
     store_changed();
+    app->notify(app->ctx, tr("Note moved to the trash of the notes", "Nota movida a la papelera de las notas"));
     app->redraw(app->ctx);
 }
 
-int removed_count(void) { return nremoved; }
+void note_restore(u32 id) {
+    Note *n = note_find(id);
+    if (n) n->gone = 0, store_changed(), app->redraw(app->ctx);
+}
 
-void removed_undo(void) {
-    Note *n = nremoved ? note_find(removed[--nremoved]) : NULL;
-    if (n) n->gone = 0;
+static void erase_at(int i) {
+    note_free(&notes[i]);
+    memmove(&notes[i], &notes[i + 1], (size_t)(--count - i) * sizeof(*notes));
     store_changed();
 }
 
+void note_erase(u32 id) {
+    for (int i = 0; i < count; i++)
+        if (notes[i].id == id && notes[i].gone) {
+            erase_at(i);
+            break;
+        }
+}
+
+static int in_trash(const Note *n, const char *path) { return n->gone && (!path || !strcmp(n->path, path)); }
+
+int trash_count(const char *path) {
+    int n = 0;
+    for (int i = 0; i < count; i++) n += in_trash(&notes[i], path);
+    return n;
+}
+
+void trash_empty(const char *path) {
+    for (int i = count - 1; i >= 0; i--)
+        if (in_trash(&notes[i], path)) erase_at(i);
+}
+
+void trash_expire(void) {
+    double limit = now() - 86400.0 * trash_days;
+    for (int i = count - 1; trash_days && i >= 0; i--)
+        if (notes[i].gone && notes[i].gone <= limit) erase_at(i);
+}
+
+static void every_hour(void *user) {
+    trash_expire();
+    app->post_later(app->ctx, 3600000, every_hour, user);
+}
 /* ---- the note being edited ---- */
 
 static struct { u32 id; int floating, fresh; char title[TITLE_SIZE], comment[COMMENT_SIZE]; } ed;
@@ -228,7 +259,6 @@ void edit_fields(const RidaUi *ui, Note *n, int floating) {
     if (floating && ui->icon_button(c, "remove", trash, tr("Delete", "Eliminar"), 0)) {
         ui->row_end(c);
         note_remove(id);
-        app->notify(app->ctx, tr("Note deleted. The list of notes can bring it back", "Nota eliminada. La lista de notas puede recuperarla"));
         return;
     }
     if (floating && ui->icon_button(c, "done", done, tr("Done", "Hecho"), 0)) {
@@ -269,7 +299,9 @@ static int load(const RidaApp *a) {
     app = a;
     if (app->setting_get(app->ctx, "confirm", s, sizeof(s)) > 0) confirm = s[0] == '1';
     if (app->setting_get(app->ctx, "marks", s, sizeof(s)) > 0) marks = s[0] == '1';
+    if (app->setting_get(app->ctx, "trash_days", s, sizeof(s)) > 0) trash_days = K_CLAMP(atoi(s), 0, 3650);
     store_load();
+    every_hour(NULL);
     add_everything();
     marks_start();
     return 1;
@@ -279,7 +311,7 @@ static void unload(void) {
     edit_close();
     store_flush();
     for (int i = 0; i < count; i++) note_free(&notes[i]);
-    count = nremoved = 0;
+    count = 0;
 }
 
 /* What the document is called may have been put right since. */
@@ -323,6 +355,6 @@ static int event(const RidaEvent *e) {
 }
 
 const RidaExtension *rida_extension_entry(uint32_t host_abi) {
-    static const RidaExtension x = {RIDA_EXTENSION_ABI, sizeof(RidaExtension), "notes", "1.1.0", load, unload, event};
+    static const RidaExtension x = {RIDA_EXTENSION_ABI, sizeof(RidaExtension), "notes", "1.2.0", load, unload, event};
     return host_abi == RIDA_EXTENSION_ABI ? &x : NULL;
 }

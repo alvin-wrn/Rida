@@ -84,9 +84,9 @@ static char *as_json(void) {
     int first = 1;
     k_buf_str(&b, "{\"version\": 1, \"lists\": [");
     for (int i = 0; i < nlists; i++) {
-        if (lists[i].gone) continue;
         k_buf_fmt(&b, "%s\n{\"id\": %u", first ? "" : ",", lists[i].id);
         field(&b, "name", lists[i].name);
+        if (lists[i].gone) k_buf_fmt(&b, ", \"gone\": %.0f", lists[i].gone);
         k_buf_str(&b, "}");
         first = 0;
     }
@@ -95,14 +95,14 @@ static char *as_json(void) {
     for (int i = 0; i < count; i++) {
         const Quote *q = &quotes[i];
         int some = 0;
-        if (q->gone) continue;
         k_buf_fmt(&b, "%s\n{\"made\": %.0f, \"at\": [%d, %d, %d, %.3f, %.3f, %.3f], \"lists\": [", first ? "" : ",", q->made, q->at.page, q->at.index, q->at.chars,
                   (double)q->at.dx, (double)q->at.dy, (double)q->at.unit);
         for (int k = 0; k < q->n; k++) {
             const List *l = list_find(q->in[k]);
-            if (l && !l->gone) k_buf_fmt(&b, some++ ? ", %u" : "%u", l->id);
+            if (l) k_buf_fmt(&b, some++ ? ", %u" : "%u", l->id);
         }
         k_buf_str(&b, "]");
+        if (q->gone) k_buf_fmt(&b, ", \"gone\": %.0f", q->gone);
         field(&b, "path", q->path), field(&b, "doc", q->doc), field(&b, "author", q->author), field(&b, "where", q->where);
         field(&b, "text", q->text), field(&b, "comment", q->comment);
         k_buf_str(&b, "}");
@@ -187,7 +187,7 @@ static int read_quotes(const KJson *root) {
     if (!l || l->type != K_JSON_ARRAY || !list || list->type != K_JSON_ARRAY) return -1;
     for (l = l->child; l; l = l->next) {
         double id = k_json_num(l, "id", 0);
-        if (l->type == K_JSON_OBJECT && id >= 1 && id < 4e9 && !list_find((u32)id)) list_new((u32)id, k_json_str(l, "name", "?"));
+        if (l->type == K_JSON_OBJECT && id >= 1 && id < 4e9 && !list_find((u32)id)) list_new((u32)id, k_json_str(l, "name", "?"))->gone = k_json_num(l, "gone", 0);
         else bad++;
     }
     for (const KJson *j = list->child; j; j = j->next) {
@@ -197,6 +197,7 @@ static int read_quotes(const KJson *root) {
         }
         Quote *q = quote_new();
         q->made = k_json_num(j, "made", 0);
+        q->gone = k_json_num(j, "gone", 0);
         q->path = text_of(j, "path"), q->doc = text_of(j, "doc"), q->author = text_of(j, "author"), q->where = text_of(j, "where");
         q->text = text_of(j, "text"), q->comment = text_of(j, "comment");
         const KJson *a = k_json_get(j, "lists");

@@ -1,6 +1,7 @@
 #include "addons/addons.h"
 #include "addons/extensions.h"
 #include "addons/place.h"
+#include "addons/updates.h"
 #include "app_version.h"
 #include "core/i18n.h"
 #include "core/settings.h"
@@ -52,6 +53,8 @@ static float choices(R r, float y, AddonKind kind, const char *more) {
 static float appearance(R r, float y) {
     y = settings_heading(r, y, T(THEMES), T(THEMES_HINT));
     y = choices(r, y, ADDON_THEME, T(MORE_THEMES)) + 14;
+
+    y = settings_font(r, y) + 10;
 
     char s[200];
     y = settings_heading(r, y, T(TRANSLUCENCY), T(TRANSLUCENCY_HINT));
@@ -139,10 +142,11 @@ static float folders(R r, float y) {
     y = settings_heading(r, y + 66, T(FOLDERS_OUT), T(FOLDERS_OUT_HINT));
     y = root_list(r, y, ROOT_OUT);
     if (ui_button(ui_id("set.outfolder", 0), r_make(r.x, y + 6, ui_button_width(T(FOLDER_EXCLUDE)), 36), T(FOLDER_EXCLUDE), BTN_NORMAL, 1)) app_browse(BROWSE_LIBRARY);
-    return y + 60;
+    return settings_delete(r, y + 66);
 }
 static float extensions(R r, float y) {
     int n = 0;
+    y = settings_updates(r, y);
     y = settings_heading(r, y, T(EXTENSIONS), T(EXTENSIONS_HINT));
     for (int i = 0; i < addons_count(); i++) {
         const Addon *a = addons_at(i);
@@ -153,6 +157,10 @@ static float extensions(R r, float y) {
         r_left(&c, 6);
         int on = addon_enabled(a);
         if (ui_toggle(ui_id(a->id, 21), r_right(&c, 48), &on)) addon_enable(a->id, on);
+        r_right(&c, 8);
+        if (update_for(a) && !catalog_busy() && ui_button(ui_id(a->id, 22), r_center(r_right(&c, ui_button_width(T(UPDATE))), ui_button_width(T(UPDATE)), 34), T(UPDATE), BTN_PRIMARY, 1)) {
+            update_install(a);
+        }
         ui_text(c, a->name, FONT_HEADING, theme.text, UI_LEFT);
         y += 50;
         float h = extension_settings_draw(a->id, r_make(r.x, y, r.w, 0));

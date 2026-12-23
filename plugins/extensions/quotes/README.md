@@ -12,7 +12,7 @@ A quote can be in several lists. Ctrl+Shift+Q adds the selected text straight to
 
 The **Quotes** page has your lists on one side and what is in them on the other. There you can search in all of them, write a comment, go to the exact place in the document, copy a quote with its source, change the order of the lists, or export them as Markdown.
 
-Deleting a list keeps its quotes. What you delete can be brought back until you close the app.
+Deleting a list keeps its quotes. What you delete goes to the trash, the last line of the lists. From there it can be restored or deleted for good. By itself it is deleted after 30 days; Settings > Extensions can change that to 7 days, 90 days or never.
 
 ## Where they are
 

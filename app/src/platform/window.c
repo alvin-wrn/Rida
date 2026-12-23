@@ -2,8 +2,8 @@
 
 #include "core/jobs.h"
 #include "render/atlas.h"
+#include "ui/parts.h"
 #include "ui/titlebar.h"
-#include "ui/ui.h"
 
 #include <dwmapi.h>
 #include <math.h>
@@ -17,8 +17,6 @@ static WindowEvents events;
 static int resizable, fullscreen, tracking, painting;
 static WINDOWPLACEMENT before_full;
 static double last_paint;
-
-void ui_overlays(void);
 
 static double seconds(void) {
     static LARGE_INTEGER f;
@@ -77,7 +75,7 @@ static void build(float dt) {
     ui_overlays();
     ui_end();
     /* what happened has now been seen by every widget */
-    ui.pressed = ui.released = ui.right_pressed = 0;
+    ui.pressed = ui.released = ui.right_pressed = ui.middle_pressed = ui.middle_released = 0;
     ui.wheel = ui.wheel_x = 0;
     ui.nkeys = ui.nchars = 0;
 }
@@ -183,6 +181,14 @@ static void release(LPARAM lp, int screen) {
     input();
 }
 
+static void key(int vk) {
+    if (ui.nkeys < K_COUNT(ui.keys)) {
+        UiKey k = {vk, (GetKeyState(VK_CONTROL) < 0) | (GetKeyState(VK_SHIFT) < 0) << 1 | (GetKeyState(VK_MENU) < 0) << 2};
+        ui.keys[ui.nkeys++] = k;
+    }
+    input();
+}
+
 static int pumped;
 
 int window_pumped(int reset) {
@@ -260,6 +266,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_MOUSELEAVE:
         tracking = 0;
+        if (ui.down) return 0; /* dragging goes on outside */
         /* fall through */
     case WM_NCMOUSELEAVE:
         ui.mx = ui.my = -1;
@@ -297,10 +304,31 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_LBUTTONUP: release(lp, 0); return 0;
     case WM_RBUTTONDOWN:
+        SetFocus(h);
         mouse(lp, 0);
         ui.right_pressed = 1;
         input();
         return 0;
+    case WM_MBUTTONDOWN:
+        SetFocus(h);
+        mouse(lp, 0);
+        ui.middle_pressed = 1;
+        SetCapture(h);
+        input();
+        return 0;
+    case WM_MBUTTONUP:
+        mouse(lp, 0);
+        ui.middle_released = 1;
+        if (!ui.down) ReleaseCapture();
+        input();
+        return 0;
+    case WM_XBUTTONDOWN: /* the ones at the side: back and forward */
+        mouse(lp, 0);
+        key(GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_BROWSER_BACK : VK_BROWSER_FORWARD);
+        return TRUE;
+    case WM_KILLFOCUS:
+        ui_pan_stop();
+        break;
     case WM_CAPTURECHANGED:
         if (ui.down && (HWND)lp != h) ui.down = 0, ui.active = 0;
         return 0;
@@ -316,18 +344,14 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     }
     case WM_SETCURSOR:
         if (LOWORD(lp) == HTCLIENT) {
-            static const wchar_t *const ids[] = {IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_CROSS};
+            static const wchar_t *const ids[] = {IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_CROSS, IDC_SIZEALL};
             SetCursor(LoadCursorW(NULL, ids[ui.cursor]));
             return TRUE;
         }
         break;
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
-        if (ui.nkeys < K_COUNT(ui.keys)) {
-            UiKey k = {(int)wp, (GetKeyState(VK_CONTROL) < 0) | (GetKeyState(VK_SHIFT) < 0) << 1 | (GetKeyState(VK_MENU) < 0) << 2};
-            ui.keys[ui.nkeys++] = k;
-        }
-        input();
+        key((int)wp);
         if (m == WM_SYSKEYDOWN) break; /* Alt+F4, Alt+Space */
         return 0;
     case WM_CHAR: {

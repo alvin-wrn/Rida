@@ -1,7 +1,7 @@
 #include "platform/shell.h"
 #include "platform/window.h"
 #include "ui/icon.h"
-#include "ui/ui.h"
+#include "ui/parts.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -140,7 +140,9 @@ int ui_segments(u32 id, R r, const char *const *labels, int n, int *index) {
 
 /* ---- text field ---- */
 
-extern u32 ui_area; /* textarea.c: the last one with the keyboard */
+#define UNDO 24
+typedef struct Snap { char s[640]; int caret, anchor; } Snap; /* the longest field there is has 600 */
+static struct { Snap v[UNDO]; int n, at; double last; } undo; /* at: how many of them are applied */
 
 typedef struct Edit { u32 id; int caret, anchor; float scroll; } Edit;
 static Edit edit;
@@ -154,6 +156,40 @@ static int next_char(const char *s, int i) {
     if (s[i]) i++;
     while (((u8)s[i] & 0xC0) == 0x80) i++;
     return i;
+}
+
+static void undo_mark(const char *s, int join) {
+    int same = join && undo.at && undo.at == undo.n && ui.time - undo.last < 1;
+    undo.last = ui.time;
+    if (same) return;
+    if (undo.at == UNDO) memmove(undo.v, undo.v + 1, sizeof(Snap) * (UNDO - 1)), undo.at--;
+    Snap *k = &undo.v[undo.at++];
+    k_strlcpy(k->s, s, sizeof(k->s));
+    k->caret = edit.caret, k->anchor = edit.anchor;
+    undo.n = undo.at;
+}
+
+/* What is there now changes places with what was kept. */
+static int undo_go(char *buf, int size, int by) {
+    static char now[640];
+    if (by < 0 ? !undo.at : undo.at == undo.n) return 0;
+    Snap *k = &undo.v[by < 0 ? --undo.at : undo.at++];
+    int c = edit.caret, a = edit.anchor;
+    k_strlcpy(now, buf, sizeof(now));
+    k_strlcpy(buf, k->s, (size_t)size);
+    edit.caret = k->caret, edit.anchor = k->anchor;
+    k_strlcpy(k->s, now, sizeof(k->s));
+    k->caret = c, k->anchor = a;
+    undo.last = 0;
+    return 1;
+}
+
+static void edit_copy(const char *buf) {
+    int a = K_MIN(edit.caret, edit.anchor), b = K_MAX(edit.caret, edit.anchor);
+    if (a == b) return;
+    char *t = k_strndup(buf + a, (size_t)(b - a));
+    clipboard_set(t);
+    k_free(t);
 }
 
 static void edit_replace(char *buf, int size, const char *with) {
@@ -196,8 +232,14 @@ int ui_text_field(u32 id, R r, char *buf, int size, const char *hint, const char
         r_left(&in, 8);
     }
     if (ui.hot == id) ui.cursor = UI_CURSOR_TEXT;
+    if (ui.right_pressed && ui.hot == id) {
+        int chosen = edit.id == id && focus && edit.caret != edit.anchor;
+        ui.focus = id;
+        edit_menu(chosen);
+    }
     if (focus) {
         if (edit.id != id) {
+            undo.n = undo.at = 0;
             edit.id = id;
             edit.anchor = 0;
             edit.caret = len;
@@ -208,42 +250,61 @@ int ui_text_field(u32 id, R r, char *buf, int size, const char *hint, const char
         if (ui.active == id && ui.down && ui.mx >= 0) {
             edit.caret = hit(buf, ui.mx - in.x + edit.scroll);
             if (ui.pressed && !ui.shift) edit.anchor = edit.caret;
-            if (ui.pressed && ui.clicks > 1) edit.anchor = 0, edit.caret = len;
+            if (ui.pressed && ui.clicks == 2) { /* a word; a third click, all of it */
+                if (edit.caret && buf[edit.caret - 1] != ' ') edit.anchor = word_before(buf, edit.caret);
+                while (buf[edit.caret] && buf[edit.caret] != ' ') edit.caret = next_char(buf, edit.caret);
+                ui.active = 0;
+            } else if (ui.pressed && ui.clicks > 2) {
+                edit.anchor = 0, edit.caret = len;
+                ui.active = 0;
+            }
         }
-        for (int m = 0; m <= 2; m += 2) { /* with and without Shift */
-            int moved = 1;
-            if (ui_key(VK_LEFT, m)) edit.caret = prev_char(buf, edit.caret);
-            else if (ui_key(VK_RIGHT, m)) edit.caret = next_char(buf, edit.caret);
+        for (int m = 0; m < 4; m++) { /* Ctrl moves by words, Shift selects */
+            int moved = 1, some = edit.caret != edit.anchor && m == 0;
+            if (ui_key(VK_LEFT, m)) edit.caret = m & 1 ? word_before(buf, edit.caret) : some ? K_MIN(edit.caret, edit.anchor) : prev_char(buf, edit.caret);
+            else if (ui_key(VK_RIGHT, m)) edit.caret = m & 1 ? word_after(buf, edit.caret) : some ? K_MAX(edit.caret, edit.anchor) : next_char(buf, edit.caret);
             else if (ui_key(VK_HOME, m)) edit.caret = 0;
             else if (ui_key(VK_END, m)) edit.caret = len;
             else moved = 0;
-            if (moved && !m) edit.anchor = edit.caret;
+            if (moved && !(m & 2)) edit.anchor = edit.caret;
         }
         if (ui_key('A', 1)) edit.anchor = 0, edit.caret = len;
-        if (ui_key(VK_BACK, 0)) {
-            if (edit.caret == edit.anchor) edit.anchor = prev_char(buf, edit.caret);
+        if (ui_key('C', 1) || ui_key(VK_INSERT, 1)) edit_copy(buf);
+        if (ui_key('X', 1) && edit.caret != edit.anchor) {
+            edit_copy(buf);
+            undo_mark(buf, 0);
             edit_replace(buf, size, "");
             changed = 1;
         }
-        if (ui_key(VK_DELETE, 0)) {
-            if (edit.caret == edit.anchor) edit.anchor = next_char(buf, edit.caret);
+        for (int m = 0; m < 2; m++) {
+            int back = ui_key(VK_BACK, m), del = !back && ui_key(VK_DELETE, m);
+            if (!back && !del) continue;
+            undo_mark(buf, 1);
+            if (edit.caret == edit.anchor) edit.anchor = back ? (m ? word_before : prev_char)(buf, edit.caret) : (m ? word_after : next_char)(buf, edit.caret);
             edit_replace(buf, size, "");
             changed = 1;
         }
-        if (ui_key('V', 1)) {
+        if (ui_key('Z', 1)) changed |= undo_go(buf, size, -1);
+        if (ui_key('Y', 1) || ui_key('Z', 3)) changed |= undo_go(buf, size, 1);
+        if (ui_key('V', 1) || ui_key(VK_INSERT, 2)) {
+            undo_mark(buf, 0);
             char clip[512];
             clipboard_text(clip, sizeof(clip));
             edit_replace(buf, size, clip);
             changed = 1;
         }
-        for (int i = 0; i < ui.nchars; i++) {
+        for (int i = 0; i < ui.nchars && !ui.blocked; i++) {
             char t[5] = {0};
             if (ui.chars[i] < 32 || ui.chars[i] == 127) continue;
+            undo_mark(buf, edit.caret == edit.anchor && ui.chars[i] != ' ');
             k_utf8_put(t, ui.chars[i]);
             edit_replace(buf, size, t);
             changed = 1;
         }
-        ui.nchars = 0;
+        if (!ui.blocked) ui.nchars = 0;
+        len = (int)strlen(buf);
+        edit.caret = K_MIN(edit.caret, len);
+        edit.anchor = K_MIN(edit.anchor, len);
     }
     ui_clip_push(in);
     if (focus) {
@@ -287,7 +348,14 @@ void ui_progress(R r, float v) {
 
 /* Overlays are remembered and drawn last, by ui_overlays. */
 static struct { R anchor; char text[160]; double since; u32 id; int asked; } tip; /* asked: for this frame */
-static struct { char text[240]; double until; int fresh; } toast;
+static struct {
+    char text[240], label[60];
+    double until;
+    int fresh;
+    R button; /* where it was in the last frame */
+    void (*fn)(void *user);
+    void *user;
+} toast;
 
 void ui_tooltip(R anchor, const char *text) {
     u32 id = ui.hot;
@@ -303,11 +371,56 @@ void ui_tooltip(R anchor, const char *text) {
 void ui_toast(const char *text) {
     k_strlcpy(toast.text, text, sizeof(toast.text));
     toast.fresh = 1; /* its time counts from the first frame it is in */
+    toast.fn = NULL;
+    toast.button.w = 0;
     ui_redraw();
 }
 
-void ui_overlays(void);
+void ui_toast_offer(const char *text, const char *label, void (*fn)(void *), void *user) {
+    ui_toast(text);
+    k_strlcpy(toast.label, label, sizeof(toast.label));
+    toast.fn = fn, toast.user = user;
+}
+
+int toast_over(void) { return toast.fn && toast.until > ui.time && r_has(toast.button, ui.mx, ui.my); }
+
+static void message(void) {
+    if (toast.fresh) toast.until = ui.time + (toast.fn ? 7 : 3.5), toast.fresh = 0;
+    if (toast.until <= ui.time) {
+        toast.fn = NULL;
+        return;
+    }
+    float bw = toast.fn ? ui_button_width(toast.label) - 8 : 0;
+    float w = K_MIN(ui_text_width(toast.text, FONT_BODY) + 40 + bw, ui.w - 40);
+    float left = (float)(toast.until - ui.time), a = K_CLAMP(left / 0.25f, 0, 1);
+    R r = r_make((ui.w - w) / 2, ui.h - 124, w, 42);
+    ui_shadow(r, 12, 18, 0.4f * a);
+    ui_fill(r, ui_alpha(theme.active, a), 12);
+    ui.animating = 1;
+    if (toast.fn) {
+        float h;
+        R in = r_inset(r, 5, 5), b = toast.button = r_right(&in, bw);
+        int click = ui_click(ui_id("toast", 0), b, &h);
+        ui_fill(b, ui_alpha(theme.accent, 0.18f * h * a), 8);
+        ui_text(b, toast.label, FONT_STRONG, ui_alpha(theme.accent, a), UI_CENTER);
+        r.w -= bw;
+        if (click) {
+            void (*fn)(void *) = toast.fn;
+            toast.fn = NULL;
+            toast.until = 0;
+            fn(toast.user);
+            return;
+        }
+    }
+    ui_text(r_inset(r, 16, 0), toast.text, FONT_BODY, ui_alpha(theme.text, a), UI_CENTER);
+}
+
 void ui_overlays(void) {
+    if (ui_panning()) pan_draw();
+    int under = menus_open();
+    if (under) message();
+    ui.blocked = 0;
+    menus_draw();
     if (!tip.asked || tip.id != ui.hot) tip.id = 0;
     tip.asked = 0;
     if (tip.id && !ui.down) {
@@ -324,16 +437,7 @@ void ui_overlays(void) {
             ui_text(r, tip.text, FONT_SMALL, theme.text, UI_CENTER);
         }
     }
-    if (toast.fresh) toast.until = ui.time + 3.5, toast.fresh = 0;
-    if (toast.until > ui.time) {
-        float w = K_MIN(ui_text_width(toast.text, FONT_BODY) + 40, ui.w - 40);
-        float left = (float)(toast.until - ui.time), a = K_CLAMP(left / 0.25f, 0, 1);
-        R r = r_make((ui.w - w) / 2, ui.h - 124, w, 42);
-        ui_shadow(r, 12, 18, 0.4f * a);
-        ui_fill(r, ui_alpha(theme.active, a), 12);
-        ui_text(r_inset(r, 16, 0), toast.text, FONT_BODY, ui_alpha(theme.text, a), UI_CENTER);
-        ui.animating = 1;
-    }
+    if (!under) message();
     /* Tab with nothing focused, or past the last stop, goes to the first one */
     if (tab_take_next || ui_key(VK_TAB, 0)) {
         ui.focus = tab_first;
@@ -348,37 +452,33 @@ void ui_overlays(void) {
 
 int ui_scrollbar(u32 id, R t, float *pos, float page, float total) {
     static float grab;
-    if (total <= page || t.h < 40) return 0;
-    float size = K_MAX(t.h * page / total, 36), range = t.h - size, max = total - page, old = *pos;
-    float y = t.y + range * K_CLAMP(*pos / max, 0, 1);
-    R thumb = r_make(t.x + 3, y, t.w - 6, size);
+    int flat = t.w > t.h;
+    float from = flat ? t.x : t.y, length = flat ? t.w : t.h, m = flat ? ui.mx : ui.my;
+    if (total <= page || length < 40) return 0;
+    float size = K_MAX(length * page / total, 36), range = length - size, max = total - page, old = *pos;
+    float at = from + range * K_CLAMP(*pos / max, 0, 1);
     int inside = !ui.blocked && r_has(t, ui.mx, ui.my);
     if (inside && !ui.active) {
         ui.hot = id;
         if (ui.pressed) {
             ui.active = id;
-            grab = r_has(thumb, ui.mx, ui.my) ? ui.my - y : size / 2;
+            grab = m >= at && m < at + size ? m - at : size / 2;
         }
     }
     if (ui.active == id) {
         ui.hot = id;
-        *pos = K_CLAMP((ui.my - grab - t.y) / range, 0, 1) * max;
-        y = t.y + range * (*pos / max);
-        thumb.y = y;
+        *pos = K_CLAMP((m - grab - from) / range, 0, 1) * max;
+        at = from + range * (*pos / max);
     }
-    float h = ui_anim(id, inside || ui.active == id ? 1.0f : 0.0f, 16);
-    ui_fill(r_inset(thumb, 1.5f - 1.5f * h, 0), ui_mix(theme.active, theme.muted, 0.25f + 0.45f * h), 4);
+    float h = ui_anim(id, inside || ui.active == id ? 1.0f : 0.0f, 16), thick = 5 + 3 * h;
+    R thumb = flat ? r_make(at, t.y + (t.h - thick) / 2, size, thick) : r_make(t.x + (t.w - thick) / 2, at, thick, size);
+    ui_fill(thumb, ui_mix(theme.active, theme.muted, 0.3f + 0.45f * h), 4);
     return *pos != old;
 }
 
 void ui_scroll_begin(u32 id, R r, UiScroll *s) {
     (void)id;
-    float max = K_MAX(s->content - r.h, 0);
-    if (!ui.blocked && r_has(r, ui.mx, ui.my) && ui.wheel != 0) {
-        s->target -= ui.wheel * 96;
-        ui.wheel = 0;
-    }
-    s->target = K_CLAMP(s->target, 0, max);
+    s->target = K_CLAMP(s->target, 0, K_MAX(s->content - r.h, 0));
     if (s->y != s->target) {
         s->y += (s->target - s->y) * (1 - expf(-ui.dt * 20));
         if (fabsf(s->y - s->target) < 0.4f) s->y = s->target;
@@ -387,12 +487,28 @@ void ui_scroll_begin(u32 id, R r, UiScroll *s) {
     ui_clip_push(r);
 }
 
+/* The wheel and the keys are asked for at the end: a list inside another has
+ * already had its turn. */
 void ui_scroll_end(u32 id, R r, UiScroll *s, float content) {
     ui_clip_pop();
+    float max = K_MAX(content - r.h, 0), dx, dy, was = s->target;
     if (s->content != content) {
         s->content = content;
         ui.animating = 1;
     }
-    R t = r_make(r.x + r.w - 12, r.y + 4, 12, r.h - 8);
+    if (max > 0 && !ui.blocked && r_has(r, ui.mx, ui.my) && ui.wheel != 0) {
+        s->target -= ui.wheel * 96;
+        ui.wheel = 0;
+    }
+    if (max > 0 && !ui_keys_taken() && r.w > ui.w * 0.5f && r.h > ui.h * 0.5f) { /* the main one */
+        s->target += (r.h - 60) * (float)(ui_key(VK_NEXT, 0) - ui_key(VK_PRIOR, 0)) + 60 * (float)(ui_key(VK_DOWN, 0) - ui_key(VK_UP, 0));
+        if (ui_key(VK_HOME, 0) || ui_key(VK_HOME, 1)) s->target = 0;
+        if (ui_key(VK_END, 0) || ui_key(VK_END, 1)) s->target = max;
+    }
+    if (ui_pan(id, r, 0, max > 0, &dx, &dy)) s->y = s->target = s->y + dy;
+    s->target = K_CLAMP(s->target, 0, max);
+    s->y = K_CLAMP(s->y, 0, max);
+    if (s->target != was) ui.animating = 1;
+    R t = r_make(r.x + r.w - 16, r.y + 4, 16, r.h - 8);
     if (ui_scrollbar(id, t, &s->y, r.h, content)) s->target = s->y;
 }

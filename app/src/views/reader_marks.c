@@ -178,8 +178,12 @@ static int cmp_highlight(const void *x, const void *y) {
     return a->page_a != b->page_a ? a->page_a - b->page_a : a->a - b->a;
 }
 
-static void highlight_add(int color) {
+void reader_highlight(int color) {
+    static int last;
     TextPos a, b;
+    if (!rd.has_selection) return;
+    if (color < 0) color = last;
+    last = color;
     order(&a, &b);
     Highlight h;
     memset(&h, 0, sizeof(h));
@@ -203,10 +207,38 @@ static void highlight_add(int color) {
     rd.editing = -1;
 }
 
+/* The last thing removed, while the message that offers it back is there. */
+static struct { Book *from; int kind; Highlight h; Bookmark m; } gone; /* kind: 1 = h, 2 = m */
+
+static void forget(void) {
+    if (gone.kind == 1) k_free(gone.h.text), k_free(gone.h.note);
+    if (gone.kind == 2) k_free(gone.m.label);
+    gone.kind = 0;
+}
+
+static int cmp_mark(const void *x, const void *y);
+
+static void bring_back(void *user) {
+    Book *k = gone.from;
+    (void)user;
+    if (gone.kind == 1) {
+        gone.h.seen_a = gone.h.seen_b = 0;
+        K_PUSH(k->highlights, k->nhighlights, k->chighlights, gone.h);
+        qsort(k->highlights, (size_t)k->nhighlights, sizeof(Highlight), cmp_highlight);
+        rd.editing = -1;
+    } else if (gone.kind == 2) {
+        K_PUSH(k->marks, k->nmarks, k->cmarks, gone.m);
+        qsort(k->marks, (size_t)k->nmarks, sizeof(Bookmark), cmp_mark);
+    }
+    gone.kind = 0;
+    books_changed();
+}
+
 void reader_highlight_remove(int i) {
     Book *k = rd.book;
-    k_free(k->highlights[i].text);
-    k_free(k->highlights[i].note);
+    forget();
+    gone.from = k, gone.kind = 1, gone.h = k->highlights[i];
+    ui_toast_offer(T(HIGHLIGHT_REMOVED), T(UNDO), bring_back, NULL);
     memmove(&k->highlights[i], &k->highlights[i + 1], (size_t)(--k->nhighlights - i) * sizeof(Highlight));
     rd.editing = -1;
     books_changed();
@@ -330,7 +362,7 @@ static void selection_bar(R last) {
     int color = swatches("sel.color", &in, -1);
     for (int i = 0; i < n; i++)
         if (c[i].icon ? ui_icon_button(ui_id("sel.ext", i), r_left(&in, 36), c[i].icon, c[i].title, c[i].selected) : ui_button(ui_id("sel.ext", i), r_left(&in, ui_button_width(c[i].title)), c[i].title, BTN_QUIET, 1)) run = i;
-    if (color >= 0) highlight_add(color);
+    if (color >= 0) reader_highlight(color);
     if (run >= 0) extension_run(c[run]);
     if (web_menu && rules) {
         char *s = reader_selection();
@@ -394,7 +426,9 @@ static int cmp_mark(const void *x, const void *y) {
 
 void reader_bookmark_remove(int i) {
     Book *k = rd.book;
-    k_free(k->marks[i].label);
+    forget();
+    gone.from = k, gone.kind = 2, gone.m = k->marks[i];
+    ui_toast_offer(T(BOOKMARK_REMOVED), T(UNDO), bring_back, NULL);
     memmove(&k->marks[i], &k->marks[i + 1], (size_t)(--k->nmarks - i) * sizeof(Bookmark));
     books_changed();
 }
@@ -404,7 +438,6 @@ void reader_bookmark_toggle(void) {
     if (!rd.nrows) return;
     if (i >= 0) {
         reader_bookmark_remove(i);
-        ui_toast(T(BOOKMARK_REMOVED));
         return;
     }
     Bookmark m = {0, 0, time_now(), NULL};

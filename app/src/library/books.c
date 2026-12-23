@@ -1,5 +1,7 @@
 #include "library/books.h"
 
+#include "library/collections.h"
+
 #include "addons/extensions.h"
 #include "core/jobs.h"
 #include "core/log.h"
@@ -130,7 +132,7 @@ void book_set_path(Book *b, const wchar_t *path) {
 
 /* Anything worth keeping? */
 static int used(const Book *b) {
-    return b->opened || b->favorite || b->title || b->author || b->series || b->tags || b->comment || b->nmarks || b->nhighlights;
+    return b->opened || b->favorite || b->title || b->author || b->series || b->tags || b->comment || b->nmarks || b->nhighlights || b->nin || b->trashed;
 }
 
 Book *book_appeared(const wchar_t *path, u64 size, u64 modified, int known_before) {
@@ -236,6 +238,12 @@ static void write_book(KBuf *o, const Book *b) {
     number(o, "opened", (double)b->opened), number(o, "finished", (double)b->finished), number(o, "times", b->times);
     number(o, "seconds", b->seconds), number(o, "page", b->page), number(o, "pages", b->pages), number(o, "offset", (double)b->offset);
     number(o, "zoom", (double)b->zoom), number(o, "progress", (double)b->progress), number(o, "favorite", b->favorite);
+    number(o, "trashed", (double)b->trashed), number(o, "deleted", b->deleted);
+    if (b->nin) {
+        k_buf_str(o, ", \"in\": [");
+        for (int i = 0; i < b->nin; i++) k_buf_fmt(o, "%s%d", i ? "," : "", b->in[i]);
+        k_buf_byte(o, ']');
+    }
     text(o, "title", b->title), text(o, "author", b->author), text(o, "series", b->series), text(o, "tags", b->tags);
     text(o, "comment", b->comment), text(o, "sections", b->sections), big(o, "file", b->file_stamp), text(o, "file_title", b->file_title);
     text(o, "file_author", b->file_author), text(o, "file_series", b->file_series), text(o, "file_date", b->file_date);
@@ -274,7 +282,9 @@ static void serialize(KBuf *o) {
     int n = 0;
     k_buf_str(o, "{\"schema\": 1,\n\"days\": [");
     for (int i = 0; i < ndays; i++) k_buf_fmt(o, "%s[%d, %.0f]", i ? ", " : "", days[i].date, days[i].seconds);
-    k_buf_str(o, "],\n\"books\": [");
+    k_buf_str(o, "],\n");
+    collections_write(o);
+    k_buf_str(o, "\"books\": [");
     for (int i = 0; i < count; i++) {
         if (!books[i]->path[0]) continue;
         k_buf_str(o, n++ ? ",\n" : "\n");
@@ -348,7 +358,11 @@ static void read_book(const KJson *j) {
     b->counts.stamp = get_big(j, "counted"), b->counts.pages = k_json_num(j, "n_pages", 0);
     b->counts.paragraphs = k_json_num(j, "n_paragraphs", 0), b->counts.words = k_json_num(j, "n_words", 0);
     b->counts.letters = k_json_num(j, "n_letters", 0);
-    const KJson *l = k_json_get(j, "starts");
+    b->trashed = (u64)k_json_num(j, "trashed", 0), b->deleted = k_json_num(j, "deleted", 0) != 0;
+    const KJson *l = k_json_get(j, "in");
+    for (l = l ? l->child : NULL; l; l = l->next)
+        if (l->type == K_JSON_NUMBER) K_PUSH(b->in, b->nin, b->cin, (int)l->num);
+    l = k_json_get(j, "starts");
     int cstarts = 0;
     for (l = l ? l->child : NULL; l; l = l->next)
         if (l->type == K_JSON_NUMBER) K_PUSH(b->starts, b->nstarts, cstarts, (int)l->num);
@@ -392,6 +406,7 @@ void books_load(void) {
         return; /* `loaded` stays 0: nothing will be saved over it */
     }
     for (l = l ? l->child : NULL; l; l = l->next) read_book(l);
+    collections_read(k_json_get(j, "collections"));
     l = k_json_get(j, "days");
     for (l = l ? l->child : NULL; l; l = l->next)
         if (l->child && l->child->next) {

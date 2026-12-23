@@ -21,7 +21,7 @@ typedef struct Note {
     int rough;                 /* only the page is known: it comes from version 1.0.0 */
     int color;
     double made, changed;      /* seconds since 1970, 0 = unknown */
-    int gone;                  /* deleted, can be brought back until the app closes */
+    double gone;               /* since when it is in the trash, 0 = it is not */
     int match;                 /* of the present search */
 } Note;
 
@@ -50,9 +50,13 @@ int here(const Note *n);    /* of the document that is open */
 Note *note_create(Scope scope); /* about what is being read; NULL if nothing is */
 void note_go(Note *n);
 void note_refine(Note *n);  /* the exact place of a rough one */
-void note_remove(u32 id);
-int removed_count(void);
-void removed_undo(void);
+void note_remove(u32 id);   /* to the trash */
+void note_restore(u32 id);
+void note_erase(u32 id);    /* for good */
+int trash_count(const char *path); /* of one document, NULL = all */
+void trash_empty(const char *path);
+void trash_expire(void);    /* those that have been there for too long */
+extern int trash_days;      /* setting; 0 = never */
 void set_text(char **field, const char *value);
 
 /* editor: one note at a time, in its card or in a panel over the page */

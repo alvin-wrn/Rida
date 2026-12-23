@@ -28,6 +28,8 @@ you can also [build it yourself](#building).
   uses the graphics card that suits best, the one you choose, or the processor.
 - **Finds your documents** in the folders you choose or in the whole computer,
   without those you leave out.
+- **In order.** Collections of your own, one type at a time, several documents at once,
+  and a trash in case you change your mind.
 - **Yours.** Page colours, contrast, brightness and warmth; any font, including
   ones you add; one or two pages, scrolling or page by page.
 - **Remembers.** Position, bookmarks, highlights, notes, reading time. All of it
@@ -66,17 +68,22 @@ What of CSS works, what does not and why: [docs/css-support.md](docs/css-support
 | Ctrl+D | bookmark this place |
 | Ctrl+B, Ctrl+T | side panel, reading style |
 | Ctrl+G | go to a page |
-| Alt+Left | back to where you were before following a link |
+| Alt+Left, Alt+Right | back to where you were before following a link, forward again; also the side buttons of the mouse |
+| Wheel, pressed | scroll by moving the mouse away from there |
 | Ctrl+wheel, Ctrl+0 | zoom or text size, back to normal |
 | Space, Page Down, arrows | move |
 | F11 | full screen |
+| In the library: arrows, Enter | choose a document, open it |
+| Ctrl+click, Shift+click, Ctrl+A | choose several, a range, all |
+| F2, Delete | rename, delete |
 
 Extensions add theirs: Ctrl+M saves a note, Ctrl+Q a quote, Ctrl+Shift+D draws.
 
 ## Privacy
 
 There is no account and nothing is measured or sent. Rīdā uses the network to read
-the catalog of add-ons and their pages, and to download those you install. A web search opens in your
+the catalog of add-ons (when it opens and once a day, which can be turned off) and
+their pages, and to download those you install and their new versions. A web search opens in your
 browser, only when you press it.
 
 ## Building

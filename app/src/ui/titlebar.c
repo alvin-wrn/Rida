@@ -22,7 +22,10 @@ TitlebarHit titlebar_hit(float x, float y) {
 static int button(const char *name, R r, const char *icon, const char *tip, u32 bg, u32 fg) {
     float h;
     u32 id = ui_id(name, 0);
+    int blocked = ui.blocked;
+    ui.blocked = 0; /* a question must not keep the window from closing */
     int click = ui_click(id, r, &h);
+    ui.blocked = blocked;
     ui.cursor = ui.hot == id ? UI_CURSOR_ARROW : ui.cursor;
     ui_fill(r, ui_alpha(bg, h), 0);
     ui_icon(r, icon, 20, ui_mix(theme.muted, fg, h));

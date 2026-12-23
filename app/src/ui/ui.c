@@ -1,4 +1,4 @@
-#include "ui/ui.h"
+#include "ui/parts.h"
 
 #include "platform/window.h"
 #include "render/atlas.h"
@@ -50,14 +50,25 @@ R r_center(R r, float w, float h) { return r_make(r.x + (r.w - w) / 2, r.y + (r.
 
 /* ---- frame ---- */
 
+static UiKey sent[8];
+static int nsent;
+
+void ui_send_key(int vk, int mods) {
+    UiKey k = {vk, mods};
+    if (nsent < K_COUNT(sent)) sent[nsent++] = k;
+    ui_redraw();
+}
+
 void ui_begin(void) {
     ui.frame.n = 0;
     ui.frame.clear = theme.window;
     lifted.n = 0;
     ui.cursor = UI_CURSOR_ARROW;
     ui.animating = 0;
-    ui.blocked = 0;
     ui.hot = 0;
+    for (int i = 0; i < nsent && ui.nkeys < K_COUNT(ui.keys); i++) ui.keys[ui.nkeys++] = sent[i];
+    nsent = 0;
+    ui.blocked = pan_frame() || menus_open() || toast_over();
     nclips = 0;
     /* the background, the only place where the window itself is painted */
     ui_ground(r_make(0, 0, ui.w + 1, ui.h + 1), theme.window);

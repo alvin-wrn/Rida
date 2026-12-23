@@ -11,7 +11,7 @@ Each note can have a title, a comment of your own and a colour. A small mark in 
 
 The **Notes** page has the ones of all your documents: search them, sort them, group them by document or see only those of one colour. Press one to go to its exact place, even if you have changed the font since.
 
-Notes can be copied or exported as Markdown. What you delete can be brought back until you close the app.
+Notes can be copied or exported as Markdown. What you delete goes to the trash of the notes, in the same page and panel. From there it can be restored or deleted for good. By itself it is deleted after 30 days; Settings > Extensions can change that to 7 days, 90 days or never.
 
 Notes of version 1.0.0 are kept.
 

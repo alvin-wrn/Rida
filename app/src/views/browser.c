@@ -107,7 +107,7 @@ void browser_start(BrowseMode m) {
     at = -1;
     listing_free(places); /* a drive may have been plugged in */
     places = NULL;
-    wchar_t *from = m == BROWSE_MOVE && book_shown() ? path_parent(book_shown()->path) : NULL;
+    wchar_t *from = m == BROWSE_MOVE && moving_first() ? path_parent(moving_first()->path) : NULL;
     go(from);
     k_free(from);
 }
@@ -402,8 +402,8 @@ static void buttons(R r, const wchar_t *folder, const Entry *file) {
         return;
     }
     if (mode == BROWSE_MOVE) {
-        if (ui_button(ui_id("br.move", 0), r_right(&r, ui_button_width(T(MOVE_HERE))), T(MOVE_HERE), BTN_PRIMARY, folder != NULL) && book_shown()) {
-            book_move(book_shown(), folder);
+        if (ui_button(ui_id("br.move", 0), r_right(&r, ui_button_width(T(MOVE_HERE))), T(MOVE_HERE), BTN_PRIMARY, folder != NULL)) {
+            moving_go(folder);
             leave();
             return;
         }

@@ -90,3 +90,20 @@ void book_rename(Book *b, const char *name) {
 }
 
 void book_move(Book *b, const wchar_t *folder) { start(b, path_join(folder, path_file_name(b->path)), 0); }
+
+static Book **moving;
+static int nmoving;
+
+void moving_set(Book *const *v, int n) {
+    k_free(moving);
+    moving = k_alloc((size_t)K_MAX(n, 1) * sizeof(Book *));
+    memcpy(moving, v, (size_t)n * sizeof(Book *));
+    nmoving = n;
+}
+
+Book *moving_first(void) { return nmoving ? moving[0] : NULL; }
+
+void moving_go(const wchar_t *folder) {
+    for (int i = 0; i < nmoving; i++) book_move(moving[i], folder);
+    nmoving = 0;
+}

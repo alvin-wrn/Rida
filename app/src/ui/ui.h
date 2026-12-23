@@ -37,7 +37,7 @@ typedef struct Ui {
     double time;          /* seconds */
     float dt;
     float mx, my;         /* mouse, -1 when outside */
-    int down, pressed, released, right_pressed, clicks;
+    int down, pressed, released, right_pressed, middle_pressed, middle_released, clicks;
     float wheel, wheel_x; /* notches */
     int ctrl, shift, alt;
     UiKey keys[32];
@@ -53,7 +53,7 @@ typedef struct Ui {
 } Ui;
 extern Ui ui;
 
-enum { UI_CURSOR_ARROW, UI_CURSOR_HAND, UI_CURSOR_TEXT, UI_CURSOR_CROSS };
+enum { UI_CURSOR_ARROW, UI_CURSOR_HAND, UI_CURSOR_TEXT, UI_CURSOR_CROSS, UI_CURSOR_MOVE };
 
 void ui_begin(void);
 void ui_end(void);
@@ -62,6 +62,7 @@ void ui_redraw(void); /* ask for a frame, from the UI thread */
 u32 ui_id(const char *name, int index);
 /* Consumes the key press so that nothing else reacts to it. */
 int ui_key(int vk, int mods);
+void ui_send_key(int vk, int mods); /* as if it had been pressed, in the next frame */
 /* Value that eases towards `target` (0..1), remembered per id. */
 float ui_anim(u32 id, float target, float speed);
 
@@ -90,6 +91,9 @@ typedef enum { UI_LEFT, UI_CENTER, UI_RIGHT } UiAlign;
 typedef struct UiFont { float size; int weight; int mono; } UiFont;
 extern const UiFont FONT_TITLE, FONT_HEADING, FONT_BODY, FONT_STRONG, FONT_SMALL, FONT_MONO;
 
+/* Family for all of the text but the monospaced one; "" = the usual. 0 if it
+ * cannot be used, and then the usual one stays. */
+int ui_font(const char *family);
 float ui_text_width(const char *s, UiFont f);
 float ui_text_width_n(const char *s, size_t n, UiFont f);
 float ui_line_height(UiFont f);
@@ -132,9 +136,31 @@ typedef struct UiScroll {
 /* Content is drawn between begin and end, starting at r.y - s->y. */
 void ui_scroll_begin(u32 id, R r, UiScroll *s);
 void ui_scroll_end(u32 id, R r, UiScroll *s, float content);
+/* Upright, or lying down if the track is wider than tall. */
 int ui_scrollbar(u32 id, R track, float *pos, float page, float total);
+/* Pressing the wheel over r moves it: 1 while it does, and how much. Lists made
+ * with ui_scroll_begin have it already. */
+int ui_pan(u32 id, R r, int across, int down, float *dx, float *dy);
+int ui_panning(void);
+void ui_pan_stop(void);
 
 /* Message at the bottom that goes away by itself. */
 void ui_toast(const char *text);
+/* The same with something to do about it, for as long as it is there. */
+void ui_toast_offer(const char *text, const char *label, void (*fn)(void *user), void *user);
+
+/* ---- menus and questions (menu.c), over everything else ---- */
+
+typedef struct UiMenuItem {
+    const char *icon, *label, *keys; /* keys: the shortcut, only to show it */
+    int id, checked, danger;
+    int gap; /* some air above it, to tell groups apart */
+} UiMenuItem;
+typedef void (*UiMenuFn)(int id, void *user);
+/* What is given is copied. */
+void ui_menu(float x, float y, const UiMenuItem *v, int n, UiMenuFn fn, void *user);
+/* fn is only called if the answer is yes. */
+void ui_ask(const char *title, const char *text, const char *yes, int danger, void (*fn)(const char *none, void *user), void *user);
+void ui_ask_text(const char *title, const char *yes, const char *value, void (*fn)(const char *text, void *user), void *user);
 
 #endif

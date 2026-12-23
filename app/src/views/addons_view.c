@@ -2,8 +2,10 @@
 #include "addons/addons.h"
 #include "addons/extensions.h"
 #include "addons/guard.h"
+#include "addons/updates.h"
 #include "core/i18n.h"
 #include "ui/icon.h"
+#include "views/settings_parts.h"
 #include "views/views.h"
 
 #include <math.h>
@@ -31,8 +33,16 @@ static const char *kind_hint(AddonKind k) {
     }
 }
 
+static int waiting; /* only those with a newer version */
+
+void addons_show_updates(void) {
+    addons_show_kind(kind);
+    waiting = 1;
+}
+
 void addons_show_kind(AddonKind k) {
     kind = k;
+    waiting = 0;
     detail[0] = query[0] = 0;
     list_scroll.y = list_scroll.target = 0;
 }
@@ -150,6 +160,10 @@ static int has(const char *s, const char *q) {
 }
 
 static int matches(const Addon *a) {
+    if (waiting && !query[0]) {
+        const Addon *inst = addons_find(a->id);
+        return inst && update_for(inst);
+    }
     if (!query[0]) return a->kind == kind;
     if (has(a->name, query) || has(a->id, query) || has(addon_description(a), query) || has(a->author, query)) return 1;
     for (int i = 0; i < a->nextensions; i++)
@@ -162,6 +176,7 @@ static void list(R r) {
     float start = r.y - list_scroll.y, y = start;
     int n = 0;
     ui_scroll_begin(id, r, &list_scroll);
+    y = updates_banner(r_make(r.x, y, r.w - 16, r.h), y);
     for (int pass = 0; pass < 2; pass++) { /* the catalog, then what is only installed */
         int count = pass ? addons_count() : catalog_count();
         for (int i = 0; i < count; i++) {
@@ -174,7 +189,7 @@ static void list(R r) {
             if (pass && count != addons_count()) break; /* it was just removed */
         }
     }
-    if (kind == ADDON_EXTENSION && !query[0] && n) {
+    if (kind == ADDON_EXTENSION && !waiting && !query[0] && n) {
         ui_text(r_make(r.x + 4, y + 6, r.w, 24), T(EXTENSION_TRUST), FONT_SMALL, theme.muted, UI_LEFT);
         y += 36;
     }
@@ -235,14 +250,29 @@ void addons_draw(R r) {
         float h;
         R c = r_top(&side, 42);
         r_top(&side, 4);
-        int on = k == (int)kind && !query[0];
+        int on = k == (int)kind && !waiting && !query[0];
         if (ui_click(ui_id("addons.kind", k), c, &h)) addons_show_kind((AddonKind)k);
         ui_fill(c, on ? theme.accent_soft : ui_alpha(theme.hover, h), 10);
         u32 fg = on ? theme.accent : ui_mix(theme.muted, theme.text, h);
         ui_icon(r_left(&c, 44), addon_kind_icon((AddonKind)k), 20, fg);
         ui_text(c, kind_name((AddonKind)k), FONT_STRONG, fg, UI_LEFT);
     }
+    int news = updates_count();
+    if (!news) waiting = 0;
+    if (news) {
+        float h;
+        char s[16];
+        r_top(&side, 12);
+        R c = r_top(&side, 42);
+        if (ui_click(ui_id("addons.updates", 0), c, &h)) addons_show_updates();
+        ui_fill(c, waiting ? theme.accent_soft : ui_alpha(theme.hover, h), 10);
+        ui_icon(r_left(&c, 44), ICON_DOWNLOAD, 20, theme.accent);
+        snprintf(s, sizeof(s), "%d", news);
+        ui_text(r_right(&c, 34), s, FONT_SMALL, theme.accent, UI_CENTER);
+        ui_text(c, T(UPDATES), FONT_STRONG, theme.accent, UI_LEFT);
+    }
     r = r_inset(r, 18, 0);
+    if (detail[0] && (ui_key(VK_BROWSER_BACK, 0) || ui_key(VK_LEFT, 4))) detail[0] = 0;
     const Addon *a = detail[0] ? catalog_find(detail) : NULL;
     if (!a && detail[0]) a = addons_find(detail);
     if (a) {
@@ -256,7 +286,7 @@ void addons_draw(R r) {
     R field = r_right(&head, K_MIN(280, head.w * 0.5f));
     if (ui_text_field(ui_id("addons.search", 0), r_center(field, field.w, 38), query, sizeof(query), T(ADDONS_SEARCH), ICON_SEARCH))
         list_scroll.y = list_scroll.target = 0;
-    ui_text(r_top(&head, 32), query[0] ? T(ADDONS) : kind_name(kind), FONT_TITLE, theme.text, UI_LEFT);
-    ui_text(head, query[0] ? "" : kind_hint(kind), FONT_BODY, theme.muted, UI_LEFT);
+    ui_text(r_top(&head, 32), query[0] ? T(ADDONS) : waiting ? T(UPDATES) : kind_name(kind), FONT_TITLE, theme.text, UI_LEFT);
+    ui_text(head, query[0] || waiting ? "" : kind_hint(kind), FONT_BODY, theme.muted, UI_LEFT);
     list(r);
 }

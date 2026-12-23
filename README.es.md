@@ -28,6 +28,8 @@ código que ves aquí; también puedes [compilarlo tú](#compilar).
   Usa la tarjeta gráfica que más conviene, la que elijas o el procesador.
 - **Encuentra tus documentos** en las carpetas que elijas o en todo el equipo,
   sin las que dejes fuera.
+- **En orden.** Colecciones propias, un solo tipo a la vista, varios documentos a la vez y
+  una papelera por si te arrepientes.
 - **A tu gusto.** Color de la hoja, contraste, brillo y calidez; cualquier fuente,
   también las que añadas; una o dos páginas, desplazando o página a página.
 - **Recuerda.** Posición, marcadores, subrayados, notas y tiempo de lectura. Todo
@@ -68,10 +70,14 @@ inglés).
 | Ctrl+D | poner un marcador |
 | Ctrl+B, Ctrl+T | panel lateral, estilo de lectura |
 | Ctrl+G | ir a una página |
-| Alt+Izquierda | volver a donde estabas antes de seguir un enlace |
+| Alt+Izquierda, Alt+Derecha | volver a donde estabas antes de seguir un enlace, y otra vez adelante; también los botones laterales del ratón |
+| Rueda, pulsada | desplazarse alejando el ratón de ese punto |
 | Ctrl+rueda, Ctrl+0 | zoom o tamaño del texto, tamaño normal |
 | Espacio, Av Pág, flechas | moverse |
 | F11 | pantalla completa |
+| En la biblioteca: flechas, Intro | elegir un documento, abrirlo |
+| Ctrl+clic, Mayús+clic, Ctrl+A | elegir varios, un tramo, todos |
+| F2, Supr | cambiar el nombre, eliminar |
 
 Las extensiones añaden las suyas: Ctrl+M guarda una nota, Ctrl+Q una cita y
 Ctrl+Mayús+D dibuja.
@@ -79,7 +85,8 @@ Ctrl+Mayús+D dibuja.
 ## Privacidad
 
 No hay cuentas, y no se mide ni se envía nada. Rīdā usa la red para leer el catálogo
-de complementos y sus páginas, y para descargar los que instalas. Las búsquedas web
+de complementos (al abrirse y una vez al día, y se puede desactivar) y sus páginas, y
+para descargar los que instalas y sus versiones nuevas. Las búsquedas web
 se abren en tu navegador, y solo cuando pulsas el botón.
 
 ## Compilar

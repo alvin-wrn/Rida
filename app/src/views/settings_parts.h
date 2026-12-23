@@ -11,4 +11,10 @@ float settings_web(R r, float y);
 
 float settings_place(R r, float y);
 
+/* settings_more.c */
+float settings_font(R r, float y);
+float settings_delete(R r, float y);
+float settings_updates(R r, float y);
+float updates_banner(R r, float y); /* also in the add-ons */
+
 #endif

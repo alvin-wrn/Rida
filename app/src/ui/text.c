@@ -7,9 +7,23 @@
 const UiFont FONT_TITLE = {24, 600, 0}, FONT_HEADING = {17, 600, 0}, FONT_BODY = {14, 400, 0}, FONT_STRONG = {14, 600, 0},
              FONT_SMALL = {12.5f, 400, 0}, FONT_MONO = {13, 400, 1};
 
+static const KFont *cache[3];
+static char family[80];
+
+/* Letters are what makes a font fit for this: many only have symbols. */
+int ui_font(const char *name) {
+    const KFont *k = *name ? k_sysfont(name, 400, 0) : NULL;
+    int good = k != NULL;
+    for (const char *s = "aeinorstEALR0123456789"; good && *s; s++) good = k_font_glyph(k, (u32)*s) > 0;
+    k_strlcpy(family, good ? name : "", sizeof(family));
+    cache[0] = cache[1] = NULL;
+    ui_redraw();
+    return good;
+}
+
 static const KFont *face(UiFont f) {
-    static const KFont *cache[3];
     int i = f.mono ? 2 : f.weight >= 600;
+    if (!cache[i] && !f.mono && *family) cache[i] = k_sysfont(family, f.weight, 0);
     if (!cache[i]) cache[i] = k_sysfont(f.mono ? "Consolas" : "Segoe UI", f.weight, 0);
     if (!cache[i]) cache[i] = k_sysfont("Arial", f.weight, 0);
     if (!cache[i]) cache[i] = k_sysfont_for_char('a', 400, 0);

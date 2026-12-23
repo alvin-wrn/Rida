@@ -157,6 +157,7 @@ void reader_find_show(int hit);
 void reader_read_aloud(int on);
 void reader_chip_draw(R r, float show); /* reader_chip.c */
 void reader_overlay_set(int i, R r);
+#define READER_HOLES 5
 R reader_overlay_hole(int i); /* floating bars, so that the page ignores clicks there */
 
 /* reader_input.c */
@@ -168,6 +169,8 @@ void reader_toggle_bars(void); /* every frame */
 void reader_jump(int page, float y); /* a reader_go that can be undone */
 int reader_can_return(void);
 void reader_return(void);
+int reader_can_forward(void); /* after having returned */
+void reader_forward(void);
 
 /* reader_marks.c */
 void reader_selection_draw(void);
@@ -176,7 +179,8 @@ void reader_select_none(void);
 void reader_select_all(void);
 void reader_copy(void);
 int reader_highlight_at(TextPos p); /* index, -1 */
-void reader_highlight_remove(int i);
+void reader_highlight(int color); /* the selection; -1 = as the last one */
+void reader_highlight_remove(int i); /* with a chance to regret it */
 void reader_bookmark_toggle(void);
 void reader_bookmark_remove(int i);
 int reader_bookmark_here(void); /* index, -1 */
@@ -199,6 +203,9 @@ void reader_float_end(void);
 int reader_float_open(int stays);
 void reader_float_close(int stays);
 int reader_float_beside_selection(void);
+
+/* reader_menu.c */
+void reader_menu(int highlight, const char *uri); /* -1, NULL: nothing special under the pointer */
 
 /* reader_anchor.c */
 void reader_visit_step(void);

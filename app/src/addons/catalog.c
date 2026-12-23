@@ -5,6 +5,7 @@
  */
 #include "addons/addons.h"
 #include "addons/extensions.h"
+#include "addons/updates.h"
 #include "core/i18n.h"
 #include "core/jobs.h"
 #include "core/log.h"
@@ -185,10 +186,10 @@ static void install_done(void *arg) {
         if (in->use) addon_use(a->id);
         if (a->kind == ADDON_EXTENSION) extension_start(a->id);
         app_log("installed %s %s", a->id, a->version);
-        if (!in->use) ui_toast(tr_fill(text, sizeof(text), T(INSTALL_DONE), a->name, NULL));
+        if (!in->use && !updates_running()) ui_toast(tr_fill(text, sizeof(text), T(INSTALL_DONE), a->name, NULL));
     } else {
         app_log("install of %s failed (%d)", a->id, in->result);
-        if (i18n_language()[0]) ui_toast(tr_fill(text, sizeof(text), in->result == DAMAGED ? T(INSTALL_DAMAGED) : T(INSTALL_FAILED), a->name, NULL));
+        if (i18n_language()[0] && !updates_running()) ui_toast(tr_fill(text, sizeof(text), in->result == DAMAGED ? T(INSTALL_DAMAGED) : T(INSTALL_FAILED), a->name, NULL));
     }
     k_free(in->dir);
     k_free(in);

@@ -8,7 +8,7 @@
 #define NAME_SIZE 120
 #define COMMENT_SIZE 65536
 
-typedef struct List { u32 id; char *name; int gone; } List; /* gone: can be brought back until the app closes */
+typedef struct List { u32 id; char *name; double gone; } List; /* gone: since when it is in the trash, 0 = it is not */
 
 typedef struct Quote {
     u32 id;
@@ -18,7 +18,8 @@ typedef struct Quote {
     int n, cap;
     RidaAnchor at;
     double made; /* seconds since 1970 */
-    int gone, match;
+    double gone;
+    int match;
 } Quote;
 
 extern const RidaApp *app;
@@ -49,11 +50,15 @@ int in_list(const Quote *q, u32 id);
 int unsorted(const Quote *q);
 void put_in(Quote *q, u32 list, int on);
 void quote_go(const Quote *q);
-/* Deleting, with undo. A list goes alone: its quotes stay. */
+/* Deleting, to the trash. A list goes alone: its quotes stay. */
 void remove_quote(u32 id);
 void remove_list(u32 id);
-int removed_what(char *out, size_t size); /* describes the last one; 0 = nothing to bring back */
-void removed_undo(void);
+void erase_quote(u32 id); /* for good */
+void erase_list(u32 id);
+int trash_count(void);
+void trash_empty(void);
+void trash_expire(void); /* what has been there for too long */
+extern int trash_days;   /* setting; 0 = never */
 
 /* chooser.c: the panel beside the selection */
 void chooser_add_view(void);
