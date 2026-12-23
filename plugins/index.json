@@ -218,7 +218,7 @@
   "id": "en",
   "type": "language",
   "api": 1,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "English",
   "author": "Rīdā",
   "description": {
@@ -229,15 +229,15 @@
   "locale": "en",
   "readme": "languages/en/README.md",
   "files": [
-    {"path": "plugin.json", "url": "languages/en/plugin.json", "sha256": "1c6b5ac8ae42d474756fd10734a3fd13498641e0f4adb6628855aa9d4808623e", "size": 293},
-    {"path": "strings.json", "url": "languages/en/strings.json", "sha256": "9801e97fd4c709551d26a4b76867788671d2d2e7977ee73348769a1db4231974", "size": 14461}
+    {"path": "plugin.json", "url": "languages/en/plugin.json", "sha256": "76e38d4f7e96ab2c25ecf549fbefef132aae788a46fa168242ef76163e3b042e", "size": 293},
+    {"path": "strings.json", "url": "languages/en/strings.json", "sha256": "b50d8e98c339e193446e5c0426b86743cccdcf0d5ad7d006cb9f587a2bf1c528", "size": 18528}
   ]
 },
 {
   "id": "es",
   "type": "language",
   "api": 1,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Español",
   "author": "Rīdā",
   "description": {
@@ -248,8 +248,8 @@
   "locale": "es",
   "readme": "languages/es/README.md",
   "files": [
-    {"path": "plugin.json", "url": "languages/es/plugin.json", "sha256": "2c4c1b003dc2cbf35023bbb7415bc72856eaf01b16da9f9cdbc3a1fe2dbd7048", "size": 230},
-    {"path": "strings.json", "url": "languages/es/strings.json", "sha256": "9d90c2aab744e42ac041b354639535b352ac769ff624c267f2314a6bca609bcd", "size": 15174}
+    {"path": "plugin.json", "url": "languages/es/plugin.json", "sha256": "eb5781dad0316a0fde3c5fc05f482f9e46bf877bc26d309c1797ee9d22da1051", "size": 230},
+    {"path": "strings.json", "url": "languages/es/strings.json", "sha256": "4e4572b792cb3f1fc81492a1b8cf1a109926af8631a42febbb53c9dfcbe6fbc2", "size": 19491}
   ]
 },
 {
@@ -275,7 +275,7 @@
   "id": "notes",
   "type": "extension",
   "api": 1,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Notes",
   "author": "Rīdā",
   "description": {
@@ -286,15 +286,15 @@
   "icon": "M6.500 4h11A1.500 1.500 0 0 1 19 5.500V15l-5 5H6.500A1.500 1.500 0 0 1 5 18.500v-13A1.500 1.500 0 0 1 6.500 4zM19 15h-5v5M8.500 8.500h7M8.500 12h4.500",
   "readme": "extensions/notes/README.md",
   "files": [
-    {"path": "plugin.json", "url": "extensions/notes/plugin.json", "sha256": "0cb8e06c24d710728ff5345d64d1d18a7a727b5dbd809bb0c756681baad7ac54", "size": 485},
-    {"path": "notes.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/notes-1.1.0.dll", "sha256": "fd06375964d9efece14a4d2a4b967c4ab33b5164bec5dd33ce53411c3aaa7244", "size": 119296}
+    {"path": "plugin.json", "url": "extensions/notes/plugin.json", "sha256": "7dd3d9aeef3d85ea7ef6d8e685f6a4e277c63da7bdec768e399aa903b4d9e6be", "size": 485},
+    {"path": "notes.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/notes-1.2.0.dll", "sha256": "ee82ee784803febe96c0897aae0710f7471cba09f4d30a97cfdc4feccf93ef46", "size": 123392}
   ]
 },
 {
   "id": "quotes",
   "type": "extension",
   "api": 1,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Quotes",
   "author": "Rīdā",
   "description": {
@@ -305,8 +305,8 @@
   "icon": "M10.500 6.500C7 7.500 5 10 5 13.500v3A1.500 1.500 0 0 0 6.500 18h2.500a1.500 1.500 0 0 0 1.500-1.500V14A1.500 1.500 0 0 0 9 12.500H5.200M19 6.500c-3.500 1-5.500 3.500-5.500 7v3A1.500 1.500 0 0 0 15 18h2.500a1.500 1.500 0 0 0 1.500-1.500V14a1.500 1.500 0 0 0-1.500-1.500h-3.800",
   "readme": "extensions/quotes/README.md",
   "files": [
-    {"path": "plugin.json", "url": "extensions/quotes/plugin.json", "sha256": "c58687480dbecbc15f4eb134c5585da18a14bc71cece9d12c80d76a67f944a78", "size": 633},
-    {"path": "quotes.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/quotes-1.0.0.dll", "sha256": "520d4acc4f3d43286aa4d5d60d6f24dab1e465b6777a686ac7a24c9fa1beac97", "size": 115200}
+    {"path": "plugin.json", "url": "extensions/quotes/plugin.json", "sha256": "c142b5d72629863f0dcd709a4479ce639df045709b20ec0235fd8b9e56df5f69", "size": 633},
+    {"path": "quotes.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/quotes-1.1.0.dll", "sha256": "2ba2eff5182fa9cef5ac382b5ac9b9768d7f25cf3f0ec889e4bd4216350a4e47", "size": 119808}
   ]
 }
 ]}
