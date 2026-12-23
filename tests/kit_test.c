@@ -58,6 +58,33 @@ static int regex_gives(const char *re, const char *s, const char *want) {
     return same;
 }
 
+/* What someone types in a field is almost always half an expression. */
+static void regex_any(void) {
+    static const char *const odd[] = {"*", "+", "?", "(", ")", "[", "\\", "(?", "(?<", "(?<=a)b", "(?=a)", "[z-a]", "a{9999}", "|*", "(?P<", "[\\"};
+    static const char *const part[] = {"a", "b", "(", ")", "[", "]", "*", "+", "?", "{2}", "{0,3}", "{500}", "|", "\\", "^", "$", ".", "(?:", "(?<n>", "\\b", "\\w", "-", "\xC3\xB1", "{", ","};
+    int refused = 0, valid = 0, wrong = 0, at[2 * K_REGEX_GROUPS];
+    u32 seed = 1;
+    for (int i = 0; i < K_COUNT(odd); i++) {
+        KRegex *r = k_regex_new(odd[i], 1);
+        refused += !r;
+        k_regex_free(r);
+    }
+    CHECK(refused == K_COUNT(odd));
+    for (int i = 0; i < 20000; i++) {
+        char s[128] = "";
+        for (int k = 0; k < 1 + i % 12; k++) {
+            seed = seed * 1664525u + 1013904223u;
+            strcat(s, part[(seed >> 16) % K_COUNT(part)]);
+        }
+        KRegex *r = k_regex_new(s, i & 1);
+        if (!r) continue;
+        valid++;
+        if (k_regex_find(r, "ab ba\xC3\xB1 aabb", at)) wrong += at[0] < 0 || at[1] < at[0] || at[1] > 12;
+        k_regex_free(r);
+    }
+    CHECK(valid > 1000 && !wrong);
+    CHECK(k_regex_new("(?:(?:(?:(?:){500}){500}){500}){500}", 0) == NULL);
+}
 static void regex(void) {
     static const char *const good[][3] = {
         {"abc", "xxABCx", "ABC"}, {"a.c", "abd aXc", "aXc"}, {"^b", "ab", NULL}, {"b$", "bab", "b"}, {"^$", "", ""},
@@ -201,6 +228,7 @@ int main(void) {
     hashes();
     json();
     regex();
+    regex_any();
     xml();
     inflate();
     raster();

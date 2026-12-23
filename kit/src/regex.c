@@ -35,6 +35,7 @@ typedef struct Parser {
     const char *s;
     Node *v;
     int n, cap, groups, depth, bad;
+    int steps; /* repeating nothing many times writes nothing, but takes time */
 } Parser;
 
 /* ---- characters ---- */
@@ -271,9 +272,10 @@ static void split(KRegex *r, int at, int go_on, int out, int lazy) {
 static void compile(Parser *p, int i) {
     static const OpKind same[] = {OP_MATCH, OP_CHAR, OP_ANY, OP_SET, OP_START, OP_END, OP_WORD, OP_NOT_WORD};
     KRegex *r = p->r;
-    Node n = p->v[i];
     int a, b;
-    if (p->bad) return;
+    if (++p->steps > 20 * MAX_PROGRAM) p->bad = 1;
+    if (p->bad) return; /* there may be no node at all */
+    Node n = p->v[i];
     switch (n.kind) {
     case N_EMPTY: return;
     case N_CAT:

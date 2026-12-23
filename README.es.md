@@ -12,13 +12,15 @@ Windows ya trae.
   solo descargas los que usas.
 - **Rápido.** Los archivos se abren leyendo su índice, no su contenido. Las
   páginas se dibujan por partes en otros hilos, y solo lo que está en pantalla.
-  Usa la GPU (Direct3D 11) o, si no hay, el procesador.
+  Usa la tarjeta gráfica que más conviene, la que elijas o el procesador.
 - **A tu gusto.** Color de la hoja, contraste, brillo y calidez; cualquier fuente,
   también las que añadas; una o dos páginas, desplazando o página a página.
 - **Recuerda.** Posición, marcadores, subrayados, notas y tiempo de lectura. Todo
   se queda en tu ordenador.
-- **Ampliable.** Temas, idiomas, formatos y extensiones se buscan, instalan y
-  actualizan desde la propia aplicación.
+- **Ampliable.** Temas, idiomas, formatos y extensiones se buscan, instalan,
+  actualizan y desactivan desde la propia aplicación.
+
+[Cosas que conviene saber](docs/using.md) (en inglés): carpetas, búsquedas web propias, tarjetas gráficas.
 
 ## Compilar
 

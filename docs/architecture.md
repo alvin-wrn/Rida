@@ -28,6 +28,10 @@ rectangles. `render/damage.c` compares the list with the last one and only the
 part that changed is drawn; if nothing changed, nothing is. No timer runs while
 nothing moves.
 
+`render/gfx.c` chooses who draws: Direct3D 11 on one of the cards, or the
+processor. It can change at any time. All textures then disappear, and whoever
+keeps one compares `gfx_generation()` to know that it must be made again.
+
 Pages are cut in 512 pixel tiles (`doc/tiles.c`). Only the visible ones are asked
 for, plus what comes next once those are ready. Requests nobody wants any more
 are cancelled.

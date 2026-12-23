@@ -11,13 +11,15 @@ frameworks, no runtime: only a C compiler and what Windows already has.
   you download only the ones you use.
 - **Fast.** Files are opened by reading their index, not their content. Pages are
   drawn in tiles on worker threads, and only what is on the screen is drawn. It
-  uses the GPU (Direct3D 11) or, without one, the processor.
+  uses the graphics card that suits best, the one you choose, or the processor.
 - **Yours.** Page colours, contrast, brightness and warmth; any font, including
   ones you add; one or two pages, scrolling or page by page.
 - **Remembers.** Position, bookmarks, highlights, notes, reading time. All of it
   stays on your computer.
-- **Extensible.** Themes, languages, formats and extensions are found, installed
-  and updated from inside the app.
+- **Extensible.** Themes, languages, formats and extensions are found, installed,
+  updated and turned off from inside the app.
+
+[Things worth knowing](docs/using.md): folders, web searches of your own, graphics cards.
 
 ## Keys
 
