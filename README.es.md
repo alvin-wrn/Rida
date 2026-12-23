@@ -32,6 +32,9 @@ código que ves aquí; también puedes [compilarlo tú](#compilar).
   una papelera por si te arrepientes.
 - **A tu gusto.** Color de la hoja, contraste, brillo y calidez; cualquier fuente,
   también las que añadas; una o dos páginas, desplazando o página a página.
+- **En compañía.** Con el [AI Mode](docs/ai-mode.es.md), desactivado hasta que tú lo activas,
+  tu asistente de IA ve la página, el texto que seleccionas y lo que señalas, también
+  en libros escaneados, para que hables con él de ello. Solo puede mirar.
 - **Recuerda.** Posición, marcadores, subrayados, notas y tiempo de lectura. Todo
   se queda en tu equipo.
 - **Ampliable.** Temas, idiomas, formatos y extensiones se buscan, instalan,
@@ -87,7 +90,9 @@ Ctrl+Mayús+D dibuja.
 No hay cuentas, y no se mide ni se envía nada. Rīdā usa la red para leer el catálogo
 de complementos (al abrirse y una vez al día, y se puede desactivar) y sus páginas, y
 para descargar los que instalas y sus versiones nuevas. Las búsquedas web
-se abren en tu navegador, y solo cuando pulsas el botón.
+se abren en tu navegador, y solo cuando pulsas el botón. Si activas el
+[AI Mode](docs/ai-mode.es.md#privacidad), programas tuyos en este equipo pueden ver lo que
+lees, y lo que hagan con ello depende de ellos.
 
 ## Compilar
 

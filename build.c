@@ -341,10 +341,10 @@ int main(int argc, char **argv) {
     if (wanted(&targets, "app", NULL) && mtime("app/res/app.rc")) {
         snprintf(res, sizeof(res), "%s/obj/app.res.o", out_dir);
         unsigned long long t = mtime(res);
-        if (t < mtime("app/res/app.rc") || t < mtime("app/res/logo.ico") || t < mtime("app/res/app.manifest")) {
+        if (t < mtime("app/res/app.rc") || t < mtime("app/res/logo.ico") || t < mtime("app/res/app.manifest") || t < mtime("docs/ai-mode-reference.md")) {
             char cmd[1024];
             make_dirs(res);
-            snprintf(cmd, sizeof(cmd), "windres -Iapp/res app/res/app.rc -O coff -o %s", res);
+            snprintf(cmd, sizeof(cmd), "windres -Iapp/res -I. app/res/app.rc -O coff -o %s", res);
             spawn("app.rc", cmd);
         }
     }
@@ -359,7 +359,9 @@ int main(int argc, char **argv) {
         Unit *u = &units[i];
         char libs[2 * PATH + 512];
         snprintf(libs, sizeof(libs), "%s %s %s", !strcmp(u->name, "app") ? res : u->uses_plugin_lib ? lib : "", kit_lib, u->libs);
-        link(u->target, u->link_flags, libs, &u->src, u->uses_plugin_lib && shared_time > kit_time ? shared_time : kit_time);
+        unsigned long long newest = u->uses_plugin_lib && shared_time > kit_time ? shared_time : kit_time;
+        if (!strcmp(u->name, "app") && mtime(res) > newest) newest = mtime(res);
+        link(u->target, u->link_flags, libs, &u->src, newest);
     }
     reap(1);
     printf(failed ? "build failed\n" : "ok: %d compiled, %d targets\n", compiled, nunits);

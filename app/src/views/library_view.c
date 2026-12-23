@@ -17,11 +17,12 @@
 
 #define GAP 24.0f
 
-LibraryView lib = {-1, "", "", {0, 0, 0, 0}, NULL, 0, -1, -1, 0};
+LibraryView lib = {.section = -1, .cursor = -1, .anchor = -1};
 
 static void restart(void) {
     lib.scroll.y = lib.scroll.target = 0;
     lib.cursor = lib.anchor = -1;
+    lib.pointed = NULL;
     library_pick_none();
 }
 
@@ -87,6 +88,7 @@ static void card(int index, R r, int picking) {
     int cursor = lib.by_keys && index == lib.cursor;
     R cover = r_make(r.x, r.y, r.w, ch);
     R info = r_make(cover.x + cover.w - 40, cover.y + 6, 34, 34), star = r_make(info.x, info.y + 38, 34, 34), tick = r_make(cover.x + 6, cover.y + 6, 34, 34);
+    if (over) lib.pointed = b;
     int buttons = !b->trashed && !picking;
     int on_button = over && (r_has(tick, ui.mx, ui.my) || (buttons && (r_has(info, ui.mx, ui.my) || r_has(star, ui.mx, ui.my))));
     int click = !on_button && ui_click(ui_id("lib.item", id), r, NULL);
@@ -329,15 +331,23 @@ static void grid(R r) {
     int covered = picks && r_has(library_bar_place(r, picks), ui.mx, ui.my);
     ui.blocked += covered;
     int first = K_MAX((int)((lib.scroll.y - 20) / g.h), 0) * g.cols; /* rows off the screen cost nothing */
+    lib.first = lib.last = first;
+    lib.shown_h = r.h;
     for (int k = first; k < lib.count; k++) {
         R c = place(&g, k);
         if (c.y - 10 > r.y + r.h) break;
+        lib.last = k + 1;
         card(k, c, picks > 0);
     }
     band(&g);
     ui.blocked -= covered;
     ui_scroll_end(id, r, &lib.scroll, (float)((lib.count + g.cols - 1) / g.cols) * g.h + (picks ? 96 : 32));
     library_bar_draw(r);
+}
+
+void library_relist(void) {
+    int sort = K_CLAMP((int)setting_num("library.sort", SORT_TITLE), 0, SORTS - 1);
+    lib.count = shelf_list(lib.section, (ShelfSort)sort, (int)setting_num("library.reversed", 0) >> sort & 1, lib.query, lib.type, &lib.v);
 }
 
 void library_draw(R r) {
@@ -354,10 +364,10 @@ void library_draw(R r) {
     }
     int sort = K_CLAMP((int)setting_num("library.sort", SORT_TITLE), 0, SORTS - 1);
     int back = (int)setting_num("library.reversed", 0); /* one bit for each order */
-    lib.count = shelf_list(lib.section, (ShelfSort)sort, back >> sort & 1, lib.query, lib.type, &lib.v);
+    library_relist();
     heading(r_inset(r_top(&r, 80), 28, 20));
     /* the search may just have changed */
-    lib.count = shelf_list(lib.section, (ShelfSort)sort, back >> sort & 1, lib.query, lib.type, &lib.v);
+    library_relist();
     if (lib.count || lib.type[0]) order(r_inset(r_top(&r, 44), 28, 5), sort, back);
     if (lib.section == SHELF_TRASH && lib.count) {
         char s[300], d[16];

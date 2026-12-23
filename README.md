@@ -32,6 +32,9 @@ you can also [build it yourself](#building).
   and a trash in case you change your mind.
 - **Yours.** Page colours, contrast, brightness and warmth; any font, including
   ones you add; one or two pages, scrolling or page by page.
+- **In company.** With [AI Mode](docs/ai-mode.md), which is off until you turn it on, your AI
+  assistant sees the page, the text you select and what you point at, scanned pages
+  included, so that you can talk about it. It can only look.
 - **Remembers.** Position, bookmarks, highlights, notes, reading time. All of it
   stays on your computer.
 - **Extensible.** Themes, languages, formats and extensions are found, installed,
@@ -84,7 +87,8 @@ Extensions add theirs: Ctrl+M saves a note, Ctrl+Q a quote, Ctrl+Shift+D draws.
 There is no account and nothing is measured or sent. Rīdā uses the network to read
 the catalog of add-ons (when it opens and once a day, which can be turned off) and
 their pages, and to download those you install and their new versions. A web search opens in your
-browser, only when you press it.
+browser, only when you press it. If you turn on [AI Mode](docs/ai-mode.md#privacy), programs of
+yours in this computer can see what you read, and what they do with it is up to them.
 
 ## Building
 

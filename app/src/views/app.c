@@ -1,6 +1,7 @@
 /* The main window: title bar with the navigation, and the current view. */
 #include "addons/extensions.h"
 #include "addons/formats.h"
+#include "ai/ai.h"
 #include "addons/updates.h"
 #include "core/i18n.h"
 #include "core/paths.h"
@@ -49,6 +50,28 @@ void app_show_book(Book *b) {
 void app_show_addons(AddonKind kind) {
     addons_show_kind(kind);
     app_go(VIEW_ADDONS);
+}
+
+ViewId app_view(void) { return view; }
+
+void app_show_ai(void) {
+    settings_show_ai();
+    app_go(VIEW_SETTINGS);
+}
+
+/* While somebody can look, it is seen. */
+static void companion(R r, int apart) {
+    char s[160];
+    int busy;
+    float h;
+    const char *who = ai_guest(&busy);
+    u32 id = ui_id("ai.mark", 0);
+    float glow = ui_anim(ui_id("ai.glow", 0), busy ? 1.0f : 0.0f, 10);
+    if (ui_click(id, r, &h)) app_show_ai();
+    if (apart) ui_fill(r, ui_alpha(theme.raised, 0.85f), 9);
+    ui_fill(r, ui_alpha(theme.accent, 0.10f * h + 0.28f * glow), 9);
+    ui_icon(r, ICON_COMPANION, 19, theme.accent);
+    if (ui.hot == id) ui_tooltip(r, busy ? tr_fill(s, sizeof(s), T(AI_TIP_WITH), who, NULL) : T(AI_TIP));
 }
 
 void app_show_updates(void) {
@@ -201,6 +224,11 @@ void app_frame(void) {
             ui_fill(c, ui_alpha(theme.hover, h), 8);
             ui_text(c, cmds[i].title, FONT_BODY, ui_mix(theme.muted, theme.text, h), UI_CENTER);
         }
+        if (ai_on()) {
+            R mark = r_inset(r_right(&in, 40), 2, 7);
+            companion(mark, 0);
+            titlebar_widget(mark);
+        }
         if (view == VIEW_READER) ui_text(r_inset(in, 16, 0), reader_title(), FONT_SMALL, theme.muted, UI_RIGHT);
         if (run >= 0) extension_run(cmds[run]);
     }
@@ -226,7 +254,9 @@ void app_frame(void) {
         break;
     }
     }
+    if (ai_on() && (away || window_is_fullscreen())) companion(r_make(ui.w - 58, 10, 32, 32), 1);
     extension_shortcuts();
     back_and_forward();
+    ai_step();
     style_tint(r_make(0, 0, ui.w, ui.h));
 }

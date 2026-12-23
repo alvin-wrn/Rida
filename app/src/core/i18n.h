@@ -427,6 +427,27 @@
     X(UI_FONT_USUAL, "The usual one") \
     X(UI_FONT_BAD, "That font has no letters for the interface") \
     X(UI_FONT_READY, "{0} is now the font of the interface") \
+    X(AI_MODE, "AI Mode") \
+    X(AI_HINT, "Reading companion: talk with your AI assistant about what you are reading, without it taking over your screen.") \
+    X(AI_SHARE, "Share what I am reading") \
+    X(AI_IS_OFF, "Off. No program can see anything.") \
+    X(AI_WAITING, "On. No assistant has asked yet.") \
+    X(AI_WITH, "On. The last to ask was {0}.") \
+    X(AI_SEES, "What it can see") \
+    X(AI_SEES_PAGE, "The document, the page, what is on the screen, and the text you select with its paragraph.") \
+    X(AI_SEES_POINTER, "What you point at with the mouse, as text or as a picture. It works with scanned books too: just say \"this part here\".") \
+    X(AI_SEES_LIBRARY, "Your library, as you have it on the screen, and how far you are in each document.") \
+    X(AI_CANNOT, "It can only look: it cannot turn pages, write, delete or open anything.") \
+    X(AI_PRIVACY, "Before you turn it on") \
+    X(AI_PRIVACY_TEXT, "This app sends nothing to the internet: it only answers programs of yours, in this computer. But what the assistant reads may go to the servers of its company, under its terms. While it is on, a mark at the top reminds you, and it glows when something is read.") \
+    X(AI_CONNECT, "Connect your assistant") \
+    X(AI_CONNECT_HINT, "Once is enough. It works with any program that supports local MCP servers.") \
+    X(AI_COPY_COMMAND, "Copy the command") \
+    X(AI_COMMAND_HINT, "For Claude Code: paste it in a terminal.") \
+    X(AI_COPY_JSON, "Copy the configuration") \
+    X(AI_JSON_HINT, "For Claude Desktop and others: add it to their file of MCP servers.") \
+    X(AI_TIP, "AI Mode is on: an assistant can see what you read") \
+    X(AI_TIP_WITH, "{0} is reading along") \
     X(ABOUT, "About")                                                                   \
     X(ABOUT_TEXT, "R\xC4\xAB" "d\xC4\x81 {0}. Free software under the MIT licence.")
 

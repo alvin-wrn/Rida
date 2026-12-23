@@ -76,3 +76,13 @@ uses another folder, and `--catalog FOLDER` reads the store from disk.
 C99 with `-pedantic -Wall -Wextra` and no warnings. No dependencies, ever. Each
 file does one thing. Comments say why, not what. In the interface: no borders, no
 divider lines, and every icon is an SVG path.
+
+## AI Mode
+
+`Rida.exe --mcp` is another process, which an AI program starts: `ai/mcp.c` speaks the
+Model Context Protocol by standard input and output, and asks the app through a named
+pipe (`ai/server.c`) that only the same user can open. Each question is answered on the
+UI thread, where the state is (`ai/share.c`, `ai/share_library.c`); what takes long, such
+as the text of a page or a picture (`ai/picture.c`), is done afterwards on the thread that
+attends the question. `docs/ai-mode-reference.md` goes inside the program and is what the
+tool `guide` returns: it has to change with the code, and so does `ai/mcp_tools.h`.

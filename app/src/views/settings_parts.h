@@ -8,6 +8,7 @@
 float settings_heading(R r, float y, const char *title, const char *hint);
 float settings_performance(R r, float y);
 float settings_web(R r, float y);
+float settings_ai(R r, float y);
 
 float settings_place(R r, float y);
 

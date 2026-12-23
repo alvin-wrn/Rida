@@ -12,11 +12,15 @@ typedef struct LibraryView {
     const LibItem *const *v; /* what is listed in this frame */
     int count;
     int cursor, anchor; /* for the keyboard, and for Shift: indices, -1 */
+    int first, last;    /* what is on the screen: [first, last) */
+    const Book *pointed; /* the one under the mouse, or that was */
+    float shown_h;
     int by_keys;        /* the cursor is shown only to those who use it */
 } LibraryView;
 extern LibraryView lib;
 
 void library_go(int section);
+void library_relist(void); /* v and count, for the present section and filters */
 const char *library_section_name(int s);
 
 /* library_side.c */

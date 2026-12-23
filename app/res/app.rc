@@ -2,6 +2,7 @@
 #include <windows.h>
 
 1 ICON "logo.ico"
+AI_GUIDE RCDATA "docs/ai-mode-reference.md"
 1 RT_MANIFEST "app.manifest"
 
 1 VERSIONINFO

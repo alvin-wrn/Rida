@@ -99,6 +99,11 @@ An expression can never hang the program: the time it takes grows with the lengt
 of the text, whatever the expression. In exchange, there are no references to a
 group inside the expression (`\1`) and no lookaround (`(?=`, `(?<=`).
 
+## Reading with an AI assistant
+
+Settings > AI Mode. How to connect one, what it sees and what it does not:
+[ai-mode.md](ai-mode.md).
+
 ## What draws the interface
 
 Settings > Performance lists the graphics cards of the computer. **Automatic**

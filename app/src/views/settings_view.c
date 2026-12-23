@@ -17,7 +17,7 @@
 
 #include <stdio.h>
 
-typedef enum { TAB_APPEARANCE, TAB_READING, TAB_LANGUAGE, TAB_LIBRARY, TAB_WEB, TAB_PERFORMANCE, TAB_EXTENSIONS, TAB_ABOUT, TABS } Tab;
+typedef enum { TAB_APPEARANCE, TAB_READING, TAB_LANGUAGE, TAB_LIBRARY, TAB_WEB, TAB_AI, TAB_PERFORMANCE, TAB_EXTENSIONS, TAB_ABOUT, TABS } Tab;
 static Tab tab;
 static UiScroll scroll;
 
@@ -210,9 +210,11 @@ static float about(R r, float y) {
     return y + 20;
 }
 
+void settings_show_ai(void) { tab = TAB_AI, scroll.y = scroll.target = 0; }
+
 void settings_draw(R r) {
-    const char *names[TABS] = {T(APPEARANCE), T(READING), T(LANGUAGES), T(LIBRARY), T(WEB_TAB), T(PERFORMANCE), T(EXTENSIONS), T(ABOUT)};
-    static const char *const icons[TABS] = {ICON_THEME, ICON_TEXT, ICON_LANGUAGE, ICON_LIBRARY, ICON_SEARCH, ICON_GAUGE, ICON_EXTENSION, ICON_INFO};
+    const char *names[TABS] = {T(APPEARANCE), T(READING), T(LANGUAGES), T(LIBRARY), T(WEB_TAB), T(AI_MODE), T(PERFORMANCE), T(EXTENSIONS), T(ABOUT)};
+    static const char *const icons[TABS] = {ICON_THEME, ICON_TEXT, ICON_LANGUAGE, ICON_LIBRARY, ICON_SEARCH, ICON_COMPANION, ICON_GAUGE, ICON_EXTENSION, ICON_INFO};
     R side = r_inset(r_left(&r, 214), 14, 18);
     for (int k = 0; k < TABS; k++) {
         float h;
@@ -234,6 +236,7 @@ void settings_draw(R r) {
     case TAB_LANGUAGE: y = choices(in, settings_heading(in, y, T(LANGUAGES), T(LANGUAGES_HINT)), ADDON_LANGUAGE, T(MORE_LANGUAGES)); break;
     case TAB_LIBRARY: y = folders(in, y); break;
     case TAB_WEB: y = settings_web(in, y); break;
+    case TAB_AI: y = settings_ai(in, y); break;
     case TAB_PERFORMANCE: y = settings_performance(in, y); break;
     case TAB_EXTENSIONS: y = extensions(in, y); break;
     default: y = about(in, y);

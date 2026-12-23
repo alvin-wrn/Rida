@@ -12,6 +12,9 @@ typedef enum { BROWSE_DOCUMENT, BROWSE_LIBRARY, BROWSE_FONT, BROWSE_MOVE, BROWSE
 
 void app_frame(void);
 void app_go(ViewId v);
+ViewId app_view(void);
+void app_show_ai(void); /* its settings */
+void settings_show_ai(void);
 void app_open_document(const wchar_t *path);
 void app_browse(BrowseMode mode);
 void app_browse_end(void); /* back to where it was called from */

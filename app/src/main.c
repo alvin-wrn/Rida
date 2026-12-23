@@ -1,6 +1,8 @@
 /*
  * Rida.exe [document] [--data FOLDER] [--catalog URL|FOLDER] [--render auto|gpu|cpu]
  *
+ * Rida.exe --mcp [--data FOLDER] is not the reader: see ai/ai.h.
+ *
  * --data and --catalog exist for development: a separate profile, and a catalog
  * read from a local folder instead of the repository.
  */
@@ -8,6 +10,7 @@
 #include "addons/extensions.h"
 #include "addons/formats.h"
 #include "addons/place.h"
+#include "ai/ai.h"
 #include "app_version.h"
 #include "core/crash.h"
 #include "core/fonts.h"
@@ -50,10 +53,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     const wchar_t *data = NULL, *document = NULL;
     char *catalog = NULL;
-    int mode = -1;
+    int mode = -1, bridge = 0;
     (void)inst, (void)prev, (void)cmd, (void)show;
     for (int i = 1; i < argc; i++) {
-        if (!wcscmp(argv[i], L"--data") && i + 1 < argc) data = argv[++i];
+        if (!wcscmp(argv[i], L"--mcp")) bridge = 1;
+        else if (!wcscmp(argv[i], L"--data") && i + 1 < argc) data = argv[++i];
         else if (!wcscmp(argv[i], L"--catalog") && i + 1 < argc) catalog = k_wide_to_utf8(argv[++i]);
         else if (!wcscmp(argv[i], L"--render") && i + 1 < argc) i++, mode = !wcscmp(argv[i], L"cpu") ? GFX_CPU : !wcscmp(argv[i], L"gpu") ? GFX_GPU : GFX_AUTO;
         else document = argv[i];
@@ -61,6 +65,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     paths_init(data);
+    if (bridge) return ai_bridge();
     wchar_t full[1024];
     if (document && !GetFullPathNameW(document, 1024, full, NULL)) document = NULL;
     u64 id = k_hash(path_data_dir(), wcslen(path_data_dir()) * sizeof(wchar_t), 0) | 1;
@@ -88,6 +93,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
         extensions_start_all();
         extensions_emit_text(RIDA_EVENT_APP_READY, NULL);
         if (document) app_open_document(full);
+        ai_start();
     }
     int code = window_loop();
     library_stop();
