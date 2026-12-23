@@ -5,6 +5,7 @@
  * The recursion follows the document, whose depth the parser limits.
  */
 #include "web/layout/counters.h"
+#include "web/layout/math.h"
 #include "web/paint/paint.h"
 #include "web/svg/svg.h"
 #include "web/text/unicode.h"
@@ -1034,6 +1035,31 @@ static Box *make(Build *b, WebNode *n, Style *s) {
     return x;
 }
 
+/* ---- equations ---------------------------------------------------------------------------------------------- */
+
+static void fill_token(void *user, Box *block, WebNode *n) {
+    Build *b = user;
+    Flow f = {0};
+    f.block = block;
+    pseudo(b, &f, n, PSEUDO_BEFORE);
+    children(b, &f, n);
+    pseudo(b, &f, n, PSEUDO_AFTER);
+    finish_flow(&f);
+}
+
+static void equation(Build *b, Flow *f, WebNode *n) {
+    MathBuild m = {b->d, b->orient, b, fill_token};
+    Box *v[256];
+    int k = web_math_tree(&m, n, v, K_COUNT(v));
+    for (int i = 0; i < k; i++) {
+        v[i]->link = b->link;
+        v[i]->atomic = 1;
+        if (i) add_inline(b, f, new_box(b, BOX_WBR, anon_style(b, v[i]->style, DISP_INLINE), n));
+        add_inline(b, f, v[i]);
+    }
+    f->line->has_content = 1;
+}
+
 static int has_edges(const Style *s) {
     for (int i = 0; i < 4; i++) {
         if (s->border_width[i].v > 0) return 1;
@@ -1125,6 +1151,11 @@ static void element(Build *b, Flow *f, WebNode *n) {
     const WebNode *link = b->link;
     if (n->tag == TAG_a && web_attr(n, "href")) b->link = n;
     run_counters(b, n, s);
+    /* no inline box around it: its font is made for very tall lines */
+    if (n->tag == TAG_math && s->display == DISP_INLINE && s->position == POS_STATIC && !s->flt && s->orient == b->orient) {
+        equation(b, f, n);
+        goto done;
+    }
     switch (s->display) {
     case DISP_CONTENTS:
         pseudo(b, f, n, PSEUDO_BEFORE);
@@ -1151,11 +1182,16 @@ static void element(Build *b, Flow *f, WebNode *n) {
         break;
     default: place(b, f, make(b, n, s));
     }
+    done:
     end_scope(b, n);
     b->link = link;
 }
 
 static void children(Build *b, Flow *f, WebNode *n) {
+    if (n->tag == TAG_math) {
+        equation(b, f, n);
+        return;
+    }
     for (WebNode *c = n->first; c; c = c->next) {
         if (c->name) element(b, f, c);
         else add_text(b, f, c->text, c->text_len, flow_style(f), n);

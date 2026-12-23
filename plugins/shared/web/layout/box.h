@@ -23,7 +23,8 @@ typedef enum {
     BOX_TABLE, BOX_ROW_GROUP, BOX_ROW, BOX_CELL,
     BOX_FLEX, BOX_GRID, BOX_REPLACED,
     BOX_RUBY,     /* one base with its annotation: children are two blocks */
-    BOX_TURN      /* its only child is written in another direction: see turn.c */
+    BOX_TURN,     /* its only child is written in another direction: see turn.c */
+    BOX_MATH      /* part of an equation: see math.h */
 } BoxType;
 
 /* An element of a line: one glyph, or a mark for something else. */
@@ -188,6 +189,7 @@ struct Box {
     Slices *slices;
     struct Outline *outline; /* of a float with a shape */
     struct SubGrid *sub; /* tracks lent by the grid it is in */
+    struct MathBox *math;
     Box *marker_box;   /* list marker outside the text */
     Box *abs_list, *abs_next; /* out-of-flow boxes that this one contains */
     Box **layers;      /* stacking context: positioned descendants by z-index */
@@ -326,6 +328,7 @@ int web_slice_at(const Slices *s, float y);       /* which slice a height of the
 typedef struct Slice { float x, y, from, h; } Slice; /* corner in the border box; top in the strip; height */
 Slice web_slice(const Slices *s, int k);
 void web_layout_ruby(Layout *L, Box *b);
+void web_layout_math(Layout *L, Box *b);
 void web_place_notes(Layout *L);                  /* footnotes, once every line has its page */
 
 /* Intrinsic widths of the content alone. */

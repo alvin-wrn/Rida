@@ -211,6 +211,8 @@ void run_open(Ctx *c);        /* before writing inside a paragraph */
 void write_table(Ctx *c, const Node *tbl);
 void write_drawing(Ctx *c, const Node *drawing);
 void write_vml(Ctx *c, const Node *pict);
+
+/* ---- math.c ---- */
 void write_math(Ctx *c, const Node *math);
 
 /* ---- pages.c ---- */

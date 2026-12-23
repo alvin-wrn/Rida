@@ -93,4 +93,7 @@ void web_paint_shadows(Painter *p, const Style *s, RectF box, const float border
 /* text.c */
 void web_paint_text(Painter *p, const Box *block, const Frag *f, float x, float y);
 
+/* math.c: bars, roots and large signs; x, y: corner of the box */
+void web_paint_math(Painter *p, const Box *b, float x, float y);
+
 #endif

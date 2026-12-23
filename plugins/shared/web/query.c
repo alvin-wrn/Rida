@@ -42,7 +42,7 @@ typedef struct Walk {
     WebLinkFn link;
     void *user;
     KBuf buf;
-    int stop, depth;
+    int stop, depth, joined; /* joined: more of the line follows after the equation we are in */
     float y0, y1;
     /* a link being gathered along a line */
     const WebNode *open;
@@ -134,13 +134,18 @@ static void lines(Walk *w, const Frame *f, const Box *b, float x, float y) {
             if (g->type == FRAG_BOX || s->visibility != VIS_VISIBLE) continue;
             if (g->type == FRAG_OBJECT) {
                 if (w->link && g->box->type == BOX_REPLACED) add_link(w, f, g->box->link, x + g->x, y + g->y, g->w, g->h);
-                else walk(w, f, g->box, x + g->box->x, y + g->box->y);
+                else {
+                    int more = g->box->type == BOX_MATH && i != last;
+                    w->joined += more;
+                    walk(w, f, g->box, x + g->box->x, y + g->box->y);
+                    w->joined -= more;
+                }
                 continue;
             }
             /* a height that suits selection: the font's, whatever the line height */
             float h = g->h, top = g->y - h * 0.8f;
             if (w->link) add_link(w, f, g->box->link, x + g->x, y + top, g->w, h);
-            else words(w, f, in, g, x, y, top, h, i == last);
+            else words(w, f, in, g, x, y, top, h, i == last && !w->joined);
         }
         if (w->link) flush_link(w, f);
     }
@@ -165,7 +170,12 @@ static void walk(Walk *w, const Frame *f, const Box *b, float x, float y) {
         for (const Box *c = b->table->captions; c; c = c->next) walk(w, f, c, x + c->x, y + c->y);
     if (b->lines) lines(w, f, b, x, y);
     else
-        for (const Box *c = b->first; c && !w->stop; c = c->next) walk(w, f, c, x + c->x, y + c->y);
+        for (const Box *c = b->first; c && !w->stop; c = c->next) {
+            int more = b->type == BOX_MATH && c->next;
+            w->joined += more;
+            walk(w, f, c, x + c->x, y + c->y);
+            w->joined -= more;
+        }
     w->depth--;
 }
 

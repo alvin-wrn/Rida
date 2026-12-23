@@ -59,9 +59,7 @@ const char web_ua_css[] =
 
 /* apart because C99 only promises string literals of 4095 characters */
 const char web_ua_math_css[] =
-    "math{font-family:'Cambria Math',serif}annotation,annotation-xml{display:none}"
-    "msup>:nth-child(2),msubsup>:nth-child(3),mover>:nth-child(2){vertical-align:super;font-size:.7em}"
-    "msub>:nth-child(2),msubsup>:nth-child(2),munder>:nth-child(2){vertical-align:sub;font-size:.7em}"
-    "mfrac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:.85em;margin:0 .15em}"
-    "mfrac>:first-child{border-bottom:1px solid;padding:0 .2em}mfrac>*{line-height:1.2}"
-    "mi{font-style:italic}mo{margin:0 .2em}";
+    "math{font-family:'Cambria Math',serif;font-style:normal;font-weight:400;direction:ltr;letter-spacing:0;word-spacing:0;"
+    "text-transform:none;text-indent:0;line-height:1.2}"
+    "math[display=block],math[mode=display]{display:block;text-align:center}annotation,annotation-xml{display:none}"
+    "mphantom{visibility:hidden}merror{color:#a00}ms::before,ms::after{content:'\"'}";

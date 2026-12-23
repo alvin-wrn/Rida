@@ -3,6 +3,7 @@
  * is read back from the pixels: every box of interest has a colour of its own.
  * Usage: web_test [fuzz rounds]
  */
+#include "web/layout/math.h"
 #include "web/text/text.h"
 #include "kit/io.h"
 
@@ -731,6 +732,7 @@ static void structure(void) {
 }
 
 #include "web_effects.h"
+#include "web_math.h"
 
 /* ---- hostile input --------------------------------------------------------------------------------------- */
 
@@ -822,8 +824,8 @@ static void fuzz(int rounds) {
     for (int r = 0; r < rounds; r++) {
         KBuf b = {0};
         for (int k = 3 + (int)rnd(6); k > 0; k--) {
-            u32 i = rnd(K_COUNT(bits) + K_COUNT(more) + K_COUNT(effect_bits)), m = i - K_COUNT(bits);
-            k_buf_str(&b, i < K_COUNT(bits) ? bits[i] : m < K_COUNT(more) ? more[m] : effect_bits[m - K_COUNT(more)]);
+            u32 i = rnd(K_COUNT(bits) + K_COUNT(more) + K_COUNT(effect_bits) + K_COUNT(math_bits)), m = i - K_COUNT(bits), e = m - K_COUNT(more);
+            k_buf_str(&b, i < K_COUNT(bits) ? bits[i] : m < K_COUNT(more) ? more[m] : e < K_COUNT(effect_bits) ? effect_bits[e] : math_bits[e - K_COUNT(effect_bits)]);
         }
         for (int k = (int)rnd(14); k > 0 && b.len > 20; k--) {
             size_t i = rnd((u32)b.len);
@@ -881,6 +883,7 @@ int main(int argc, char **argv) {
     repaired();
     subgrids();
     directions();
+    equations();
     nesting();
     fuzz(argc > 1 ? atoi(argv[1]) : 1500);
     printf("%d checks, %d failed\n", checks, bad);

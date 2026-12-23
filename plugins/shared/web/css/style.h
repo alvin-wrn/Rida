@@ -209,7 +209,7 @@ typedef struct Style {
     u8 text_align, text_align_last, text_transform, white_space, overflow_wrap, word_break, line_strict, hyphens;
     u8 direction, writing_mode, text_orientation, combine_upright;
     u8 visibility, list_inside, border_collapse, caption_bottom, empty_cells_hide, ruby_under;
-    u8 emphasis_under;
+    u8 emphasis_under, math_variant; /* math_variant: no property, see layout/mathtree.c */
     CssEmphasis text_emphasis;
     CssColor emphasis_color;
     CssListType list_type;

@@ -43,8 +43,16 @@ static WebNode *element(Parser *ps, const char *name) {
     return n;
 }
 
+/* HTML starts again inside these. */
+static int is_island(const WebNode *n) {
+    static const char *const tokens[] = {"mtext", "mi", "mn", "mo", "ms"};
+    for (int i = 0; i < K_COUNT(tokens) && n->ns == WEB_NS_MATH; i++)
+        if (!strcmp(n->name, tokens[i])) return 1;
+    return n->hash == web_name_hash("foreignobject", 13);
+}
+
 static void push(Parser *ps, WebNode *n) {
-    if (ps->cur->ns && ps->cur->hash != web_name_hash("foreignobject", 13)) n->ns = ps->cur->ns;
+    if (ps->cur->ns && !is_island(ps->cur)) n->ns = ps->cur->ns;
     if (n->tag == TAG_svg) n->ns = WEB_NS_SVG;
     if (n->tag == TAG_math) n->ns = WEB_NS_MATH;
     /* <title>, <a>, <style>... inside SVG keep their id; <image> is <img> in HTML */

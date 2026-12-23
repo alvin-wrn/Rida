@@ -1,4 +1,5 @@
 /* How far each box paints, so that a tile only visits what touches it. */
+#include "web/layout/math.h"
 #include "web/paint/paint.h"
 
 static void cover(float r[4], float x0, float y0, float x1, float y1) {
@@ -47,6 +48,7 @@ static void ink(Box *b, int depth) {
         return;
     }
     for (Box *c = b->first; c; c = c->next) add_child(r, c, depth);
+    if (b->type == BOX_MATH && b->math->n) cover(r, -s->font_size * 0.4f, -s->font_size * 0.4f, b->w + s->font_size * 0.4f, b->h + s->font_size * 0.4f);
     if (b->marker_box) add_child(r, b->marker_box, depth);
     if (b->table) {
         for (Box *c = b->table->captions; c; c = c->next) add_child(r, c, depth);

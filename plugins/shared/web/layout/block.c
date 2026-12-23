@@ -169,8 +169,9 @@ void web_layout_box(Layout *L, Box *b, float cb_w, const Place *p) {
         L->depth--;
         return;
     }
-    if (b->type == BOX_RUBY || b->type == BOX_TURN) {
-        if (b->type == BOX_RUBY) web_layout_ruby(L, b);
+    if (b->type == BOX_RUBY || b->type == BOX_TURN || b->type == BOX_MATH) {
+        if (b->type == BOX_MATH) web_layout_math(L, b);
+        else if (b->type == BOX_RUBY) web_layout_ruby(L, b);
         else web_layout_turn(L, b, cb_w, p);
         L->depth--;
         return;

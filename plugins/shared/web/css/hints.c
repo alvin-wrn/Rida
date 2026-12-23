@@ -61,6 +61,14 @@ static void svg(const WebNode *n, KBuf *b) {
     }
 }
 
+static void math(const WebNode *n, KBuf *b) {
+    const char *v;
+    color(b, "color", web_attr(n, "mathcolor"));
+    color(b, "background-color", web_attr(n, "mathbackground"));
+    if ((v = web_attr(n, "mathsize")) == NULL) return;
+    k_buf_fmt(b, "font-size:%s;", !strcmp(v, "small") ? ".71em" : !strcmp(v, "big") ? "1.41em" : !strcmp(v, "normal") ? "1em" : v);
+}
+
 /* dir="auto": the direction of the first letter that has one. */
 static int first_is_rtl(const WebNode *n) {
     for (const WebNode *c = n->first; c;) {
@@ -93,6 +101,10 @@ void web_hints(const WebNode *n, KBuf *b) {
         return;
     }
     direction(n, b);
+    if (n->ns == WEB_NS_MATH) {
+        math(n, b);
+        return;
+    }
     if (web_attr(n, "hidden")) k_buf_str(b, "display:none;");
     switch (n->tag) {
     case TAG_svg:

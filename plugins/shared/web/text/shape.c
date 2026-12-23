@@ -5,6 +5,7 @@
  * it depends on the width available, so it is done once per block however many
  * times the block is laid out.
  */
+#include "web/layout/math.h"
 #include "web/paint/paint.h"
 #include "web/text/text.h"
 
@@ -358,7 +359,7 @@ static void text(Shaper *s, Box *box) {
             passed(s, box, LB_ZW, cp);
             continue;
         }
-        if (cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || cp == 0xFEFF || cp == 0x2060) {
+        if (cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || cp == 0xFEFF || (cp >= 0x2060 && cp <= 0x2064)) {
             if (cp == 0x2060) passed(s, box, LB_GL, cp);
             continue;
         }
@@ -391,6 +392,7 @@ static void text(Shaper *s, Box *box) {
             if (up != cp || (st->font_caps != CAPS_SMALL && st->font_caps != CAPS_PETITE)) small = GLYPH_SMALL;
             cp = up;
         }
+        if (st->math_variant) cp = web_math_letter(cp, st->math_variant);
         if (web_bidi_class(cp) == BD_R || web_bidi_class(cp) == BD_AN) s->rtl = 1;
         KScript script = cp >= 0x300 ? k_script_of(cp) : K_SCRIPT_LATIN;
         if (script >= K_SCRIPT_HEBREW || (c == LB_CM && cp != 0xFE0E)) fancy = 1;
@@ -498,6 +500,7 @@ static void walk(Shaper *s, Box *parent) {
                 a = edge_char(c->first, 0);
                 b = edge_char(c->first, 1);
             }
+            if (c->type == BOX_MATH) a = b = 'x'; /* what follows stays with it, as with a word */
             u8 f = opportunity(s, c, a ? web_line_class(a, 0) : LB_ID, a);
             Atom *o = add(s, ATOM_OBJECT, c);
             o->flags = f & ~AF_WORD;

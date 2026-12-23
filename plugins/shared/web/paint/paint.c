@@ -1,4 +1,5 @@
 /* Painting order (CSS 2.1, appendix E), clipping, columns, vertical pages. */
+#include "web/layout/math.h"
 #include "web/paint/paint.h"
 #include "web/svg/svg.h"
 
@@ -482,7 +483,9 @@ static void paint_contents(Painter *p, const Box *b, float x, float y, int phase
         paint_lines(p, b->marker_box, x + b->marker_box->x, y + b->marker_box->y);
     if (b->table)
         for (const Box *c = b->table->captions; c; c = c->next) paint_phase(p, c, x + c->x, y + c->y, phase);
-    if (b->type == BOX_RUBY) { /* two small blocks */
+    if (b->type == BOX_MATH && phase == PHASE_INLINE && b->style->visibility == VIS_VISIBLE) web_paint_math(p, b, x, y);
+    if (b->type == BOX_MATH && b->math->stretched) return;
+    if (b->type == BOX_RUBY || b->type == BOX_MATH) { /* small blocks */
         if (phase == PHASE_INLINE)
             for (const Box *c = b->first; c; c = c->next) paint_group(p, c, x + c->x, y + c->y, 0);
         return;

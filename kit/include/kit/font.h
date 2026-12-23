@@ -70,6 +70,26 @@ int k_font_has_feature(const KFont *f, KScript script, u32 tag);
 /* Appends the outline. Returns 0 if the glyph is empty or damaged. */
 int k_font_outline(const KFont *f, int glyph, KPath *out);
 
+/* ---- equations (src/font/math.c): the MATH table. 0 when the font has none. ---- */
+
+typedef enum {
+    K_MATH_SCRIPT_SCALE, K_MATH_SCRIPT_SCRIPT_SCALE, K_MATH_DELIMITED, K_MATH_DISPLAY_OPERATOR, K_MATH_AXIS = 5, K_MATH_ACCENT_BASE,
+    K_MATH_SUB_DOWN = 8, K_MATH_SUB_TOP_MAX, K_MATH_SUB_DROP, K_MATH_SUP_UP, K_MATH_SUP_BOTTOM_MIN = 13, K_MATH_SUP_DROP,
+    K_MATH_SUB_SUP_GAP, K_MATH_SUP_BOTTOM_MAX, K_MATH_SCRIPT_SPACE, K_MATH_UPPER_GAP, K_MATH_UPPER_RISE, K_MATH_LOWER_GAP,
+    K_MATH_LOWER_DROP, K_MATH_STACK_UP, K_MATH_STACK_UP_DISPLAY, K_MATH_STACK_DOWN, K_MATH_STACK_DOWN_DISPLAY, K_MATH_STACK_GAP,
+    K_MATH_STACK_GAP_DISPLAY, K_MATH_NUM_UP = 32, K_MATH_NUM_UP_DISPLAY, K_MATH_DEN_DOWN, K_MATH_DEN_DOWN_DISPLAY, K_MATH_NUM_GAP,
+    K_MATH_NUM_GAP_DISPLAY, K_MATH_FRACTION_RULE, K_MATH_DEN_GAP, K_MATH_DEN_GAP_DISPLAY, K_MATH_ROOT_GAP = 49, K_MATH_ROOT_GAP_DISPLAY,
+    K_MATH_ROOT_RULE, K_MATH_ROOT_EXTRA, K_MATH_ROOT_BEFORE, K_MATH_ROOT_AFTER, K_MATH_ROOT_RAISE
+} KMathConst; /* in the order of the table */
+int k_font_math_const(const KFont *f, KMathConst id, float *v);
+float k_font_math_italic(const KFont *f, int glyph);          /* how much it leans out at the top */
+int k_font_math_accent(const KFont *f, int glyph, float *x);  /* where an accent goes */
+typedef struct KMathPart { int glyph; float at; } KMathPart;  /* `at`: of its lower or left end */
+/* A form of the glyph of at least `want`, or the largest there is: how many
+ * parts it is made of, 0 = no other forms. */
+int k_font_math_size(const KFont *f, int glyph, int vertical, float want, KMathPart *out, int cap, float *size);
+int k_font_bounds(const KFont *f, int glyph, float box[4]);   /* x0 y0 x1 y1 of its outline; 0 if empty */
+
 typedef struct KFontMetrics {
     float ascent, descent, line_gap; /* descent is positive, below the baseline */
     float x_height, cap_height;
