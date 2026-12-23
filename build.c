@@ -319,8 +319,8 @@ int main(int argc, char **argv) {
             Unit *u = unit(name, path);
             add(&u->src, files.v[i]);
             strcpy(u->libs, "-lgdi32 " SYSTEM_LIBS);
-            if (!strcmp(name, "web_test")) { /* checks the shared HTML engine */
-                strcpy(u->flags, "-Iplugins/shared");
+            if (!strcmp(name, "web_test") || !strcmp(name, "markdown_test")) { /* what they check belongs to the plugins */
+                strcpy(u->flags, "-I. -Iplugins/shared -Iplugins/formats/markdown/src");
                 u->uses_plugin_lib = 1;
             }
         }

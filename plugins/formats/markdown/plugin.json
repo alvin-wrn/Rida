@@ -1,0 +1,15 @@
+{
+  "id": "markdown",
+  "type": "format",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Markdown",
+  "author": "Rīdā",
+  "description": {
+    "en": "Markdown documents, with tables, tasks and footnotes.",
+    "es": "Documentos Markdown, con tablas, tareas y notas al pie."
+  },
+  "entry": "markdown.dll",
+  "extensions": ["md", "markdown"],
+  "icon": "M4 5.500h16a1.500 1.500 0 0 1 1.500 1.500v10a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 17V7A1.500 1.500 0 0 1 4 5.500zM6 15V9l2.750 3L11.500 9v6M16 9v6M13.750 12.750 16 15l2.250-2.250"
+}

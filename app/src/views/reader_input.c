@@ -1,11 +1,15 @@
 /* Mouse and keyboard over the page: moving, selecting and following links. */
 #include "addons/extensions.h"
+#include "addons/formats.h"
 #include "core/i18n.h"
 #include "platform/shell.h"
 #include "platform/speech.h"
 #include "platform/window.h"
 #include "ui/icon.h"
 #include "views/reader_state.h"
+#include "views/views.h"
+
+#include <stdio.h>
 
 static float press_x, press_y;
 static int late;    /* pressed before the text of the page was there */
@@ -42,6 +46,30 @@ void reader_return(void) {
 
 /* ---- mouse ---- */
 
+/* "D:/a%20b.md" as a path of Windows. */
+static char *web_path(const char *s) {
+    KBuf b = {0};
+    for (; *s && *s != '#' && *s != '?'; s++) {
+        char hex[3] = {s[0] == '%' ? s[1] : 0, s[0] == '%' && s[1] ? s[2] : 0, 0};
+        unsigned v = 0;
+        if (strspn(hex, "0123456789abcdefABCDEF") == 2 && sscanf(hex, "%2x", &v) == 1 && v >= ' ') k_buf_byte(&b, (u8)v), s += 2;
+        else k_buf_byte(&b, (u8)(*s == '/' ? '\\' : *s));
+    }
+    return k_buf_cstr(&b);
+}
+
+/* A link to another file is followed only if it is a document we can read:
+ * nothing is ever run. */
+static int open_beside(const char *uri) {
+    if (k_strnicmp(uri, "file:///", 8) || !uri[8] || uri[9] != ':' || uri[10] != '/') return 0;
+    char *path = web_path(uri + 8), *dot = strrchr(path, '.');
+    wchar_t *w = dot && !strchr(dot, '\\') && format_knows(dot + 1) ? k_utf8_to_wide(path) : NULL;
+    if (w) app_open_document(w);
+    k_free(w);
+    k_free(path);
+    return 1;
+}
+
 static void follow(const PageLink *l) {
     if (l->uri && *l->uri) {
         RidaEvent e;
@@ -50,7 +78,7 @@ static void follow(const PageLink *l) {
         e.type = RIDA_EVENT_LINK_ACTIVATED;
         e.text = l->uri;
         e.path = rd.path;
-        if (!extensions_emit(&e)) open_external(l->uri);
+        if (!extensions_emit(&e) && !open_beside(l->uri)) open_external(l->uri);
     } else if (l->page >= 0) {
         reader_jump(l->page, l->y);
     }
