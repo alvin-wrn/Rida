@@ -175,21 +175,18 @@ static void compile(const char *src, const char *flags) {
 }
 
 /* Links objects through a response file: command lines have a length limit. */
-static void link(const char *target, const char *flags, const char *libs, List *const *groups, int ngroups,
-                 unsigned long long newest) {
+static void link(const char *target, const char *flags, const char *libs, const List *src, unsigned long long newest) {
     char rsp[PATH], cmd[4096];
     snprintf(rsp, sizeof(rsp), "%s.rsp", target);
     make_dirs(rsp);
     FILE *f = fopen(rsp, "wb");
     if (!f) exit(3);
-    for (int g = 0; g < ngroups; g++) {
-        for (int i = 0; i < groups[g]->n; i++) {
-            char obj[PATH];
-            object_name(obj, sizeof(obj), groups[g]->v[i]);
-            unsigned long long t = mtime(obj);
-            if (t > newest) newest = t;
-            fprintf(f, "%s\n", obj);
-        }
+    for (int i = 0; i < src->n; i++) {
+        char obj[PATH];
+        object_name(obj, sizeof(obj), src->v[i]);
+        unsigned long long t = mtime(obj);
+        if (t > newest) newest = t;
+        fprintf(f, "%s\n", obj);
     }
     fclose(f);
     if (mtime(target) >= newest) return;
@@ -200,7 +197,9 @@ static void link(const char *target, const char *flags, const char *libs, List *
     spawn(target, cmd);
 }
 
-/* An archive of the shared sources: each plugin takes only what it uses. */
+/* An archive of the kit or of the shared sources: each program takes only what
+ * it uses. (--gc-sections alone does not: on Windows the unwind tables keep
+ * every function alive.) */
 static unsigned long long archive(const char *target, const List *l) {
     char rsp[PATH + 4], cmd[2 * PATH + 64];
     unsigned long long newest = 0;
@@ -222,7 +221,7 @@ static unsigned long long archive(const char *target, const List *l) {
         spawn(target, cmd);
         reap(1);
     }
-    return newest;
+    return mtime(target);
 }
 
 static int wanted(const List *targets, const char *a, const char *b) {
@@ -352,15 +351,15 @@ int main(int argc, char **argv) {
     reap(1);
     if (failed) return 1;
 
-    char lib[PATH];
+    char lib[PATH], kit_lib[PATH];
     snprintf(lib, sizeof(lib), "%s/obj/shared.a", out_dir);
-    unsigned long long shared_time = need_shared ? archive(lib, &shared) : 0;
+    snprintf(kit_lib, sizeof(kit_lib), "%s/obj/kit.a", out_dir);
+    unsigned long long kit_time = archive(kit_lib, &kit), shared_time = need_shared ? archive(lib, &shared) : 0;
     for (int i = 0; i < nunits; i++) {
         Unit *u = &units[i];
-        List *groups[2] = {&u->src, &kit};
-        char libs[1024];
-        snprintf(libs, sizeof(libs), "%s %s", !strcmp(u->name, "app") ? res : u->uses_plugin_lib ? lib : "", u->libs);
-        link(u->target, u->link_flags, libs, groups, 2, u->uses_plugin_lib ? shared_time : 0);
+        char libs[2 * PATH + 512];
+        snprintf(libs, sizeof(libs), "%s %s %s", !strcmp(u->name, "app") ? res : u->uses_plugin_lib ? lib : "", kit_lib, u->libs);
+        link(u->target, u->link_flags, libs, &u->src, u->uses_plugin_lib && shared_time > kit_time ? shared_time : kit_time);
     }
     reap(1);
     printf(failed ? "build failed\n" : "ok: %d compiled, %d targets\n", compiled, nunits);
