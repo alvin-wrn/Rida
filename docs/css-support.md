@@ -38,7 +38,7 @@ with a browser pixel by pixel, nor run against the W3C test suites.
 | Custom properties, `var()` | Yes | Tested |
 | `calc()` `min()` `max()` `clamp()` | Yes | Tested. No trigonometry, `round()` and the like |
 | `@import`, `@media`, `@supports` | Yes | Tested. Print rules do not apply |
-| `@font-face` | Yes | `unicode-range`, several sources, `local()`. TrueType, OpenType and WOFF. **Not WOFF 2**: the next source or font is used |
+| `@font-face` | Yes | `unicode-range`, several sources, `local()`. TrueType, OpenType, WOFF and WOFF 2, recognised by their content; `format()` is not looked at. Tested |
 | `@layer`, `@scope` | Part | The rules inside apply, without the special order |
 | `@container`, `@page`, `@counter-style`, `@keyframes` | No | |
 
@@ -89,6 +89,7 @@ with a browser pixel by pixel, nor run against the W3C test suites.
 | Gradients | Yes | Linear, radial, conic, repeating |
 | `opacity`, `mix-blend-mode` | Yes | On inline boxes, only the opacity of the text |
 | 2D transforms | Yes | Tested. No 3D |
+| Pictures | Yes | PNG, JPEG, GIF, BMP, SVG and WebP, by content. Animations show their first frame. Tested in part |
 | `object-fit`, `object-position` | Part | Not in vertical writing |
 | `filter`, `clip-path` and `mask` on HTML, animations | No | |
 

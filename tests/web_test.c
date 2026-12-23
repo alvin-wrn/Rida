@@ -4,6 +4,7 @@
  * Usage: web_test [fuzz rounds]
  */
 #include "web/web.h"
+#include "kit/font.h"
 #include "kit/io.h"
 
 #include <math.h>
@@ -491,6 +492,31 @@ static void pictures(void) {
     }
 }
 
+/* A font and a picture in the compressed formats, by what they are and not by
+ * what is said of them. Both come from webfmt_data.h. */
+static void web_formats(void) {
+    static const char font[] =
+        "d09GMgABAAAAAAFEAAoAAAAAApQAAAD8AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAqBCHsBNgIkQxAJCwoABCAFFAcgG8UB+K8KeDI0XgRVrSoMAj"
+        "7vy003K8L5hHj4Osz3/+6VlFZBgxU0ZonAmaVUsHQ74LNYZrYLeKwUDZ5bJdnpxMnRdvM33eyAkf1wHJ4vv5DzEweR0wOupSkRI8Z82BPxWgAELthBo5JL"
+        "DHRUKoBTF85d4q4fJAoWFYFF1S6qKnDZGs5ba28CQAV9VMxhG7OYBCFFaxVjrqkluqlineb49dp9GjxZXHlfeb+2ZD7djo2tn8Pp1km0wLHAjAynvWsWFl"
+        "t1PTeBYCPyC/4JjH+4OereyuwMt06RICi7DTmy+L8zFACAWlCEzqccCVQ9aUqRACAFwrwiqgQhcaUA";
+    static const char picture[] =
+        "UklGRhYBAABXRUJQVlA4IAoBAABQCACdASotACUAPslYoUynpaMiNVqtUPAZCWwAnTKz/Ae2cWNvZBQdI/SYlB0yszclFV0NYBXe/oDcwTFfba554Ebpia"
+        "WBjowScQAA/uRls1b98QZ3v/zhi7m/V970GXIl/8SP3wwWwgZfV7oJtgDeOed1hJawX75pwOcV/a6y6OhkWEAhND1F8LTiv6ub/RXSvgn7d9SLLfX7kYIN"
+        "9r/Ed3hSrTX4PGVj8aXZQMUCYflC+0U4/nb9Tv0RZQXaBO+L8Gk1bWYsaU0XYuCyXSGH7H+Sxu9uTrchxgZXeelK+Tee7c3ki+n/NbANIsSu93V8JZzsh/"
+        "8DccFdbf4lHdXwqNTo/x2T/QAAAA==";
+    KBuf b = {0};
+    k_font_use_woff2();
+    k_buf_fmt(&b, "<style>@font-face{font-family:T;src:url(none.woff2) format('woff2'),url(data:font/ttf;base64,%s) format('woff2')}</style>"
+                  "<img style='display:block' src='data:image/png;base64,%s'><div style='background:#010203;height:5px;width:9px'></div>"
+                  "<span style='display:inline-block;background:#0a0b0c;color:#fff;font:100px/1 T'>ABC</span>", font, picture);
+    PAGE(k_buf_cstr(&b));
+    CHECK(is(&p, 0x010203, 0, 37, 9, 5) && at(&p, 20, 20) != 0xFFFFFF && at(&p, 46, 20) == 0xFFFFFF);
+    CHECK(find(&p, 0x0A0B0C).w == 210); /* 0.65 + 0.7 + 0.75 */
+    DONE;
+    k_buf_free(&b);
+}
+
 static void pages(void) {
     WebView v = plain_view(400);
     v.page_height = 100;
@@ -680,6 +706,7 @@ int main(int argc, char **argv) {
     text();
     cascade();
     pictures();
+    web_formats();
     pages();
     preferences();
     structure();
