@@ -218,7 +218,7 @@
   "id": "en",
   "type": "language",
   "api": 1,
-  "version": "1.4.0",
+  "version": "1.4.1",
   "name": "English",
   "author": "Rīdā",
   "description": {
@@ -229,7 +229,7 @@
   "locale": "en",
   "readme": "languages/en/README.md",
   "files": [
-    {"path": "plugin.json", "url": "languages/en/plugin.json", "sha256": "7d3d6f71394fbebf55359a7bf390a58ca33acc10bb558e368604c4c9336bc4fb", "size": 293},
+    {"path": "plugin.json", "url": "languages/en/plugin.json", "sha256": "4c69509387ce93560fea2de9e90df947c5ba3bf7fcf704ec64712ccc6668680f", "size": 293},
     {"path": "strings.json", "url": "languages/en/strings.json", "sha256": "3e1284ca88ce4222af47d868066f07ab151f343ea20fd1ee40fbfb6d38b592c3", "size": 24833}
   ]
 },
