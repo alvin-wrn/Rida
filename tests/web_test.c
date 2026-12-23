@@ -649,6 +649,14 @@ static void pictures(void) {
         CHECK(at(&p, 30, 10) == 0x24424A && at(&p, 5, 5) == 0);
         CHECK((at(&p, 5, 25) & 255) > 150 && (at(&p, 5, 45) & 255) > 150 && (at(&p, 30, 50) & 255) < 80 && (at(&p, 5, 65) & 255) > 150);
         DONE;
+        /* the size only in the viewBox, the colour from a class, a group or a path; and what is not a ground */
+#define COVER(ground) "<svg style='display:block;width:40px;height:20px' viewBox='0 0 40 20'>" ground "<rect width=10 height=10 /></svg>"
+        p = show_with("<style>.k{fill:#24424a}.w{fill:#fff}.o{opacity:.5}</style>" COVER("<rect width=40 height=20 fill='#24424a'/>") COVER("<rect class=k width=40 height=20 />")
+                      COVER("<path d='M0 0H40V20H0z' fill='#24424a'/>") COVER("<g fill='#24424a'><rect width=40 height=20 /></g>")
+                      COVER("<rect class=w width=40 height=20 />") COVER("<path d='M0 0H40L0 20z' fill='#24424a'/>") COVER("<rect class='k o' width=40 height=20 />"), &v);
+        for (int i = 0; i < 4; i++) CHECK(at(&p, 30, 20 * i + 15) == 0x24424A && at(&p, 5, 20 * i + 5) == 0);
+        for (int i = 4; i < 7; i++) CHECK((at(&p, 5, 20 * i + 5) & 255) > 150);
+        DONE;
     }
 }
 

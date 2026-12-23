@@ -2,6 +2,7 @@
 #include "web/css/css.h"
 #include "web/css/hints.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -532,32 +533,60 @@ static int covers(const WebNode *rect, const char *side, float whole) {
     return s && (strchr(s, '%') ? v >= 98 : whole > 0 && v >= whole * 0.98f);
 }
 
+/* The four straight sides of a path, as big as w by h. */
+static int path_covers(const char *d, float w, float h) {
+    KPath p = {0};
+    float area = 0;
+    int ok = d && w > 0 && h > 0 && k_path_svg(&p, d) && p.npts >= 4 && p.npts <= 6;
+    for (int i = 1; i < p.nverbs && ok; i++) ok = p.verbs[i] == K_LINE || (p.verbs[i] == K_CLOSE && i == p.nverbs - 1);
+    for (int i = 0; i < p.npts && ok; i++) {
+        KPt a = p.pts[i], b = p.pts[(i + 1) % p.npts];
+        area += (a.x * b.y - b.x * a.y) / 2;
+    }
+    k_path_free(&p);
+    return ok && fabsf(area) >= w * h * 0.96f;
+}
+
+static Style *node_style(CssCascade *c, const WebNode *n, const Style *parent, KBuf *hints) {
+    match_all(c, n);
+    hints->len = 0;
+    web_hints(n, hints);
+    CssBlock *h = hints->len ? intern(c, (char *)hints->data, hints->len) : NULL, *inl = NULL;
+    const char *st = web_attr(n, "style");
+    if (st && *st) inl = intern(c, st, strlen(st));
+    return compute(c, parent, node_kind(n), 0, h, inl);
+}
+
 /* A dark page mirrors the author's colours, which is right for ink on paper and
  * wrong for a picture: a cover, a map. An <svg> is one when the first thing it
- * draws is a coloured rectangle as big as itself. White ones are paper. */
-static int own_ground(CssCascade *c, const WebNode *svg) {
+ * draws is a coloured rectangle as big as itself. White ones are paper. Its
+ * colour may come from anywhere, so it is asked to the cascade: c->view is the
+ * light one here. Names of attributes are in lower case in the tree. */
+static int own_ground(CssCascade *c, const WebNode *svg, const Style *parent, KBuf *hints) {
     float w = 0, h = 0;
-    const char *box = web_attr(svg, "viewBox"), *sw = web_attr(svg, "width"), *sh = web_attr(svg, "height");
+    const char *box = web_attr(svg, "viewbox"), *sw = web_attr(svg, "width"), *sh = web_attr(svg, "height");
     if (!box || sscanf(box, "%*f%*[ ,]%*f%*[ ,]%f%*[ ,]%f", &w, &h) != 2) w = sw ? (float)atof(sw) : 0, h = sh ? (float)atof(sh) : 0;
-    const WebNode *n = svg->first;
+    const WebNode *n = svg->first, *g = svg;
     while (n) {
-        if (n->name && !strcmp(n->name, "g") && n->first && !web_attr(n, "transform")) n = n->first;
+        if (n->name && !strcmp(n->name, "g") && n->first && !web_attr(n, "transform")) g = n, n = n->first;
         else if (!n->name || !strcmp(n->name, "title") || !strcmp(n->name, "desc") || !strcmp(n->name, "defs") || !strcmp(n->name, "metadata") || !strcmp(n->name, "style")) n = n->next;
         else break;
     }
-    if (!n || strcmp(n->name, "rect") || !covers(n, "width", w) || !covers(n, "height", h)) return 0;
-    if (web_attr(n, "transform") || web_attr(n, "opacity") || web_attr(n, "fill-opacity")) return 0;
-    const char *fill = web_attr(n, "fill"), *style = web_attr(n, "style"), *in = style ? strstr(style, "fill:") : NULL;
-    size_t len = fill ? strlen(fill) : 0;
-    if (in) fill = in + 5, len = strcspn(fill, ";");
-    if (!fill) return 0;
-    int k;
-    CssTok *t = css_tokenize(c->a, fill, len, NULL, &k);
-    CssCtx cx = {c->a, css_initial_style(), NULL, c->view, 16, 0, 0, 0};
-    CssColor color = {0};
-    if (!k || !css_color(&cx, t, k, &color) || color.current || color.v >> 24 != 255) return 0;
-    u32 r = color.v >> 16 & 255, g = color.v >> 8 & 255, b = color.v & 255;
-    return K_MIN(r, K_MIN(g, b)) < 225;
+    if (!n || web_attr(n, "transform")) return 0;
+    if (strcmp(n->name, "rect") ? strcmp(n->name, "path") || !path_covers(web_attr(n, "d"), w, h) : !covers(n, "width", w) || !covers(n, "height", h)) return 0;
+    const WebNode *up[16];
+    int k = 0;
+    for (; g != svg && k < K_COUNT(up); g = g->parent) up[k++] = g;
+    if (g != svg) return 0;
+    const Style *s = node_style(c, svg, parent, hints);
+    while (k > 0) {
+        s = node_style(c, up[--k], s, hints);
+        if (s->opacity < 1) return 0;
+    }
+    s = node_style(c, n, s, hints);
+    u32 v = s->fill.color.current ? s->color.v : s->fill.color.v;
+    if (s->fill.none || s->fill.url || s->opacity < 1 || s->fill_opacity < 1 || s->display == DISP_NONE || v >> 24 != 255) return 0;
+    return K_MIN(v >> 16 & 255, K_MIN(v >> 8 & 255, v & 255)) < 225;
 }
 
 void css_cascade_run(CssCascade *c, WebNode *root, const char *base_url) {
@@ -590,23 +619,16 @@ void css_cascade_run(CssCascade *c, WebNode *root, const char *base_url) {
             continue;
         }
         const Style *parent = n->parent ? n->parent->style : base;
-        if (page->dark && !drawing && !strcmp(n->name, "svg") && own_ground(c, n)) {
+        if (page->dark && !drawing && !strcmp(n->name, "svg")) {
             /* a parent of its own, so that nothing is shared with the rest */
             Style *p = memcpy(k_arena_alloc(c->a, sizeof(*p)), parent, sizeof(*p));
             p->color.v = p->fill.color.v = 0xFF000000;
-            parent = p;
-            drawing = n;
-            after = web_skip_node(n, root);
             c->view = &lit;
+            if (own_ground(c, n, p, &hints)) parent = p, drawing = n, after = web_skip_node(n, root);
+            else c->view = page;
         }
         n->pseudo = NULL;
-        match_all(c, n);
-        hints.len = 0;
-        web_hints(n, &hints);
-        CssBlock *h = hints.len ? intern(c, (char *)hints.data, hints.len) : NULL, *inl = NULL;
-        const char *st = web_attr(n, "style");
-        if (st && *st) inl = intern(c, st, strlen(st));
-        n->style = compute(c, parent, node_kind(n), 0, h, inl);
+        n->style = node_style(c, n, parent, &hints);
         if (n == root) c->root_size = n->style->font_size;
         u32 seen = 0;
         for (int i = 0; i < c->nm; i++) seen |= 1u << c->m[i].pseudo;
