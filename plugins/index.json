@@ -1,0 +1,234 @@
+{"schema": 1, "plugins": [
+{
+  "id": "djvu",
+  "type": "format",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "DjVu",
+  "author": "Rīdā",
+  "description": {
+    "en": "Scanned books and papers in very small files.",
+    "es": "Libros y documentos escaneados en archivos muy pequeños."
+  },
+  "entry": "djvu.dll",
+  "extensions": ["djvu", "djv"],
+  "icon": "M4 8V5.500A1.500 1.500 0 0 1 5.500 4H8M16 4h2.500A1.500 1.500 0 0 1 20 5.500V8M20 16v2.500a1.500 1.500 0 0 1-1.500 1.500H16M8 20H5.500A1.500 1.500 0 0 1 4 18.500V16M8 9h8M8 12h8M8 15h5",
+  "readme": "formats/djvu/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "formats/djvu/plugin.json", "sha256": "fb29d7c9994a0a6f6ffefb18d8e085c77f78a1b8fb806557cc676d8aa64f9220", "size": 520},
+    {"path": "djvu.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/djvu-1.0.0.dll", "sha256": "5a245be867c5b3128375c1554b1290dc0647287c22f86d2fd37e013e4f21e575", "size": 347648}
+  ]
+},
+{
+  "id": "docx",
+  "type": "format",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Word",
+  "author": "Rīdā",
+  "description": {
+    "en": "Word documents (docx), arranged for reading.",
+    "es": "Documentos de Word (docx), dispuestos para leer."
+  },
+  "entry": "docx.dll",
+  "extensions": ["docx"],
+  "icon": "M7 3.5h6.5L18.5 8.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM13.5 3.5v5h5M8.500 12l1.200 5 2.300-4.500 2.300 4.500 1.200-5",
+  "readme": "formats/docx/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "formats/docx/plugin.json", "sha256": "29296adbf80e87ab2c491afea773f445ccea65e651eecc278aa1680c1591a46b", "size": 471},
+    {"path": "docx.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/docx-1.0.0.dll", "sha256": "c089c5b969912a02485ad02c7951175ccc3a673cf73cbd111233845af74f8065", "size": 649728}
+  ]
+},
+{
+  "id": "epub",
+  "type": "format",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "EPUB",
+  "author": "Rīdā",
+  "description": {
+    "en": "Digital books, version 2 and 3, that adapt to the window.",
+    "es": "Libros digitales, versión 2 y 3, que se adaptan a la ventana."
+  },
+  "entry": "epub.dll",
+  "extensions": ["epub"],
+  "icon": "M12 6.500C10 5 7 4.500 3.500 4.700v13.600c3.500-.2 6.500.3 8.500 1.800 2-1.500 5-2 8.500-1.800V4.700C17 4.500 14 5 12 6.500zM12 6.500v13.600",
+  "readme": "formats/epub/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "formats/epub/plugin.json", "sha256": "88595ffff859fe88fa2ae875ecb77f75fa476c2f831397170596e3006533e5c4", "size": 486},
+    {"path": "epub.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/epub-1.0.0.dll", "sha256": "acc797a6b167387d7135fcdd8b4f4ef1fca5face41d1cee4a2f65a7705c464d7", "size": 573952}
+  ]
+},
+{
+  "id": "pdf",
+  "type": "format",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "PDF",
+  "author": "Rīdā",
+  "description": {
+    "en": "Fixed pages, exactly as they were laid out.",
+    "es": "Páginas fijas, exactamente como se maquetaron."
+  },
+  "entry": "pdf.dll",
+  "extensions": ["pdf"],
+  "icon": "M7 3.5h6.5L18.5 8.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM13.5 3.5v5h5M8.500 16.500c2-1.500 3-3.500 3-5.500s1.500 4 4 4-5-.5-7 1.500z",
+  "readme": "formats/pdf/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "formats/pdf/plugin.json", "sha256": "57f98b8345a7774ade4a04e9235320feb40661c1af2022d044d3f1c1e22e4e77", "size": 479},
+    {"path": "pdf.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/pdf-1.0.0.dll", "sha256": "499c7b968a52942d8ce42b7fae12106fadbe96cd5e4379c4a96fa25fd72641c9", "size": 612352}
+  ]
+},
+{
+  "id": "black",
+  "type": "theme",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Black",
+  "author": "Rīdā",
+  "description": {
+    "en": "Pure black, for OLED screens and dark rooms.",
+    "es": "Negro puro, para pantallas OLED y habitaciones a oscuras."
+  },
+  "entry": "theme.json",
+  "preview": ["#000000", "#0C0B0A", "#E6DFD8", "#C37B52", "#000000"],
+  "readme": "themes/black/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "themes/black/plugin.json", "sha256": "fc0277c121954d6d3fbb918231acba44ef8744af67fc81dcfca26d410a7ef879", "size": 361},
+    {"path": "theme.json", "url": "themes/black/theme.json", "sha256": "ae8c94def4ced99ce5d991c248a9e1bd62c29b4d4d86185219f0dc6e35d00195", "size": 564}
+  ]
+},
+{
+  "id": "contrast",
+  "type": "theme",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "High contrast",
+  "author": "Rīdā",
+  "description": {
+    "en": "The most legible one: white and amber on black.",
+    "es": "El más legible: blanco y ámbar sobre negro."
+  },
+  "entry": "theme.json",
+  "preview": ["#000000", "#101010", "#FFFFFF", "#FFB000", "#000000"],
+  "readme": "themes/contrast/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "themes/contrast/plugin.json", "sha256": "24d8bfbf84ec722d727773d76597b7478bf67383756304f565733c5cf6637b1b", "size": 363},
+    {"path": "theme.json", "url": "themes/contrast/theme.json", "sha256": "14de4038973fad82d8b2348914105586c5d26d0f790423de107dc88f2ec735f7", "size": 564}
+  ]
+},
+{
+  "id": "dark",
+  "type": "theme",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Dark",
+  "author": "Rīdā",
+  "description": {
+    "en": "Warm and dark, easy on the eyes at night.",
+    "es": "Cálido y oscuro, descansado para la noche."
+  },
+  "entry": "theme.json",
+  "preview": ["#141210", "#1C1917", "#EFE8E1", "#C37B52", "#1C1917"],
+  "readme": "themes/dark/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "themes/dark/plugin.json", "sha256": "1dba85c63aef009e9c6980b156b388e9d099a0ccbd4545d9bfb8506554477f1c", "size": 342},
+    {"path": "theme.json", "url": "themes/dark/theme.json", "sha256": "0143f4d2ff28dc849c89f931269de3f6bfd4dec37f5a404b67f17759f250bcf9", "size": 564}
+  ]
+},
+{
+  "id": "light",
+  "type": "theme",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Light",
+  "author": "Rīdā",
+  "description": {
+    "en": "Warm and light, like paper by a window.",
+    "es": "Cálido y claro, como papel junto a una ventana."
+  },
+  "entry": "theme.json",
+  "preview": ["#EFEAE5", "#F8F5F1", "#2A2420", "#C37B52", "#FFFDFA"],
+  "readme": "themes/light/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "themes/light/plugin.json", "sha256": "6bd079ca9d52721333ccd37ebf113c01ddbcff9dcc937b38c66f2f5b4ab082e6", "size": 347},
+    {"path": "theme.json", "url": "themes/light/theme.json", "sha256": "f266eb9c17e768c904fe72d403dbd06f395aac545ef0825155f2f8bbfe33b9d5", "size": 565}
+  ]
+},
+{
+  "id": "sepia",
+  "type": "theme",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Sepia",
+  "author": "Rīdā",
+  "description": {
+    "en": "Old paper and brown ink.",
+    "es": "Papel antiguo y tinta marrón."
+  },
+  "entry": "theme.json",
+  "preview": ["#E9DCC3", "#F2E7D2", "#43331F", "#B4693F", "#F6ECD8"],
+  "readme": "themes/sepia/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "themes/sepia/plugin.json", "sha256": "a9d1f24e5d42e9bb9c93c6b2d60c8cc199a3a29b25c7dd08154f3832d2533521", "size": 314},
+    {"path": "theme.json", "url": "themes/sepia/theme.json", "sha256": "5539871a7735e410a893d9ba6b37b8b33edeb75dd0a5d5f09a2d95e44e477471", "size": 565}
+  ]
+},
+{
+  "id": "en",
+  "type": "language",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "English",
+  "author": "Rīdā",
+  "description": {
+    "en": "The language the app is written in.",
+    "es": "El idioma en que está escrita la aplicación."
+  },
+  "entry": "strings.json",
+  "locale": "en",
+  "readme": "languages/en/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "languages/en/plugin.json", "sha256": "4c983a89946040c3224fc1a42b19cd98c3f870c0c3e79ea462a4b7157abfc571", "size": 293},
+    {"path": "strings.json", "url": "languages/en/strings.json", "sha256": "acbf97b72a1bbc999a357aba8e0f60aa5e091720c72577b6d00567757dea220b", "size": 9843}
+  ]
+},
+{
+  "id": "es",
+  "type": "language",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Español",
+  "author": "Rīdā",
+  "description": {
+    "en": "Spanish.",
+    "es": "Español."
+  },
+  "entry": "strings.json",
+  "locale": "es",
+  "readme": "languages/es/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "languages/es/plugin.json", "sha256": "f6287986d5fe2ebc5ac637cf40f5a6b3d0566fd76b9d4a7068ec479fe3dc71cf", "size": 230},
+    {"path": "strings.json", "url": "languages/es/strings.json", "sha256": "e1077c3b08248fbecc83a1560655e732b6faa6d886a708396418e47a44e818cc", "size": 10422}
+  ]
+},
+{
+  "id": "notes",
+  "type": "extension",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Notes",
+  "author": "Rīdā",
+  "description": {
+    "en": "Save passages while you read and go back to them.",
+    "es": "Guarda pasajes mientras lees y vuelve a ellos."
+  },
+  "entry": "notes.dll",
+  "icon": "M6.500 4h11A1.500 1.500 0 0 1 19 5.500V15l-5 5H6.500A1.500 1.500 0 0 1 5 18.500v-13A1.500 1.500 0 0 1 6.500 4zM19 15h-5v5M8.500 8.500h7M8.500 12h4.500",
+  "readme": "extensions/notes/README.md",
+  "files": [
+    {"path": "plugin.json", "url": "extensions/notes/plugin.json", "sha256": "6fc4189239eaf51ab890a41fe53451bec8bae084a858a04981612c21d0b85de1", "size": 452},
+    {"path": "notes.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/notes-1.0.0.dll", "sha256": "b3d367a5d3309c3a2381bb3c8d65561c24c5046abe699c310f84a29d1fe813aa", "size": 261120}
+  ]
+}
+]}
