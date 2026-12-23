@@ -118,6 +118,10 @@ static void serve_it(Share *s, const char *client, const char *tool, const KJson
     memset(s, 0, sizeof(*s));
     s->tool = tool, s->args = args, s->alive = alive, s->user = user;
     k_strlcpy(s->client, *client ? client : "Agent", sizeof(s->client));
+    if (!mcp_has_tool(tool)) {
+        share_refuse(s, "not_found", "There is no such tool.");
+        return;
+    }
     if (!share_check(s)) return;
     if (takes_part(tool) && ai_level() == AI_LOOK) {
         share_refuse(s, "look_only", "The person lets you look, but not take part. Say it in your own chat instead, or ask them to choose \"Take part\" in Settings > AI Mode.");
@@ -125,7 +129,7 @@ static void serve_it(Share *s, const char *client, const char *tool, const KJson
     }
     if (!strcmp(tool, "listen")) s->waited = wait_for(s, 1);
     else if (!strcmp(tool, "wait_for_change")) s->waited = wait_for(s, 0);
-    if (ai_on() && k_json_get(args, "quote")) {
+    if (ai_on() && share_given(args, "quote")) {
         ask_ui(s, share_seek);
         if (!s->error) share_find_quote(s);
         if (s->error) return;

@@ -74,12 +74,15 @@ void share_seek(Share *s);      /* gets ready what share_find_quote needs */
 void share_talking(Share *s);   /* in waited: something is being read aloud */
 
 /* any thread */
-void share_quote(KBuf *b, const char *s);
-int share_check(Share *s);      /* 0 and an error if the arguments are not right */
-void share_refuse(Share *s, const char *code, const char *message);
 long share_moment(void);        /* grows whenever there is something new */
 void share_finish(Share *s);    /* what was left for later */
 int share_picture(Share *s);    /* picture.c: fills image */
+
+/* share_args.c: any thread */
+void share_quote(KBuf *b, const char *s);
+int share_check(Share *s);      /* 0 and an error if the arguments are not right */
+void share_refuse(Share *s, const char *code, const char *message);
+int share_given(const KJson *args, const char *name); /* null is as nothing */
 int share_yes(const KJson *args, const char *name, int otherwise);
 
 /* share_text.c: in the thread that asked */

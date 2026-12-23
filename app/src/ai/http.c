@@ -26,6 +26,7 @@
 #define BODY (1u << 20)
 #define AT_ONCE 16
 #define PICTURES 8
+#define PATIENCE 15000 /* ms that somebody may be silent */
 
 static volatile LONG on, running, port, attending;
 static volatile SOCKET door = INVALID_SOCKET;
@@ -109,9 +110,10 @@ static int receive(Request *q) {
     KBuf b = {0};
     char part[4096];
     size_t end = 0;
+    ULONGLONG late = GetTickCount64() + 2 * PATIENCE; /* for whoever sends a letter at a time */
     while (!end) {
         int n = recv(q->s, part, sizeof(part), 0);
-        if (n <= 0 || b.len + (size_t)n > HEAD + BODY) goto bad;
+        if (n <= 0 || GetTickCount64() > late || b.len + (size_t)n > HEAD + BODY) goto bad;
         size_t from = b.len > 3 ? b.len - 3 : 0;
         k_buf_append(&b, part, (size_t)n);
         for (size_t i = from; i + 4 <= b.len && !end; i++)
@@ -152,7 +154,7 @@ static int receive(Request *q) {
     if (expect && b.len - end < want) send_all(q->s, "HTTP/1.1 100 Continue\r\n\r\n", 25);
     while (b.len - end < want) {
         int n = recv(q->s, part, sizeof(part), 0);
-        if (n <= 0) goto bad;
+        if (n <= 0 || GetTickCount64() > late) goto bad;
         k_buf_append(&b, part, (size_t)n);
     }
     q->nbody = want;
@@ -354,7 +356,7 @@ static void route(Request *q) {
 
 static DWORD WINAPI visitor(void *arg) {
     Request q;
-    DWORD patience = 15000;
+    DWORD patience = PATIENCE;
     memset(&q, 0, sizeof(q));
     q.s = (SOCKET)(uintptr_t)arg;
     CoInitializeEx(NULL, COINIT_MULTITHREADED);

@@ -322,6 +322,14 @@ int main(int argc, char **argv) {
             if (!strcmp(name, "web_test") || !strcmp(name, "markdown_test")) { /* what they check belongs to the plugins */
                 strcpy(u->flags, "-I. -Iplugins/shared -Iplugins/formats/markdown/src");
                 u->uses_plugin_lib = 1;
+            } else if (!strcmp(name, "ai_test")) { /* the servers of AI Mode, without the rest of the app */
+                static const char *const parts[] = {"http", "mcp", "mcp_tools", "pipe", "serve", "server", "share_args"};
+                for (int p = 0; p < (int)(sizeof(parts) / sizeof(*parts)); p++) {
+                    snprintf(path, sizeof(path), "app/src/ai/%s.c", parts[p]);
+                    add(&u->src, path);
+                }
+                strcpy(u->flags, "-Iapp/src");
+                strcat(u->libs, " -lws2_32 -lole32");
             }
         }
     }
