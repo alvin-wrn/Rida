@@ -106,13 +106,25 @@ int web_is_upright(u32 cp) {
            (cp >= 0x2190 && cp <= 0x21FF) || (cp >= 0x2460 && cp <= 0x24FF) || (cp >= 0x25A0 && cp <= 0x27BF);
 }
 
+/* Vowels and signs of the scripts of India and their neighbours: part of the letter before. */
+static int in_syllable(u32 cp) {
+    u32 o = cp & 0x7F;
+    if (cp < 0xD80) return o <= 3 || (o >= 0x3A && o <= 0x4F && o != 0x3D) || (o >= 0x51 && o <= 0x57) || o == 0x62 || o == 0x63 || cp == 0xA70 || cp == 0xA71;
+    if (cp < 0xE00) return cp <= 0xD83 || (cp >= 0xDCA && cp <= 0xDDF) || cp == 0xDF2 || cp == 0xDF3;
+    if (cp < 0xF00) return cp == 0xEB1 || (cp >= 0xEB4 && cp <= 0xEBC) || (cp >= 0xEC8 && cp <= 0xECD);
+    if (cp < 0x1000) return (cp >= 0xF71 && cp <= 0xF84) || (cp >= 0xF8D && cp <= 0xFBC) || cp == 0xF35 || cp == 0xF37 || cp == 0xF39;
+    if (cp < 0x10A0) return (cp >= 0x102B && cp <= 0x103E) || (cp >= 0x1056 && cp <= 0x1059) || (cp >= 0x105E && cp <= 0x1064) ||
+                            (cp >= 0x1067 && cp <= 0x106D) || (cp >= 0x1071 && cp <= 0x1074) || (cp >= 0x1082 && cp <= 0x108D);
+    return (cp >= 0x17B4 && cp <= 0x17D3) || cp == 0x17DD;
+}
+
 int web_is_combining(u32 cp) {
     return (cp >= 0x300 && cp <= 0x36F) || (cp >= 0x483 && cp <= 0x489) || (cp >= 0x591 && cp <= 0x5C7 && cp != 0x5BE && cp != 0x5C0 && cp != 0x5C3) ||
            (cp >= 0x610 && cp <= 0x61A) || (cp >= 0x64B && cp <= 0x65F) || cp == 0x670 || (cp >= 0x6D6 && cp <= 0x6ED && cp != 0x6DD) ||
            (cp >= 0x1AB0 && cp <= 0x1AFF) || (cp >= 0x1DC0 && cp <= 0x1DFF) || (cp >= 0x20D0 && cp <= 0x20FF) || cp == 0x3099 ||
            cp == 0x309A || (cp >= 0xFE00 && cp <= 0xFE0F) || (cp >= 0xFE20 && cp <= 0xFE2F) || (cp >= 0xE0100 && cp <= 0xE01EF) ||
            (cp >= 0xE31 && cp <= 0xE3A && cp != 0xE32 && cp != 0xE33) || (cp >= 0xE47 && cp <= 0xE4E) ||
-           (cp >= 0x93A && cp <= 0x94F && cp != 0x93D) || (cp >= 0x1F3FB && cp <= 0x1F3FF);
+           (cp >= 0x1F3FB && cp <= 0x1F3FF) || (cp >= 0x900 && cp < 0x1900 && in_syllable(cp));
 }
 
 int web_is_punct(u32 cp) {

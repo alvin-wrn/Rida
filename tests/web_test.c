@@ -3,7 +3,7 @@
  * is read back from the pixels: every box of interest has a colour of its own.
  * Usage: web_test [fuzz rounds]
  */
-#include "web/web.h"
+#include "web/text/text.h"
 #include "kit/io.h"
 
 #include <math.h>
@@ -506,6 +506,46 @@ static void cascade(void) {
         CHECK(word(&p, "ioo").found && word(&p, "q.").found && word(&p, "5.").found && word(&p, "m7").found && word(&p, "**").found);
         DONE;
     }
+    { /* embeddings, isolates and logical sides */
+        PAGE("<style>p{margin:0}</style><p>a <bdo dir=rtl>bcd</bdo> e<p dir=rtl>\xD7\x91 <span>123</span>.<p>x <bdi>\xD7\x90 1</bdi>, 2<p>\xE2\x80\xAE" "fgh\xE2\x80\xAC"
+             "<div dir=rtl style='border-inline-start:9px solid #c01122;margin-inline:20px 40px;height:5px'></div>"
+             "<div dir=auto style='padding-inline-start:30px;height:5px'>\xD7\x90<b style='float:right;width:5px;height:5px;background:#22c011'></b></div>");
+        CHECK(word(&p, "\xD7\x91").x > word(&p, "123").x && word(&p, "a").x < word(&p, "bcd").x);
+        CHECK(is(&p, 0xC01122, 371, 96, 9, 5));
+        CHECK(is(&p, 0x22C011, 365, 101, 5, 5));
+        CHECK(word(&p, ", ").x > word(&p, "x").x + 10 && word(&p, "2").x > word(&p, "x").x);
+        DONE;
+    }
+    { /* shaping: letters that join are narrower, marks take no room, vowels move */
+        PAGE("<style>p{margin:0;font:40px 'Segoe UI';float:left;clear:left}.n{font-family:'Nirmala UI'}.t{font-family:'Leelawadee UI'}</style>"
+             "<p id=a style='background:#010055'>\xD8\xA8\xD8\xA8\xD8\xA8<p id=b style='background:#020055'>\xD8\xA8\xE2\x80\x8C\xD8\xA8\xE2\x80\x8C\xD8\xA8<p style='background:#030055'>\xD8\xA8\xD9\x8E\xD8\xA8\xD9\x90\xD8\xA8\xD9\x8F"
+             "<p class=n style='background:#040055'>\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBF<p class=n style='background:#050055'>\xE0\xA4\x95\xE0\xA4\xB7<p style='background:#060055'>e\xCC\x81<p style='background:#070055'>\xC3\xA9");
+        int w[8];
+        for (int i = 1; i < 8; i++) w[i] = find(&p, (u32)i << 16 | 0x55).w;
+        CHECK(w[1] && w[1] < w[2] * 0.95f);
+        CHECK(abs(w[3] - w[1]) <= 1);
+        CHECK(w[4] && w[4] < w[5]); /* a conjunct and its vowel against two letters */
+        CHECK(w[6] && w[6] == w[7]);
+        DONE;
+    }
+    { /* Thai has no spaces, and lines still end between words */
+        PAGE("<div style=\"width:120px;font:20px 'Leelawadee UI'\">\xE0\xB8\xA0\xE0\xB8\xB2\xE0\xB8\xA9\xE0\xB8\xB2\xE0\xB9\x84\xE0\xB8\x97\xE0\xB8\xA2\xE0\xB9\x80\xE0\xB8\x9B\xE0\xB9\x87\xE0\xB8\x99"
+             "\xE0\xB8\xA0\xE0\xB8\xB2\xE0\xB8\xA9\xE0\xB8\xB2\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88\xE0\xB8\xA1\xE0\xB8\xB5</div>");
+        CHECK(word(&p, "").lines >= 2 && word(&p, "\xE0").w <= 120);
+        DONE;
+    }
+    { /* automatic hyphens: rules for Spanish, patterns for the rest */
+        u32 w[] = {'t', 'r', 'a', 'n', 's', 'p', 'o', 'r', 't', 'a', 'r'}, e[] = {'h', 'y', 'p', 'h', 'e', 'n'};
+        CHECK(web_hyphens("es", w, 11) == (1 << 5 | 1 << 8)); /* trans-por-tar */
+        CHECK(web_hyphens("xx", e, 6) == 0);
+        static const char pat[] = "% comment\n\\patterns{hy3ph he2n hena4 hen5at}\n\\hyphenation{ta-ble}";
+        web_hyphen_patterns("qq", pat, sizeof(pat) - 1);
+        u32 t[] = {'t', 'a', 'b', 'l', 'e'};
+        CHECK(web_hyphens("qq-us", e, 6) == 1 << 2 && web_hyphens("qq", t, 5) == 1 << 2);
+        PAGE("<p lang=es style='width:90px;hyphens:auto;background:#22c011'>transportar transportar</p><p style='width:90px;hyphens:auto'>transportar</p>");
+        CHECK(find(&p, 0x22C011).h == 96 && reads(&p, "transportar transportar|transportar|")); /* cut, but still one word to search for */
+        DONE;
+    }
     { /* a sheet that imports itself through another */
         PAGE("<link rel=stylesheet href=extra.css><div class=imported></div>");
         CHECK(is(&p, 0x010203, 0, 0, 33, 5));
@@ -719,7 +759,10 @@ static void fuzz(int rounds) {
         "<style>div{&:has(> p,~ b){color:red}@layer a.b{p{top:1px}}@scope (p) to (b){:scope{left:0}}& i{all:revert}}@layer c;@import 'x' layer(d);</style>",
         "<style>@container n (width>9px) or style(--a:1){p{width:50cqw}}div{container:n/inline-size;--a:1}p:nth-child(2n of .a,b){order:1}</style>",
         "<style>@counter-style q{system:additive;additive-symbols:9 a,1 b;range:2 7,infinite 0;pad:9 z;fallback:q;negative:( )}ol{list-style:q}</style>",
-        "<p style='width:round(up,mod(9px,4px),2px);rotate:1deg;color:color-mix(in oklch longer hue,red 20%,light-dark(blue,#fff0));height:calc(1px*atan2(1,0)/1deg)'>m</p>"};
+        "<p style='width:round(up,mod(9px,4px),2px);rotate:1deg;color:color-mix(in oklch longer hue,red 20%,light-dark(blue,#fff0));height:calc(1px*atan2(1,0)/1deg)'>m</p>",
+        "<p style=\"font-family:'Nirmala UI'\">\xE0\xA4\xB0\xE0\xA5\x8D\xE0\xA4\x95\xE0\xA4\xBF\xE0\xA6\x95\xE0\xA7\x8D\xE0\xA6\xB7\xE0\xA7\x8C\xE0\xB5\x8A\xE0\xB4\x95\xE0\xB5\x8D\xE0\xB4\xB0\xE2\x80\x8D\xE0\xA5\x8D</p>",
+        "<p lang=ur dir=auto>\xD9\x84\xD8\xA7\xD9\x91\xD9\x8E \xE2\x80\xAB(\xD7\xA9\xD7\xB8\xD7\x81) 12-3%\xE2\x81\xA8 a\xE2\x80\xAC</p><bdo dir=rtl>]x[<bdi>1</bdo></bdi>",
+        "<p lang=es style='hyphens:auto;width:9px;font-variant:small-caps oldstyle-nums;font-feature-settings:\"ss01\" 2,\"liga\" off'>transporte \xE0\xB8\x81\xE0\xB9\x89\xE0\xB8\xB3\xE1\x9E\x80\xE1\x9F\x92\xE1\x9E\x9A\xE1\x9E\xBE\xE1\x80\x84\xE1\x80\xBA\xE1\x80\xB9\xE1\x80\x82</p>"};
     static const char junk[] = "<>/='\"{};:()&#!-%,.*+ \n\t0123456789eapx\xFF\xC3\x80\xF0";
     int laid = 0;
     for (int r = 0; r < rounds; r++) {

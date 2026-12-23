@@ -9,6 +9,7 @@
 #include "web/css/css.h"
 
 #include <math.h>
+#include <stdio.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -287,22 +288,47 @@ P(p_family) {
     return i;
 }
 
-P(p_caps) {
-    UNUSED;
+static const char *const k_caps[] = {"normal", "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps", NULL};
+static const char *const k_ligatures[] = {"no-common-ligatures", "discretionary-ligatures", "historical-ligatures", "historical-forms",
+                                          "no-contextual", "common-ligatures", "contextual", "no-discretionary-ligatures",
+                                          "no-historical-ligatures", NULL};
+static const char *const k_numeric[] = {"lining-nums", "oldstyle-nums", "proportional-nums", "tabular-nums", "diagonal-fractions",
+                                        "stacked-fractions", "ordinal", "slashed-zero", NULL};
+static const char *const k_position[] = {"sub", "super", NULL};
+static const char *const k_east_asian[] = {"jis78", "jis83", "jis90", "jis04", "simplified", "traditional", "full-width",
+                                           "proportional-width", "ruby", NULL};
+P(p_bits) { /* arg: the keywords of the bits */
+    u16 v = 0;
+    (void)cx;
     for (int i = 0; i < n; i++) {
-        if (t[i].type != T_IDENT) return 0;
-        if (css_is(&t[i], "small-caps") || css_is(&t[i], "petite-caps")) *(u8 *)out = CAPS_SMALL;
-        else if (css_is(&t[i], "all-small-caps") || css_is(&t[i], "unicase") || css_is(&t[i], "all-petite-caps")) *(u8 *)out = CAPS_ALL_SMALL;
+        int k = css_keyword(&t[i], arg);
+        if (k < 0 && !css_is(&t[i], "normal") && !(css_is(&t[i], "none") && arg == k_ligatures)) return 0;
+        if (css_is(&t[i], "none")) v |= 17;
+        else if (k >= 0) v |= (u16)(1 << k);
     }
+    if (arg == k_ligatures) v &= 31;
+    if (arg == k_east_asian) *(u16 *)out = v;
+    else *(u8 *)out = (u8)v;
     return n;
 }
-P(p_ligatures) {
-    UNUSED;
-    *(u8 *)out = 0;
-    for (int i = 0; i < n; i++) {
-        if (t[i].type != T_IDENT) return 0;
-        if (css_is(&t[i], "none") || css_is(&t[i], "no-common-ligatures")) *(u8 *)out = 1;
+P(p_features) { /* "tag" [on | off | number], ... */
+    CssFeature v[32];
+    int k = 0;
+    CssList *l = out;
+    (void)arg;
+    if (n == 1 && css_is(t, "normal")) return 1;
+    for (int i = 0; i < n;) {
+        if (t[i].type != T_STRING || strlen(t[i].s) != 4 || k == K_COUNT(v)) return 0;
+        const u8 *s = (const u8 *)t[i++].s;
+        v[k].tag = (u32)s[0] << 24 | (u32)s[1] << 16 | (u32)s[2] << 8 | s[3];
+        v[k].value = 1;
+        if (i < n && t[i].type == T_NUMBER) v[k].value = (int)K_CLAMP(t[i].num, 0, 999), i++;
+        else if (i < n && t[i].type == T_IDENT) v[k].value = !css_is(&t[i], "off"), i++;
+        k++;
+        if (i < n && t[i++].type != T_COMMA) return 0;
     }
+    l->v = memcpy(k_arena_alloc(cx->arena, (size_t)k * sizeof(*v)), v, (size_t)k * sizeof(*v));
+    l->n = k;
     return n;
 }
 
@@ -948,8 +974,12 @@ const CssProp css_props[] = {
     {"font-family", F(font_family), p_family, NULL, "serif"},
     {"font-weight", F(font_weight), p_weight, NULL, "normal"},
     {"font-style", F(font_italic), p_font_style, NULL, "normal"},
-    {"font-variant-caps", F(font_caps), p_caps, NULL, "normal"},
-    {"font-variant-ligatures", F(no_liga), p_ligatures, NULL, "normal"},
+    {"font-variant-caps", F(font_caps), p_kw, k_caps, "normal"},
+    {"font-variant-ligatures", F(no_liga), p_bits, k_ligatures, "normal"},
+    {"font-variant-numeric", F(var_numeric), p_bits, k_numeric, "normal"},
+    {"font-variant-position", F(var_position), p_bits, k_position, "normal"},
+    {"font-variant-east-asian", F(var_east_asian), p_bits, k_east_asian, "normal"},
+    {"font-feature-settings", F(font_features), p_features, NULL, "normal"},
     {"font-kerning", F(font_kerning), p_flag, "none", "auto"},
     {"text-fill-color", F(text_fill), p_color, NULL, "currentcolor"},
     {"line-height", F(line_height), p_line_height, NULL, "normal"},
@@ -1126,7 +1156,7 @@ static const struct { const char *from, *to; } aliases[] = {
     {"word-wrap", "overflow-wrap"}, {"page-break-before", "break-before"}, {"page-break-after", "break-after"},
     {"page-break-inside", "break-inside"}, {"column-break-before", "break-before"}, {"column-break-after", "break-after"},
     {"column-break-inside", "break-inside"}, {"grid-column-gap", "column-gap"}, {"grid-row-gap", "row-gap"},
-    {"font-variant", "font-variant-caps"}, {"margin-inline-start", "margin-left"}, {"margin-inline-end", "margin-right"},
+    {"font-variant-alternates", "font-variant-ligatures"}, {"margin-inline-start", "margin-left"}, {"margin-inline-end", "margin-right"},
     {"margin-start", "margin-left"}, {"margin-end", "margin-right"}, {"padding-start", "padding-left"},
     {"margin-block-start", "margin-top"}, {"margin-block-end", "margin-bottom"}, {"padding-inline-start", "padding-left"},
     {"padding-inline-end", "padding-right"}, {"padding-block-start", "padding-top"}, {"padding-block-end", "padding-bottom"},
@@ -1154,13 +1184,68 @@ static BOOL CALLBACK build_index(PINIT_ONCE o, PVOID p, PVOID *c) {
     return TRUE;
 }
 
+static int is_logical(const char *name) {
+    return strstr(name, "inline-") || strstr(name, "block-") || strstr(name, "-start") || strstr(name, "-end") || !strcmp(name + strlen(name) - 5, "-size");
+}
+
 static int find_exact(const char *name) {
     InitOnceExecuteOnce(&once, build_index, NULL, NULL);
     for (u32 h = web_name_hash(name, strlen(name)) % SLOTS; slots[h]; h = (h + 1) % SLOTS)
         if (!k_stricmp(css_props[slots[h] - 1].name, name)) return slots[h] - 1;
     for (int i = 0; i < K_COUNT(aliases); i++)
-        if (!k_stricmp(aliases[i].from, name)) return find_exact(aliases[i].to);
+        if (!k_stricmp(aliases[i].from, name)) {
+            int id = find_exact(aliases[i].to);
+            return id < CSS_LOGICAL && is_logical(aliases[i].from) ? id | CSS_LOGICAL : id;
+        }
     return css_shorthand_find(name);
+}
+
+static u16 turned[6][K_COUNT(css_props)]; /* logical sides as physical ones, by direction and writing mode */
+static INIT_ONCE turn_once = INIT_ONCE_STATIC_INIT;
+
+/* Each side in the order top right bottom left of horizontal left-to-right text. */
+static BOOL CALLBACK build_turned(PINIT_ONCE o, PVOID p, PVOID *c) {
+    static const char *const side[] = {"top", "right", "bottom", "left"};
+    static const u8 to[6][4] = {{0, 1, 2, 3}, {0, 3, 2, 1}, {1, 2, 3, 0}, {1, 0, 3, 2}, {3, 2, 1, 0}, {3, 0, 1, 2}};
+    (void)o, (void)p, (void)c;
+    for (int m = 0; m < 6; m++) {
+        for (int i = 0; i < css_prop_count; i++) {
+            const char *name = css_props[i].name;
+            char out[48];
+            int a = -1, b = -1, id = i;
+            const char *at = NULL;
+            for (int k = 0; k < 4; k++) {
+                const char *s = strstr(name, side[k]);
+                if (s && (k & 1)) b = to[m][k];
+                else if (s) a = to[m][k];
+                if (s && (!at || s < at)) at = s;
+            }
+            if (at) {
+                const char *tail = at + strcspn(at, "-"), *two = tail;
+                if (a >= 0 && b >= 0) {
+                    two = tail + 1 + strcspn(tail + 1, "-");
+                    if (a & 1) { int t = a; a = b, b = t; }
+                    snprintf(out, sizeof(out), "%.*s%s-%s%s", (int)(at - name), name, side[a], side[b], two);
+                } else {
+                    snprintf(out, sizeof(out), "%.*s%s%s", (int)(at - name), name, side[a >= 0 ? a : b], tail);
+                }
+                id = find_exact(out);
+            } else if (m >= 2 && strstr(name, "width") && strlen(name) <= 9) {
+                snprintf(out, sizeof(out), "%.*sheight", (int)(strstr(name, "width") - name), name);
+                id = find_exact(out);
+            } else if (m >= 2 && strstr(name, "height") && strlen(name) <= 10 && strcmp(name, "line-height")) {
+                snprintf(out, sizeof(out), "%.*swidth", (int)(strstr(name, "height") - name), name);
+                id = find_exact(out);
+            }
+            turned[m][i] = (u16)(id < 0 ? i : id);
+        }
+    }
+    return TRUE;
+}
+
+int css_prop_turn(int id, int rtl, int mode) {
+    InitOnceExecuteOnce(&turn_once, build_turned, NULL, NULL);
+    return turned[mode * 2 + (rtl != 0)][id];
 }
 
 int css_prop_find(const char *name) {
@@ -1200,6 +1285,7 @@ const Style *css_initial_style(void) {
 
 int css_valid(int prop, const CssTok *t, int n) {
     KArena a = {0};
+    prop &= ~CSS_LOGICAL;
     Style s = *css_initial_style();
     union { CssLen l[4]; CssImage im; CssPair p[4]; void *ptr; char bytes[256]; } tmp;
     CssCtx cx = {&a, css_initial_style(), &s, &neutral, 16, 0, prop == 0, 0, NULL, 0};

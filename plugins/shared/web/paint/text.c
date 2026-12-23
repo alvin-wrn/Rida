@@ -32,6 +32,7 @@ static void glyph(const Pen *n, const Face *f, u32 g, float x, float y, float si
 static void run(const Pen *n, const Inline *in, const Frag *f, float x, float y, const KPaint *paint) {
     const WebDoc *d = n->p->d;
     const Atom *v = f->alt ? in->first_atoms : in->atoms;
+    const Move *moves = f->alt ? in->first_moves : in->moves;
     float pen = x + (f->rtl ? f->x + f->w : f->x), base = y + f->y;
     float lo = n->p->clip[0] - n->size * 3, hi = n->p->clip[2] + n->size * 3;
     for (int i = f->a0; i < f->a1; i++) {
@@ -40,7 +41,8 @@ static void run(const Pen *n, const Inline *in, const Frag *f, float x, float y,
         if (f->rtl) pen -= adv;
         if (!(a->flags & AF_SPACE) && pen < hi && pen + adv > lo && a->glyph) {
             float size = a->glyph & GLYPH_SMALL ? n->size * SMALL_CAPS : n->size;
-            glyph(n, d->faces[a->face], a->glyph & 0xFFFFFF, pen, base, size, a->flags & AF_UPRIGHT, paint);
+            const Move *m = GLYPH_MOVE(a->glyph) ? &moves[GLYPH_MOVE(a->glyph)] : NULL;
+            glyph(n, d->faces[a->face], GLYPH_ID(a->glyph), pen + (m ? m->x : 0), base - (m ? m->y : 0), size, a->flags & AF_UPRIGHT, paint);
         }
         if (!f->rtl) pen += adv;
     }
@@ -118,7 +120,7 @@ static void emphasis(const Pen *n, const Inline *in, const Frag *f, float x, flo
         if (k_font_glyph(n->p->d->faces[v[i].face]->font, cp)) font = n->p->d->faces[v[i].face]->font;
     if (!font) font = k_sysfont_for_char(cp, 400, 0);
     if (!font) return;
-    Face face = {font, 0, 0, 0, NULL, 0};
+    Face face = {font, 0, 0, 0, NULL, 0, 0, 0, 0};
     int g = k_font_glyph(font, cp);
     float size = n->size / 2, w = k_font_advance(font, g) * size, pen = x + f->x;
     float base = y + f->y + (s->emphasis_under ? n->size * 0.62f : -n->size * 0.95f);

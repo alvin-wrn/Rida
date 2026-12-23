@@ -55,6 +55,7 @@ typedef struct CssBlock {
 #define CSS_CUSTOM 0xFFFF
 #define CSS_ALL 0xFFFE
 #define CSS_SHORTHAND 0x4000 /* shorthand ids start here */
+#define CSS_LOGICAL 0x2000   /* with the id of a side: as written left to right, turned by the text's direction */
 
 /* ---- selectors (selector.c) ---- */
 
@@ -247,6 +248,7 @@ int css_prop_inherited(int id);
 const Style *css_initial_style(void);
 /* 1 if the value is acceptable for the property. */
 int css_valid(int prop, const CssTok *t, int n);
+int css_prop_turn(int id, int rtl, int writing_mode); /* a logical side as a physical one */
 
 /* Splits a shorthand into longhands; returns how many, 0 if invalid. */
 #define CSS_MAX_LONGHANDS 24

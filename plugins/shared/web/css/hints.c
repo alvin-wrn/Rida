@@ -1,5 +1,6 @@
 /* HTML presentational attributes and SVG presentation attributes, as CSS text. */
 #include "web/css/hints.h"
+#include "web/text/unicode.h"
 
 static void color(KBuf *b, const char *prop, const char *v) {
     if (!v || !*v) return;
@@ -58,14 +59,38 @@ static void svg(const WebNode *n, KBuf *b) {
     }
 }
 
+/* dir="auto": the direction of the first letter that has one. */
+static int first_is_rtl(const WebNode *n) {
+    for (const WebNode *c = n->first; c;) {
+        if (c->name && (web_attr(c, "dir") || c->tag == TAG_script || c->tag == TAG_style)) {
+            c = web_skip_node(c, n);
+            continue;
+        }
+        for (const char *p = c->name ? NULL : c->text, *e = p ? p + c->text_len : NULL; p < e;) {
+            BidiClass k = web_bidi_class(k_utf8_next(&p, e));
+            if (k == BD_L || k == BD_R) return k == BD_R;
+        }
+        c = web_next_node(c, n);
+    }
+    return 0;
+}
+
+static void direction(const WebNode *n, KBuf *b) {
+    const char *v = web_attr(n, "dir");
+    int bdi = !n->ns && !strcmp(n->name, "bdi"), automatic = v ? !k_stricmp(v, "auto") : bdi;
+    if (!automatic && (!v || (k_stricmp(v, "rtl") && k_stricmp(v, "ltr")))) return;
+    k_buf_fmt(b, "direction:%s;", automatic ? (first_is_rtl(n) ? "rtl" : "ltr") : v);
+    if (strcmp(n->name, "bdo")) k_buf_str(b, "unicode-bidi:isolate;");
+}
+
 void web_hints(const WebNode *n, KBuf *b) {
     const char *v;
-    if (!n->nattrs && n->tag != TAG_td && n->tag != TAG_th) return;
+    if (!n->nattrs && n->tag != TAG_td && n->tag != TAG_th && (n->name[0] != 'b' || strcmp(n->name, "bdi"))) return;
     if (n->ns == WEB_NS_SVG && n->tag != TAG_svg) {
         svg(n, b);
         return;
     }
-    if ((v = web_attr(n, "dir")) != NULL && (!k_stricmp(v, "rtl") || !k_stricmp(v, "ltr"))) k_buf_fmt(b, "direction:%s;", v);
+    direction(n, b);
     if (web_attr(n, "hidden")) k_buf_str(b, "display:none;");
     switch (n->tag) {
     case TAG_svg:

@@ -244,6 +244,7 @@ typedef struct Blocks {
     const CssBlock *v[256];
     int layer[256];
     int n, author; /* the first one that is not ours */
+    int flow;      /* direction + 2 * writing mode + 1, once somebody asks */
 } Blocks;
 
 static int resets(int id) { /* by `all` */
@@ -266,7 +267,28 @@ static void custom(CssCtx *cx, const CssDecl *d) {
     cx->style->vars = v;
 }
 
-static void run_block(CssCtx *cx, const Blocks *l, int at, int important, Winner *win) {
+/* A property that turns with the text, as the physical one it means here. */
+static int physical(const CssCtx *cx, Blocks *l, int id) {
+    if (!(id & CSS_LOGICAL)) return id;
+    if (!l->flow) {
+        static const char *const names[2] = {"direction", "writing-mode"};
+        u8 v[2] = {cx->parent->direction, cx->parent->writing_mode};
+        for (int k = 0; k < 2; k++) {
+            int prop = css_prop_find(names[k]);
+            CssCtx own = *cx;
+            for (int imp = 0; imp < 2; imp++)
+                for (int i = 0; i < l->n; i++)
+                    for (int j = 0; j < l->v[i]->n; j++) {
+                        const CssDecl *d = &l->v[i]->v[j];
+                        if (d->prop == prop && d->important == imp && d->n == 1) css_props[prop].parse(&own, d->v, 1, css_props[prop].arg, &v[k]);
+                    }
+        }
+        l->flow = v[0] + 2 * v[1] + 1;
+    }
+    return css_prop_turn(id & ~CSS_LOGICAL, (l->flow - 1) & 1, (l->flow - 1) >> 1);
+}
+
+static void run_block(CssCtx *cx, Blocks *l, int at, int important, Winner *win) {
     const CssBlock *b = l->v[at];
     for (int i = 0; i < b->n; i++) {
         const CssDecl *d = &b->v[i];
@@ -280,32 +302,32 @@ static void run_block(CssCtx *cx, const Blocks *l, int at, int important, Winner
         } else if (d->prop >= CSS_SHORTHAND) {
             u16 ids[CSS_MAX_LONGHANDS];
             int k = css_shorthand_props(d->prop, ids);
-            for (int j = 0; j < k; j++) win[ids[j]] = w;
+            for (int j = 0; j < k; j++) win[physical(cx, l, ids[j])] = w;
         } else {
-            win[d->prop] = w;
+            win[physical(cx, l, d->prop)] = w;
         }
     }
 }
 
-static int declares(const CssDecl *d, int id) {
+static int declares(const CssCtx *cx, Blocks *l, const CssDecl *d, int id) {
     u16 ids[CSS_MAX_LONGHANDS];
-    if (d->prop == id) return 1;
+    if (d->prop < CSS_SHORTHAND && physical(cx, l, d->prop) == id) return 1;
     if (d->prop == CSS_ALL) return resets(id);
     if (d->prop < CSS_SHORTHAND || d->prop == CSS_CUSTOM) return 0;
     for (int k = css_shorthand_props(d->prop, ids); k > 0; k--)
-        if (ids[k - 1] == id) return 1;
+        if (physical(cx, l, ids[k - 1]) == id) return 1;
     return 0;
 }
 
 /* revert and revert-layer: what would have won without our side or this layer. */
-static Winner roll_back(const Blocks *l, int id, Winner w) {
+static Winner roll_back(const CssCtx *cx, Blocks *l, int id, Winner w) {
     while (w.d && w.d->n == 1 && (css_is(w.d->v, "revert") || css_is(w.d->v, "revert-layer"))) {
         int i = w.at < l->author || css_is(w.d->v, "revert") ? (w.at < l->author ? 0 : l->author) : w.at;
         while (i > l->author && l->layer[i - 1] == l->layer[w.at]) i--;
         const CssDecl *found = NULL;
         while (i-- > 0 && !found)
             for (int k = l->v[i]->n; k-- > 0 && !found;)
-                if (!l->v[i]->v[k].important && declares(&l->v[i]->v[k], id)) found = &l->v[i]->v[k];
+                if (!l->v[i]->v[k].important && declares(cx, l, &l->v[i]->v[k], id)) found = &l->v[i]->v[k];
         w.d = found;
         w.at = i + 1;
     }
@@ -320,7 +342,7 @@ static void unset(CssCtx *cx, int id, int use_parent) {
     if (id == 0 && !use_parent) cx->style->font_size = 16 * cx->view->font_scale;
 }
 
-static void apply(CssCascade *c, CssCtx *cx, int id, const Winner *w, int author) {
+static void apply(CssCascade *c, CssCtx *cx, Blocks *l, int id, const Winner *w, int author) {
     const CssProp *p = &css_props[id];
     const CssDecl *d = w->d;
     const CssTok *t = d->v;
@@ -338,7 +360,7 @@ static void apply(CssCascade *c, CssCtx *cx, int id, const Winner *w, int author
         if (d->prop >= CSS_SHORTHAND) {
             int k = css_expand(d->prop, cx->arena, t, n, part);
             for (int i = 0; i < k; i++) {
-                if (part[i].prop != id) continue;
+                if (physical(cx, l, part[i].prop) != id) continue;
                 t = part[i].v;
                 n = part[i].n;
                 k = -1;
@@ -490,7 +512,7 @@ static Style *compute(CssCascade *c, const Style *parent, int kind, int pseudo, 
                       const float *container) {
     Blocks l;
     const CssBlock **list = l.v;
-    l.n = 0;
+    l.n = l.flow = 0;
     for (int i = 0; i < c->nm && l.n < 252; i++)
         if (c->m[i].pseudo == pseudo && c->m[i].origin == 0) add_block(&l, c->m[i].block, 0);
     l.author = l.n;
@@ -524,8 +546,8 @@ static Style *compute(CssCascade *c, const Style *parent, int kind, int pseudo, 
     for (int i = 0; i < l.author; i++) run_block(&cx, &l, i, 1, win);
     for (int i = 0; i < css_prop_count; i++) {
         if (!win[i].d) continue;
-        Winner w = roll_back(&l, i, win[i]);
-        if (w.d) apply(c, &cx, i, &w, w.at >= l.author);
+        Winner w = roll_back(&cx, &l, i, win[i]);
+        if (w.d) apply(c, &cx, &l, i, &w, w.at >= l.author);
         else unset(&cx, i, css_prop_inherited(i));
     }
     c->used_container |= cx.used_container;

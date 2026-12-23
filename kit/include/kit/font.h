@@ -29,6 +29,44 @@ float k_font_kern(const KFont *f, int left, int right);
 /* Standard ligature starting at g[0]: its glyph and how many it replaces, or 0. */
 int k_font_ligature(const KFont *f, const int *g, int n, int *used);
 int k_font_vertical(const KFont *f, int glyph); /* form for vertical text, or the same */
+
+/* ---- complex text (src/font/shape.c): GSUB, GPOS and the order of the letters ---- */
+
+typedef enum {
+    K_SCRIPT_COMMON, K_SCRIPT_LATIN, K_SCRIPT_GREEK, K_SCRIPT_CYRILLIC, K_SCRIPT_CJK, K_SCRIPT_HEBREW,
+    K_SCRIPT_ARABIC, K_SCRIPT_SYRIAC, K_SCRIPT_NKO,
+    K_SCRIPT_DEVANAGARI, K_SCRIPT_BENGALI, K_SCRIPT_GURMUKHI, K_SCRIPT_GUJARATI, K_SCRIPT_ORIYA, K_SCRIPT_TAMIL,
+    K_SCRIPT_TELUGU, K_SCRIPT_KANNADA, K_SCRIPT_MALAYALAM, K_SCRIPT_SINHALA,
+    K_SCRIPT_THAI, K_SCRIPT_LAO, K_SCRIPT_TIBETAN, K_SCRIPT_MYANMAR, K_SCRIPT_KHMER, K_SCRIPT_OTHER
+} KScript;
+KScript k_script_of(u32 cp); /* COMMON: takes that of the text around it */
+
+typedef struct KGlyph {
+    u32 cp;            /* in: character, */
+    int glyph;         /* and its glyph; out: what to draw */
+    int cluster;       /* in: any growing number; out: the first of those it stands for */
+    float adv;         /* in: advance of the glyph; out: with kerning */
+    float x, y;        /* out: from the pen or, with `back`, from the origin of the glyph so many before */
+    int back;
+    /* the rest is for the shaper */
+    u32 mask;
+    int chain, syllable;
+    float rise;
+    u8 cls, lig, part, cat, pos, changed, ligated;
+} KGlyph;
+typedef struct KGlyphs { KGlyph *v; int n, cap; } KGlyphs;
+typedef struct KFeature { u32 tag; int value; } KFeature; /* 0 turns one off */
+
+/* A font made ready for one script. Read-only once made. */
+typedef struct KShaper KShaper;
+enum { K_SHAPE_RTL = 1, K_SHAPE_NO_LIGA = 2, K_SHAPE_NO_KERN = 4 };
+KShaper *k_shaper_new(const KFont *f, KScript script, const char *lang, const KFeature *v, int n, int flags);
+void k_shaper_free(KShaper *s);
+/* A run of one font and script, in the order it is read. `before`, `after`: the
+ * characters around it, for scripts whose letters join. */
+void k_shape(const KShaper *s, KGlyphs *g, u32 before, u32 after);
+int k_font_has_feature(const KFont *f, KScript script, u32 tag);
+
 /* Appends the outline. Returns 0 if the glyph is empty or damaged. */
 int k_font_outline(const KFont *f, int glyph, KPath *out);
 

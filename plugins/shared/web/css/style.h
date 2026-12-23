@@ -107,6 +107,7 @@ typedef struct CssZ { int z, is_auto; } CssZ;
 typedef struct CssEmphasis { const char *string; u8 kind, open; } CssEmphasis;
 
 typedef struct CssTab { float at; u8 align; char leader; u8 pad[2]; } CssTab; /* -rida-tab-stops */
+typedef struct CssFeature { u32 tag; int value; } CssFeature; /* font-feature-settings */
 
 /* ---- keyword values, in the order of the tables in props.c ---- */
 
@@ -131,7 +132,7 @@ enum { HY_MANUAL, HY_NONE, HY_AUTO };
 enum { DIR_LTR, DIR_RTL };
 enum { WM_HORIZONTAL, WM_VERTICAL_RL, WM_VERTICAL_LR };
 enum { TO_MIXED, TO_UPRIGHT, TO_SIDEWAYS };
-enum { CAPS_NORMAL, CAPS_SMALL, CAPS_ALL_SMALL };
+enum { CAPS_NORMAL, CAPS_SMALL, CAPS_ALL_SMALL, CAPS_PETITE, CAPS_ALL_PETITE, CAPS_UNICASE, CAPS_TITLING };
 enum { COLLAPSE_SEPARATE, COLLAPSE_COLLAPSE };
 enum { VA_BASELINE, VA_SUB, VA_SUPER, VA_TOP, VA_TEXT_TOP, VA_MIDDLE, VA_BOTTOM, VA_TEXT_BOTTOM, VA_LEN };
 enum { BRK_AUTO, BRK_AVOID, BRK_ALWAYS, BRK_LEFT, BRK_RIGHT, BRK_COLUMN };
@@ -165,7 +166,10 @@ typedef struct Style {
     CssList font_family;      /* const char * */
     float font_size;
     int font_weight;
-    u8 font_italic, font_caps, font_kerning, no_liga;
+    u8 font_italic, font_caps, font_kerning, no_liga; /* no_liga: bits of k_ligatures */
+    u8 var_numeric, var_position;
+    u16 var_east_asian;       /* bits, in the order of their keywords */
+    CssList font_features;    /* CssFeature */
     CssColor color, text_fill;
     CssLen line_height;       /* L_NORMAL, L_FR = factor of the font size, or pixels */
     float line_factor;        /* -rida-line-factor: multiplies a normal line height */

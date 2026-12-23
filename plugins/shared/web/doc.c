@@ -144,6 +144,8 @@ static void drop_layout(WebDoc *d) {
         k_free(i->lines);
         k_free(i->frags);
         k_free(i->levels);
+        k_free(i->moves);
+        k_free(i->first_moves);
         k_free(i);
     }
     d->inlines = NULL;
@@ -231,6 +233,7 @@ WebDoc *web_doc_open(WebEnv *env, const char *url, const u8 *data, size_t n, con
 void web_doc_free(WebDoc *d) {
     if (!d) return;
     drop_layout(d);
+    web_free_shapers(d);
     for (int i = 0; i < d->nown_sheets; i++) css_sheet_free(d->own_sheets[i]);
     k_free(d->own_sheets);
     k_free(d->faces);

@@ -64,19 +64,19 @@ static int any_order(Out *o, const CssTok *t, int n) {
     return n > 0;
 }
 
-/* The same value for the four sides: border */
+/* The same value for the four sides, or for two: border, border-inline */
 static int border(Out *o, const CssTok *t, int n) {
     Out sub = *o;
     CssDecl d[3];
-    static const u8 first[3] = {0, 4, 8};
-    u16 ids[3] = {o->ids[0], o->ids[4], o->ids[8]};
+    int each = o->n / 3, first[3] = {0, each, 2 * each};
+    u16 ids[3] = {o->ids[0], o->ids[each], o->ids[2 * each]};
     memset(d, 0, sizeof(d));
     sub.v = d;
     sub.ids = ids;
     sub.n = 3;
     if (!any_order(&sub, t, n)) return 0;
     for (int k = 0; k < 3; k++)
-        for (int s = 0; s < 4 && d[k].v; s++) set(o, first[k] + s, d[k].v, d[k].n);
+        for (int s = 0; s < each && d[k].v; s++) set(o, first[k] + s, d[k].v, d[k].n);
     return 1;
 }
 
@@ -329,6 +329,22 @@ static int grid_template(Out *o, const CssTok *t, int n) { /* rows columns areas
     return valid(o, 0, rows, nr);
 }
 
+static int variant(Out *o, const CssTok *t, int n) { /* each word goes to the longhand that knows it */
+    static const CssTok none = {T_IDENT, 0, 0, 0, 0, "none"};
+    if (n == 1 && css_is(t, "normal")) return 1;
+    if (n == 1 && css_is(t, "none")) return set(o, 1, &none, 1), 1;
+    for (int k = 0; k < o->n; k++) {
+        CssTok *v = k_arena_alloc(o->a, (size_t)n * sizeof(*v));
+        int m = 0;
+        for (int i = 0; i < n; i++)
+            if (!css_is(&t[i], "normal") && !css_is(&t[i], "none") && valid(o, k, t + i, 1)) v[m++] = t[i];
+        if (m) set(o, k, v, m);
+    }
+    for (int i = 0; i < n; i++)
+        if (t[i].type != T_IDENT) return 0;
+    return 1;
+}
+
 static int container(Out *o, const CssTok *t, int n) { /* name / type */
     int s = 0;
     while (s < n && !(t[s].type == T_DELIM && t[s].ch == '/')) s++;
@@ -357,18 +373,29 @@ static const struct {
     {"border-right", any_order, "border-right-width border-right-style border-right-color"},
     {"border-bottom", any_order, "border-bottom-width border-bottom-style border-bottom-color"},
     {"border-left", any_order, "border-left-width border-left-style border-left-color"},
-    {"border-inline-start", any_order, "border-left-width border-left-style border-left-color"},
-    {"border-inline-end", any_order, "border-right-width border-right-style border-right-color"},
-    {"border-block-start", any_order, "border-top-width border-top-style border-top-color"},
-    {"border-block-end", any_order, "border-bottom-width border-bottom-style border-bottom-color"},
+    {"border-inline-start", any_order, "border-inline-start-width border-inline-start-style border-inline-start-color"},
+    {"border-inline-end", any_order, "border-inline-end-width border-inline-end-style border-inline-end-color"},
+    {"border-block-start", any_order, "border-block-start-width border-block-start-style border-block-start-color"},
+    {"border-block-end", any_order, "border-block-end-width border-block-end-style border-block-end-color"},
+    {"border-inline", border, "border-inline-start-width border-inline-end-width border-inline-start-style border-inline-end-style "
+                             "border-inline-start-color border-inline-end-color"},
+    {"border-block", border, "border-block-start-width border-block-end-width border-block-start-style border-block-end-style "
+                            "border-block-start-color border-block-end-color"},
+    {"border-inline-width", two, "border-inline-start-width border-inline-end-width"},
+    {"border-inline-style", two, "border-inline-start-style border-inline-end-style"},
+    {"border-inline-color", two, "border-inline-start-color border-inline-end-color"},
+    {"border-block-width", two, "border-block-start-width border-block-end-width"},
+    {"border-block-style", two, "border-block-start-style border-block-end-style"},
+    {"border-block-color", two, "border-block-start-color border-block-end-color"},
     {"border-radius", radius, "border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius"},
-    {"margin-inline", two, "margin-left margin-right"},
-    {"margin-block", two, "margin-top margin-bottom"},
-    {"padding-inline", two, "padding-left padding-right"},
-    {"padding-block", two, "padding-top padding-bottom"},
-    {"inset-inline", two, "left right"},
-    {"inset-block", two, "top bottom"},
+    {"margin-inline", two, "margin-inline-start margin-inline-end"},
+    {"margin-block", two, "margin-block-start margin-block-end"},
+    {"padding-inline", two, "padding-inline-start padding-inline-end"},
+    {"padding-block", two, "padding-block-start padding-block-end"},
+    {"inset-inline", two, "inset-inline-start inset-inline-end"},
+    {"inset-block", two, "inset-block-start inset-block-end"},
     {"font", font, "font-style font-variant-caps font-weight font-size line-height font-family"},
+    {"font-variant", variant, "font-variant-caps font-variant-ligatures font-variant-numeric font-variant-position font-variant-east-asian"},
     {"background", background, "background-image background-position background-size background-repeat background-origin "
                                "background-clip background-color"},
     {"list-style", any_order, "list-style-position list-style-image list-style-type"},

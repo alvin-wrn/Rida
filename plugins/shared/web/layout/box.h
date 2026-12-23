@@ -26,7 +26,10 @@ typedef enum {
 } BoxType;
 
 /* An element of a line: one glyph, or a mark for something else. */
-typedef enum { ATOM_GLYPH, ATOM_OPEN, ATOM_CLOSE, ATOM_OBJECT, ATOM_FLOAT, ATOM_ABS, ATOM_BREAK, ATOM_TAB, ATOM_SHY, ATOM_WBR } AtomType;
+typedef enum {
+    ATOM_GLYPH, ATOM_OPEN, ATOM_CLOSE, ATOM_OBJECT, ATOM_FLOAT, ATOM_ABS, ATOM_BREAK, ATOM_TAB, ATOM_SHY,
+    ATOM_BIDI /* a control character, in `glyph` */
+} AtomType;
 enum {
     AF_BREAK = 1,      /* a line may start here */
     AF_SPACE = 2,      /* stretches when justifying; hangs at the end of a line */
@@ -39,6 +42,8 @@ enum {
 };
 #define GLYPH_SMALL 0x80000000u /* in Atom.glyph: drawn at SMALL_CAPS of the size */
 #define SMALL_CAPS 0.8f
+#define GLYPH_ID(g) ((g) & 0xFFFF)
+#define GLYPH_MOVE(g) ((g) >> 16 & 0x7FFF) /* index in Inline.moves, 0 = stays */
 typedef struct Atom {
     Box *box;          /* text, inline or object box */
     u32 text;          /* offset in Inline.text */
@@ -47,6 +52,8 @@ typedef struct Atom {
     u16 face;
     u8 type, flags;
 } Atom;
+
+typedef struct Move { float x, y; int back; } Move; /* from the pen, y up */
 
 typedef enum { FRAG_TEXT, FRAG_BOX, FRAG_OBJECT, FRAG_LEADER } FragType;
 typedef struct Frag {
@@ -71,12 +78,14 @@ typedef struct Inline {
     u32 len;
     Atom *atoms, *first_atoms; /* first_atoms: shaped with ::first-line */
     int natoms, nfirst;
+    Move *moves, *first_moves;
     Line *lines;
     int nlines, clines;
     Frag *frags;
     int nfrags, cfrags;
     u8 *levels;        /* bidirectional level per atom, when rtl */
     u8 rtl;            /* has right-to-left text */
+    u8 base_rtl;       /* direction of the paragraph, when rtl */
     u8 marks;          /* has emphasis marks */
 } Inline;
 
@@ -176,6 +185,8 @@ typedef struct Face {
     u8 bold, oblique, embedded; /* synthesised styles */
     const CssUnicodeRange *ranges;
     int nranges;
+    u32 asked;         /* last feature looked for, and whether it is there */
+    u8 answer, contextual;
 } Face;
 
 typedef struct Anchor { const char *id; float y; } Anchor;
@@ -197,6 +208,7 @@ struct WebDoc {
     int nfont_rules, cfont_rules;
     CssCounterStyles counter_styles;
     struct FontList *font_lists;
+    struct Shaping *shapers;
     Box **inline_abs;  /* out-of-flow boxes contained by an inline box */
     int ninline_abs, cinline_abs;
     Note *notes;       /* footnotes of paged media */
@@ -309,6 +321,7 @@ void web_place_float(Layout *L, Box *c, float cb_w, Bfc *bfc, float left, float 
 /* ---- text (text/shape.c) ---- */
 
 void web_shape(WebDoc *d, Box *b); /* builds b->inl from the inline children */
+void web_free_shapers(WebDoc *d);
 
 /* ---- strut ---- */
 

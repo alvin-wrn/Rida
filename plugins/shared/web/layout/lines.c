@@ -359,7 +359,7 @@ static float set_line(Lines *q, Atom *v, int alt, int from, int to, float y, flo
 
     /* alignment */
     float free = r - l - indent - width, x = l;
-    int align = s->text_align, rtl = s->direction == DIR_RTL;
+    int align = s->text_align, rtl = in->rtl ? in->base_rtl : s->direction == DIR_RTL;
     if (last && align == TA_JUSTIFY) align = s->text_align_last == TA_AUTO ? TA_START : s->text_align_last;
     else if (last && s->text_align_last != TA_AUTO) align = s->text_align_last;
     if (align == TA_START || align == TA_MATCH_PARENT || align == TA_AUTO) align = rtl ? TA_RIGHT : TA_LEFT;
