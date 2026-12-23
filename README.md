@@ -12,7 +12,7 @@ EPUB, PDF, DjVu, Word, Markdown and HTML. No libraries, no frameworks, no runtim
 ## Download
 
 **[Download Rīdā](https://github.com/alvin-wrn/Rida/releases/latest/download/Rida.exe)**: one
-file of 1.7 MB for 64-bit Windows, with nothing to install. From then on it
+file of 1.8 MB for 64-bit Windows, with nothing to install. From then on it
 [updates itself](docs/using.md#new-versions-of-rīdā), or only tells you, as you prefer. All
 versions are in [Releases](https://github.com/alvin-wrn/Rida/releases).
 
@@ -22,7 +22,7 @@ you can also [build it yourself](#building).
 
 ## What it does
 
-- **Opens** EPUB 2 and 3, PDF, DjVu, Word (docx), Markdown and HTML. Each format is
+- **Opens** EPUB 2 and 3, PDF, DjVu, Word (docx), Markdown (with LaTeX formulas) and HTML. Each format is
   an add-on; you download only the ones you use.
 - **Fast.** Files are opened by reading their index, not their content. Pages are
   drawn in tiles on worker threads, and only what is on the screen is drawn. It
@@ -61,7 +61,7 @@ Every view, one by one: [a tour of Rīdā](docs/tour.md).
 A book in EPUB is a web page in a box, and the usual answer is to ship a whole
 browser with the reader. Rīdā has its own engine instead, with what documents use
 and nothing else: no scripts, no network, no animations. The same goes for PDF,
-fonts, images and the interface. The program takes about 1.7 MB, and everything it
+fonts, images and the interface. The program takes about 1.8 MB, and everything it
 does can be read in this repository.
 
 What of CSS works, what does not and why: [docs/css-support.md](docs/css-support.md).
