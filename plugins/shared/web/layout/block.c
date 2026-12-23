@@ -1,21 +1,44 @@
 /* Boxes one under another: widths, collapsing margins, floats, page breaks. */
-#include "web/layout/box.h"
+#include "web/svg/svg.h"
 
 /* ---- pages ------------------------------------------------------------------- */
 
-int web_page_of(const Layout *L, float fy) { return L->page_h > 0 ? (int)(K_CLAMP(fy / L->page_h, 0, 1e6f) + 0.0005f) : 0; }
+int web_page_of(const Layout *L, float fy) {
+    const Rows *r = L->rows;
+    if (L->page_h <= 0) return 0;
+    if (!r) return (int)(K_CLAMP(fy / L->page_h, 0, 1e6f) + 0.0005f);
+    int row = 0;
+    float top = r->first * (float)r->per, h = r->first;
+    if (r->n != 1 && fy >= top - 0.01f) {
+        row = 1 + (int)(K_CLAMP((fy - top) / (r->mid * (float)r->per), 0, 1e5f) + 0.0005f);
+        if (r->n) row = K_MIN(row, r->n - 1);
+        fy -= top + (float)(row - 1) * r->mid * (float)r->per;
+        h = r->n && row == r->n - 1 ? r->last : r->mid;
+    }
+    int k = (int)(K_CLAMP(fy / h, 0, 1e6f) + 0.0005f);
+    return row * r->per + (r->n && row == r->n - 1 ? k : K_MIN(k, r->per - 1));
+}
+
+float web_page_start(const Layout *L, int page) {
+    const Rows *r = L->rows;
+    if (!r) return (float)page * L->page_h;
+    int row = page / r->per;
+    if (r->n) row = K_MIN(row, r->n - 1);
+    if (!row) return (float)page * r->first;
+    return (r->first + (float)(row - 1) * r->mid) * (float)r->per + (float)(page - row * r->per) * (r->n && row == r->n - 1 ? r->last : r->mid);
+}
 
 static float page_end(const Layout *L, int page) {
     const WebDoc *d = L->d;
-    float end = (float)(page + 1) * L->page_h;
+    float end = web_page_start(L, page + 1);
     if (L->notes_ok && page < d->nreserve) end -= K_MIN(d->reserve[page], L->page_h * 0.8f);
     return end;
 }
 
 float web_page_left(Layout *L, float fy) { return page_end(L, web_page_of(L, fy)) - fy; }
 
-static float page_start_after(const Layout *L, float fy) { return (float)(web_page_of(L, fy) + 1) * L->page_h; }
-static int at_page_start(const Layout *L, float fy) { return fy - (float)web_page_of(L, fy) * L->page_h < 0.05f; }
+static float page_start_after(const Layout *L, float fy) { return web_page_start(L, web_page_of(L, fy) + 1); }
+static int at_page_start(const Layout *L, float fy) { return fy - web_page_start(L, web_page_of(L, fy)) < 0.05f; }
 
 float web_avoid_break(Layout *L, float fy, float h) {
     if (L->page_h <= 0 || fy < 0 || h <= web_page_left(L, fy) + 0.05f || at_page_start(L, fy)) return 0;
@@ -146,8 +169,10 @@ void web_layout_box(Layout *L, Box *b, float cb_w, const Place *p) {
         L->depth--;
         return;
     }
-    if (b->type == BOX_RUBY) {
-        web_layout_ruby(L, b);
+    if (b->type == BOX_RUBY || b->type == BOX_TURN || b->type == BOX_MATH) {
+        if (b->type == BOX_MATH) web_layout_math(L, b);
+        else if (b->type == BOX_RUBY) web_layout_ruby(L, b);
+        else web_layout_turn(L, b, cb_w, p);
         L->depth--;
         return;
     }
@@ -306,7 +331,7 @@ float web_layout_flow(Layout *L, Box *b, float w, float cb_h, Bfc *bfc, float bx
                         if (need < 0) {
                             web_intrinsic(L, c);
                             web_resolve_edges(c, w);
-                            need = c->type == BOX_TABLE || c->type == BOX_REPLACED ? c->max_w : K_MAX(c->min_w, K_MIN(c->max_w, 80));
+                            need = c->type == BOX_TABLE || c->type == BOX_REPLACED || c->type == BOX_TURN ? c->max_w : K_MAX(c->min_w, K_MIN(c->max_w, 80));
                             need = K_MIN(need, w);
                         }
                     }
@@ -321,7 +346,7 @@ float web_layout_flow(Layout *L, Box *b, float w, float cb_h, Bfc *bfc, float bx
                 p.fy = paged ? bfc->fy + by + y0 + pos : -1;
                 p.force_w = -1;
                 float m1 = c->margin[1], m3 = c->margin[3];
-                if ((left > 0 || right < w) && c->type != BOX_TABLE && c->type != BOX_REPLACED && c->style->width.kind == L_AUTO)
+                if ((left > 0 || right < w) && c->type != BOX_TABLE && c->type != BOX_REPLACED && c->type != BOX_TURN && c->style->width.kind == L_AUTO)
                     p.force_w = K_MAX(web_clamp_size(c, right - left - m1 - m3, w, cb_h, 0), 0);
                 web_layout_box(L, c, w, &p);
                 c->margin[3] = m3;
@@ -467,6 +492,31 @@ static void layout_inline_abs(Layout *L, Box *c) {
 }
 
 /* ---- the document ----------------------------------------------------------------------------------- */
+
+void web_layout_foreign(WebDoc *d) {
+    for (int i = 0; i < d->nforeign; i++) {
+        Box *b = d->foreign[i];
+        Layout L;
+        Place p = web_place();
+        float size[2], view[2] = {d->view.width, d->view.height}, v[4], w, h, ratio;
+        const WebNode *svg = b->node->parent;
+        while (svg && strcmp(svg->name, "svg")) svg = svg->parent;
+        if (svg) {
+            web_svg_size(svg, &w, &h, &ratio);
+            if (w > 0 && h > 0) view[0] = w, view[1] = h;
+            if (web_svg_view_box(svg, v)) view[0] = v[2], view[1] = v[3];
+        }
+        web_svg_extent(b->node, view, size);
+        memset(&L, 0, sizeof(L));
+        L.d = d;
+        p.force_w = K_CLAMP(size[0], 0, 1e5f);
+        p.force_h = K_CLAMP(size[1], 0, 1e5f);
+        p.cb_h = p.force_h;
+        mark_through(b, 0);
+        web_layout_box(&L, b, p.force_w, &p);
+        b->x = b->y = 0;
+    }
+}
 
 void web_layout_doc(WebDoc *d) {
     Layout L;

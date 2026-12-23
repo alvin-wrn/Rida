@@ -32,8 +32,66 @@ float k_font_kern(const KFont *f, int left, int right);
 /* Standard ligature starting at g[0]: its glyph and how many it replaces, or 0. */
 int k_font_ligature(const KFont *f, const int *g, int n, int *used);
 int k_font_vertical(const KFont *f, int glyph); /* form for vertical text, or the same */
+
+/* ---- complex text (src/font/shape.c): GSUB, GPOS and the order of the letters ---- */
+
+typedef enum {
+    K_SCRIPT_COMMON, K_SCRIPT_LATIN, K_SCRIPT_GREEK, K_SCRIPT_CYRILLIC, K_SCRIPT_CJK, K_SCRIPT_HEBREW,
+    K_SCRIPT_ARABIC, K_SCRIPT_SYRIAC, K_SCRIPT_NKO,
+    K_SCRIPT_DEVANAGARI, K_SCRIPT_BENGALI, K_SCRIPT_GURMUKHI, K_SCRIPT_GUJARATI, K_SCRIPT_ORIYA, K_SCRIPT_TAMIL,
+    K_SCRIPT_TELUGU, K_SCRIPT_KANNADA, K_SCRIPT_MALAYALAM, K_SCRIPT_SINHALA,
+    K_SCRIPT_THAI, K_SCRIPT_LAO, K_SCRIPT_TIBETAN, K_SCRIPT_MYANMAR, K_SCRIPT_KHMER, K_SCRIPT_OTHER
+} KScript;
+KScript k_script_of(u32 cp); /* COMMON: takes that of the text around it */
+
+typedef struct KGlyph {
+    u32 cp;            /* in: character, */
+    int glyph;         /* and its glyph; out: what to draw */
+    int cluster;       /* in: any growing number; out: the first of those it stands for */
+    float adv;         /* in: advance of the glyph; out: with kerning */
+    float x, y;        /* out: from the pen or, with `back`, from the origin of the glyph so many before */
+    int back;
+    /* the rest is for the shaper */
+    u32 mask;
+    int chain, syllable;
+    float rise;
+    u8 cls, lig, part, cat, pos, changed, ligated;
+} KGlyph;
+typedef struct KGlyphs { KGlyph *v; int n, cap; } KGlyphs;
+typedef struct KFeature { u32 tag; int value; } KFeature; /* 0 turns one off */
+
+/* A font made ready for one script. Read-only once made. */
+typedef struct KShaper KShaper;
+enum { K_SHAPE_RTL = 1, K_SHAPE_NO_LIGA = 2, K_SHAPE_NO_KERN = 4 };
+KShaper *k_shaper_new(const KFont *f, KScript script, const char *lang, const KFeature *v, int n, int flags);
+void k_shaper_free(KShaper *s);
+/* A run of one font and script, in the order it is read. `before`, `after`: the
+ * characters around it, for scripts whose letters join. */
+void k_shape(const KShaper *s, KGlyphs *g, u32 before, u32 after);
+int k_font_has_feature(const KFont *f, KScript script, u32 tag);
+
 /* Appends the outline. Returns 0 if the glyph is empty or damaged. */
 int k_font_outline(const KFont *f, int glyph, KPath *out);
+
+/* ---- equations (src/font/math.c): the MATH table. 0 when the font has none. ---- */
+
+typedef enum {
+    K_MATH_SCRIPT_SCALE, K_MATH_SCRIPT_SCRIPT_SCALE, K_MATH_DELIMITED, K_MATH_DISPLAY_OPERATOR, K_MATH_AXIS = 5, K_MATH_ACCENT_BASE,
+    K_MATH_SUB_DOWN = 8, K_MATH_SUB_TOP_MAX, K_MATH_SUB_DROP, K_MATH_SUP_UP, K_MATH_SUP_BOTTOM_MIN = 13, K_MATH_SUP_DROP,
+    K_MATH_SUB_SUP_GAP, K_MATH_SUP_BOTTOM_MAX, K_MATH_SCRIPT_SPACE, K_MATH_UPPER_GAP, K_MATH_UPPER_RISE, K_MATH_LOWER_GAP,
+    K_MATH_LOWER_DROP, K_MATH_STACK_UP, K_MATH_STACK_UP_DISPLAY, K_MATH_STACK_DOWN, K_MATH_STACK_DOWN_DISPLAY, K_MATH_STACK_GAP,
+    K_MATH_STACK_GAP_DISPLAY, K_MATH_NUM_UP = 32, K_MATH_NUM_UP_DISPLAY, K_MATH_DEN_DOWN, K_MATH_DEN_DOWN_DISPLAY, K_MATH_NUM_GAP,
+    K_MATH_NUM_GAP_DISPLAY, K_MATH_FRACTION_RULE, K_MATH_DEN_GAP, K_MATH_DEN_GAP_DISPLAY, K_MATH_ROOT_GAP = 49, K_MATH_ROOT_GAP_DISPLAY,
+    K_MATH_ROOT_RULE, K_MATH_ROOT_EXTRA, K_MATH_ROOT_BEFORE, K_MATH_ROOT_AFTER, K_MATH_ROOT_RAISE
+} KMathConst; /* in the order of the table */
+int k_font_math_const(const KFont *f, KMathConst id, float *v);
+float k_font_math_italic(const KFont *f, int glyph);          /* how much it leans out at the top */
+int k_font_math_accent(const KFont *f, int glyph, float *x);  /* where an accent goes */
+typedef struct KMathPart { int glyph; float at; } KMathPart;  /* `at`: of its lower or left end */
+/* A form of the glyph of at least `want`, or the largest there is: how many
+ * parts it is made of, 0 = no other forms. */
+int k_font_math_size(const KFont *f, int glyph, int vertical, float want, KMathPart *out, int cap, float *size);
+int k_font_bounds(const KFont *f, int glyph, float box[4]);   /* x0 y0 x1 y1 of its outline; 0 if empty */
 
 typedef struct KFontMetrics {
     float ascent, descent, line_gap; /* descent is positive, below the baseline */

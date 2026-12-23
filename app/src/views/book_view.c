@@ -180,6 +180,7 @@ void book_draw(R r) {
     ui_fill(cover, theme.raised, 8);
     if (t) {
         float th = K_MIN(cw * (float)t->h / (float)t->w, ch);
+        if (th > ch * 0.96f) th = ch;
         ui_image(r_make(cover.x, cover.y + (ch - th) / 2, cw, th), t, th < ch - 1 ? 0 : 8, 1);
     } else {
         ui_icon(cover, ICON_FILE, 44, theme.muted);

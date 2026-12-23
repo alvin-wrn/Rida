@@ -11,7 +11,7 @@ typedef struct KTable {
 
 typedef struct KSfnt {
     int units, long_loca, nhm;
-    KTable cmap, glyf, loca, hmtx, kern, gpos, gsub, post, cff;
+    KTable cmap, glyf, loca, hmtx, kern, gpos, gsub, gdef, post, cff, math;
     const u8 *best_cmap; /* chosen Unicode subtable */
     size_t best_len;
     int symbol;

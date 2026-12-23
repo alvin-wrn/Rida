@@ -128,9 +128,10 @@ static int in_parens(Cond *c) {
     c->i = e;
     if (t->type == T_FUNC) {
         CssSelList l;
+        CssSelMode m = {0, REL_NONE, NULL, 0};
         KArena a = {0};
         if (c->v || !css_func(t, "selector")) return NO;
-        r = css_parse_selectors(&a, in.t, in.n, 0, 0, &l);
+        r = css_parse_selectors(&a, in.t, in.n, &m, &l);
         k_arena_free(&a);
         return r;
     }
@@ -192,5 +193,6 @@ int css_media_match(const CssMedia *m, const WebView *v) {
 
 int css_supports(const CssTok *t, int n) {
     Cond c = {t, n, 0, 0, NULL};
+    if (n > 1 && t[0].type == T_IDENT && t[1].type == T_COLON) return supports_decl(t, n) == YES; /* @import supports(a: b) */
     return condition(&c) == YES;
 }

@@ -32,6 +32,7 @@ static void card(const LibItem *it, R r) {
     format_label(it->ext, label, sizeof(label));
     if (t) {
         float th = K_MIN(r.w * (float)t->h / (float)t->w, ch);
+        if (th > ch * 0.96f) th = ch; /* better a hair taller than a strip above and below */
         if (th < ch - 1) ui_fill(cover, theme.raised, 7);
         ui_image(r_make(cover.x, cover.y + (ch - th) / 2, r.w, th), t, th < ch - 1 ? 0 : 7, 1);
     } else {

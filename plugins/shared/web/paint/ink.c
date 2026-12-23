@@ -1,4 +1,5 @@
 /* How far each box paints, so that a tile only visits what touches it. */
+#include "web/layout/math.h"
 #include "web/paint/paint.h"
 
 static void cover(float r[4], float x0, float y0, float x1, float y1) {
@@ -18,8 +19,7 @@ static float shadow_reach(const CssList *l) {
     return m;
 }
 
-static void transformed(const Box *b, float r[4]) {
-    KMat m = web_box_transform(b);
+static void apply(KMat m, float r[4]) {
     float o[4] = {1e9f, 1e9f, -1e9f, -1e9f};
     for (int i = 0; i < 4; i++) {
         KPt q = k_mat_apply(m, r[i & 1 ? 2 : 0], r[i & 2 ? 3 : 1]);
@@ -40,7 +40,15 @@ static void ink(Box *b, int depth) {
     float r[4] = {0, 0, b->w, b->h};
     if (depth > WEB_MAX_NESTING * 2) return;
     if (b->type == BOX_INLINE || b->type == BOX_TEXT) memset(r, 0, sizeof(r));
+    if (b->type == BOX_TURN) {
+        ink(b->first, depth + 1);
+        memcpy(r, b->first->ink, sizeof(r));
+        apply(web_turn_mat(b), r);
+        memcpy(b->ink, r, sizeof(r));
+        return;
+    }
     for (Box *c = b->first; c; c = c->next) add_child(r, c, depth);
+    if (b->type == BOX_MATH && b->math->n) cover(r, -s->font_size * 0.4f, -s->font_size * 0.4f, b->w + s->font_size * 0.4f, b->h + s->font_size * 0.4f);
     if (b->marker_box) add_child(r, b->marker_box, depth);
     if (b->table) {
         for (Box *c = b->table->captions; c; c = c->next) add_child(r, c, depth);
@@ -54,18 +62,19 @@ static void ink(Box *b, int depth) {
             const Style *t = f->box->style;
             if (f->type == FRAG_OBJECT) continue; /* a child: already counted */
             /* letters may leave their box: italics, tall accents, swashes */
-            float m = t->font_size * 0.6f + shadow_reach(&t->text_shadow) + shadow_reach(&t->box_shadow);
+            float m = t->font_size * 0.6f + shadow_reach(&t->text_shadow) + shadow_reach(&t->box_shadow) + (t->filter.n ? web_filter_reach(t) : 0);
             if (f->type == FRAG_BOX) cover(r, f->x - m, f->y - m, f->x + f->w + m, f->y + f->h + m);
             else cover(r, f->x - m, f->y - f->h - m, f->x + f->w + m, f->y + f->h * 0.5f + m);
         }
     }
     if (b->slices && b->slices->n > 1) {
         const Slices *c = b->slices;
-        float w = (float)c->n * (c->w + c->gap), first = r[0], lastx = r[2];
+        float w = (float)K_MIN(c->n, c->rows.per) * (c->w + c->gap), first = r[0], lastx = r[2];
+        Slice end = web_slice(c, c->n - 1);
         r[0] = K_MIN(0, first) - (c->rtl ? w : 0);
-        r[1] = 0;
+        r[1] = K_MIN(0, end.y);
         r[2] = K_MAX(b->w, lastx) + w;
-        r[3] = K_MAX(b->h, c->y + c->h);
+        r[3] = K_MAX(b->h, end.y + end.h);
     }
     if (s->overflow_x != OVER_VISIBLE && b->type != BOX_INLINE) {
         r[0] = r[1] = 0;
@@ -73,11 +82,18 @@ static void ink(Box *b, int depth) {
         r[3] = b->h;
     }
     float out = shadow_reach(&s->box_shadow) + (s->outline_width.v > 0 ? s->outline_width.v + K_MAX(s->outline_offset.v, 0) : 0);
+    if (s->border_image.n)
+        for (int i = 0; i < 4; i++) out = K_MAX(out, web_image_outset(s, b->border, i));
     if (b->type != BOX_INLINE && b->type != BOX_TEXT) cover(r, -out, -out, b->w + out, b->h + out);
-    if (s->transform.n && b->type != BOX_INLINE && b->type != BOX_TEXT) transformed(b, r);
+    if (s->filter.n) {
+        float m = web_filter_reach(s);
+        cover(r, r[0] - m, r[1] - m, r[2] + m, r[3] + m);
+    }
+    if (s->transform.n && b->type != BOX_INLINE && b->type != BOX_TEXT) apply(web_box_transform(b), r);
     memcpy(b->ink, r, sizeof(r));
 }
 
 void web_compute_ink(WebDoc *d) {
     if (d->root_box) ink(d->root_box, 0);
+    for (int i = 0; i < d->nforeign; i++) ink(d->foreign[i], 0);
 }

@@ -9,6 +9,7 @@
 #include "web/css/css.h"
 
 #include <math.h>
+#include <stdio.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -110,7 +111,7 @@ KW(k_wrap, "normal", "break-word", "anywhere");
 KW(k_word, "normal", "break-all", "keep-all", "break-word");
 KW(k_hyphens, "manual", "none", "auto");
 KW(k_dir, "ltr", "rtl");
-KW(k_mode, "horizontal-tb", "vertical-rl", "vertical-lr");
+KW(k_mode, "horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr");
 KW(k_orientation, "mixed", "upright", "sideways");
 KW(k_line_break, "auto", "strict", "normal", "loose", "anywhere");
 KW(k_deco_style, "solid", "double", "dotted", "dashed", "wavy");
@@ -123,6 +124,8 @@ KW(k_blend, "normal", "multiply", "screen", "overlay", "darken", "lighten", "col
 KW(k_cap, "butt", "round", "square");
 KW(k_join, "miter", "round", "bevel");
 KW(k_anchor, "start", "middle", "end");
+KW(k_mask_mode, "match-source", "alpha", "luminance");
+KW(k_composite, "add", "subtract", "intersect", "exclude");
 
 P(p_display) {
     static const char *const names[] = {
@@ -286,22 +289,47 @@ P(p_family) {
     return i;
 }
 
-P(p_caps) {
-    UNUSED;
+static const char *const k_caps[] = {"normal", "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps", NULL};
+static const char *const k_ligatures[] = {"no-common-ligatures", "discretionary-ligatures", "historical-ligatures", "historical-forms",
+                                          "no-contextual", "common-ligatures", "contextual", "no-discretionary-ligatures",
+                                          "no-historical-ligatures", NULL};
+static const char *const k_numeric[] = {"lining-nums", "oldstyle-nums", "proportional-nums", "tabular-nums", "diagonal-fractions",
+                                        "stacked-fractions", "ordinal", "slashed-zero", NULL};
+static const char *const k_position[] = {"sub", "super", NULL};
+static const char *const k_east_asian[] = {"jis78", "jis83", "jis90", "jis04", "simplified", "traditional", "full-width",
+                                           "proportional-width", "ruby", NULL};
+P(p_bits) { /* arg: the keywords of the bits */
+    u16 v = 0;
+    (void)cx;
     for (int i = 0; i < n; i++) {
-        if (t[i].type != T_IDENT) return 0;
-        if (css_is(&t[i], "small-caps") || css_is(&t[i], "petite-caps")) *(u8 *)out = CAPS_SMALL;
-        else if (css_is(&t[i], "all-small-caps") || css_is(&t[i], "unicase") || css_is(&t[i], "all-petite-caps")) *(u8 *)out = CAPS_ALL_SMALL;
+        int k = css_keyword(&t[i], arg);
+        if (k < 0 && !css_is(&t[i], "normal") && !(css_is(&t[i], "none") && arg == k_ligatures)) return 0;
+        if (css_is(&t[i], "none")) v |= 17;
+        else if (k >= 0) v |= (u16)(1 << k);
     }
+    if (arg == k_ligatures) v &= 31;
+    if (arg == k_east_asian) *(u16 *)out = v;
+    else *(u8 *)out = (u8)v;
     return n;
 }
-P(p_ligatures) {
-    UNUSED;
-    *(u8 *)out = 0;
-    for (int i = 0; i < n; i++) {
-        if (t[i].type != T_IDENT) return 0;
-        if (css_is(&t[i], "none") || css_is(&t[i], "no-common-ligatures")) *(u8 *)out = 1;
+P(p_features) { /* "tag" [on | off | number], ... */
+    CssFeature v[32];
+    int k = 0;
+    CssList *l = out;
+    (void)arg;
+    if (n == 1 && css_is(t, "normal")) return 1;
+    for (int i = 0; i < n;) {
+        if (t[i].type != T_STRING || strlen(t[i].s) != 4 || k == K_COUNT(v)) return 0;
+        const u8 *s = (const u8 *)t[i++].s;
+        v[k].tag = (u32)s[0] << 24 | (u32)s[1] << 16 | (u32)s[2] << 8 | s[3];
+        v[k].value = 1;
+        if (i < n && t[i].type == T_NUMBER) v[k].value = (int)K_CLAMP(t[i].num, 0, 999), i++;
+        else if (i < n && t[i].type == T_IDENT) v[k].value = !css_is(&t[i], "off"), i++;
+        k++;
+        if (i < n && t[i++].type != T_COMMA) return 0;
     }
+    l->v = memcpy(k_arena_alloc(cx->arena, (size_t)k * sizeof(*v)), v, (size_t)k * sizeof(*v));
+    l->n = k;
     return n;
 }
 
@@ -462,25 +490,36 @@ static const char *const list_types[] = {
     "cjk-heavenly-stem", "korean-hangul-formal", "cjk-ideographic", "armenian", "georgian", "hebrew", "arabic-indic",
     "disclosure-closed", "disclosure-open", NULL};
 
-static int list_type(const CssTok *t) {
+int css_list_type(const char *name) {
     static const struct { const char *s; int v; } alias[] = {
         {"lower-latin", LS_LOWER_ALPHA}, {"upper-latin", LS_UPPER_ALPHA}, {"simp-chinese-informal", LS_SIMP_CHINESE},
         {"japanese-informal", LS_SIMP_CHINESE}, {"trad-chinese-informal", LS_SIMP_CHINESE}, {"upper-armenian", LS_ARMENIAN}};
-    int k = css_keyword(t, list_types);
-    for (int i = 0; k < 0 && i < K_COUNT(alias); i++)
-        if (css_is(t, alias[i].s)) k = alias[i].v;
-    return k < 0 && t->type == T_IDENT ? LS_DECIMAL : k; /* unknown styles count in decimal */
+    for (int i = 0; list_types[i]; i++)
+        if (!k_stricmp(list_types[i], name)) return i;
+    for (int i = 0; i < K_COUNT(alias); i++)
+        if (!k_stricmp(alias[i].s, name)) return alias[i].v;
+    return -1;
 }
 P(p_list_type) {
     CssListType *l = out;
-    UNUSED;
+    (void)arg;
     if (t->type == T_STRING) {
         l->type = LS_STRING;
         l->string = t->s;
         return 1;
     }
-    l->type = list_type(t);
-    return l->type >= 0;
+    if (css_func(t, "symbols")) {
+        CssCounterStyle c;
+        int k = css_symbols(cx->arena, t, n, &c);
+        l->type = LS_SYMBOLS;
+        if (k) l->symbols = memcpy(k_arena_alloc(cx->arena, sizeof(c)), &c, sizeof(c));
+        return k;
+    }
+    if (t->type != T_IDENT) return 0;
+    l->type = css_list_type(t->s);
+    if (l->type < 0) l->type = LS_NAMED; /* perhaps an @counter-style */
+    l->string = t->s;
+    return 1;
 }
 
 P(p_content) {
@@ -497,7 +536,7 @@ P(p_content) {
         CssContent *c = &v[k++];
         const CssTok *a = &t[i];
         int e = css_skip(t, n, i);
-        c->list_style = LS_DECIMAL;
+        c->list.type = LS_DECIMAL;
         if (a->type == T_DELIM && a->ch == '/') { /* alternative text: not shown */
             k--;
             i = n;
@@ -512,12 +551,12 @@ P(p_content) {
         else if (css_func(a, "counter") && i + 1 < n) {
             c->kind = CONTENT_COUNTER;
             c->s = a[1].s;
-            if (e - i >= 5) c->list_style = list_type(&a[3]);
+            if (e - i >= 5 && !p_list_type(cx, &a[3], e - i - 4, NULL, &c->list)) return 0;
         } else if (css_func(a, "counters") && e - i >= 5) {
             c->kind = CONTENT_COUNTERS;
             c->s = a[1].s;
             c->sep = a[3].s;
-            if (e - i >= 7) c->list_style = list_type(&a[5]);
+            if (e - i >= 7 && !p_list_type(cx, &a[5], e - i - 6, NULL, &c->list)) return 0;
         } else return 0;
         i = e;
     }
@@ -601,6 +640,17 @@ static int repeat_item(CssCtx *cx, const CssTok *t, int n, void *out) {
         return 2;
     }
     return 1;
+}
+P(p_bi_repeat) {
+    KW(names, "stretch", "repeat", "round", "space");
+    static const u8 to[] = {NO_REPEAT, REPEAT, REPEAT_ROUND, REPEAT_SPACE};
+    CssRepeat *r = out;
+    UNUSED;
+    int a = css_keyword(t, names), b = n > 1 ? css_keyword(&t[1], names) : a;
+    if (a < 0 || b < 0) return 0;
+    r->x = to[a];
+    r->y = to[b];
+    return n > 1 ? 2 : 1;
 }
 static int area_item(CssCtx *cx, const CssTok *t, int n, void *out) {
     KW(names, "border-box", "padding-box", "content-box", "text");
@@ -689,7 +739,7 @@ P(p_transform) {
                 break;
             }
             int u = css_length(cx, t + j, e - 1 - j, LEN_PCT | LEN_NUMBER, &a[na]);
-            if (!u && css_angle(&t[j], &a[na].v)) u = 1;
+            if (!u) u = css_angle_calc(cx, t + j, e - 1 - j, &a[na].v);
             if (!u) return 0;
             x[na] = a[na].v;
             na++;
@@ -809,7 +859,7 @@ static int track_list(Tracks *k, const CssTok *t, int n, int depth, u8 autos) {
 P(p_tracks) {
     CssList *l = out;
     (void)arg;
-    if (css_is(t, "none") || css_is(t, "auto")) return 1;
+    if (n == 1 && (css_is(t, "none") || css_is(t, "auto"))) return 1;
     Tracks *k = k_alloc(sizeof(*k));
     k->cx = cx;
     int ok = track_list(k, t, n, 0, 0);
@@ -863,9 +913,44 @@ P(p_grid_flow) {
 
 /* ---- SVG --------------------------------------------------------------------------- */
 
+P(p_ref) {
+    UNUSED;
+    *(const char **)out = t->type == T_URL ? t->s : NULL;
+    return t->type == T_URL || css_is(t, "none");
+}
+P(p_shift) {
+    CssVAlign *v = out;
+    (void)arg;
+    v->kw = css_is(t, "sub") ? VA_SUB : css_is(t, "super") ? VA_SUPER : css_is(t, "baseline") ? VA_BASELINE : VA_LEN;
+    return v->kw == VA_LEN ? css_length(cx, t, n, LEN_PCT | LEN_NUMBER, &v->len) : 1;
+}
+P(p_dominant) {
+    static const char *const names[] = {"auto", "middle", "central", "hanging", "text-after-edge", "text-before-edge", "alphabetic", "baseline",
+                                        "mathematical", "ideographic", "text-bottom", "text-top", "before-edge", "after-edge", NULL};
+    static const u8 to[] = {0, 1, 2, 3, 4, 5, 0, 0, 1, 4, 4, 5, 5, 4};
+    int k = css_keyword(t, names);
+    UNUSED;
+    if (k >= 0) *(u8 *)out = to[k];
+    return k >= 0;
+}
+P(p_paint_order) {
+    int stroke = -1, fill = -1;
+    UNUSED;
+    for (int i = 0; i < n; i++) {
+        if (css_is(&t[i], "stroke")) stroke = i;
+        else if (css_is(&t[i], "fill")) fill = i;
+        else if (!css_is(&t[i], "markers") && !css_is(&t[i], "normal")) return 0;
+    }
+    *(u8 *)out = stroke >= 0 && (fill < 0 || stroke < fill);
+    return n;
+}
 P(p_paint) {
     CssPaint *p = out;
     (void)arg;
+    if (css_is(t, "context-fill") || css_is(t, "context-stroke")) {
+        p->url = css_is(t, "context-fill") ? "context-fill" : "context-stroke";
+        return 1;
+    }
     if (css_is(t, "none")) {
         p->none = 1;
         return 1;
@@ -878,11 +963,6 @@ P(p_paint) {
         return k ? 1 + k : 0;
     }
     return css_color(cx, t, n, &p->color);
-}
-P(p_ref) {
-    UNUSED;
-    *(const char **)out = t->type == T_URL ? t->s : NULL;
-    return t->type == T_URL ? 1 : css_is(t, "none") ? 1 : 0;
 }
 P(p_dash) {
     CssList *l = out;
@@ -922,8 +1002,12 @@ const CssProp css_props[] = {
     {"font-family", F(font_family), p_family, NULL, "serif"},
     {"font-weight", F(font_weight), p_weight, NULL, "normal"},
     {"font-style", F(font_italic), p_font_style, NULL, "normal"},
-    {"font-variant-caps", F(font_caps), p_caps, NULL, "normal"},
-    {"font-variant-ligatures", F(no_liga), p_ligatures, NULL, "normal"},
+    {"font-variant-caps", F(font_caps), p_kw, k_caps, "normal"},
+    {"font-variant-ligatures", F(no_liga), p_bits, k_ligatures, "normal"},
+    {"font-variant-numeric", F(var_numeric), p_bits, k_numeric, "normal"},
+    {"font-variant-position", F(var_position), p_bits, k_position, "normal"},
+    {"font-variant-east-asian", F(var_east_asian), p_bits, k_east_asian, "normal"},
+    {"font-feature-settings", F(font_features), p_features, NULL, "normal"},
     {"font-kerning", F(font_kerning), p_flag, "none", "auto"},
     {"text-fill-color", F(text_fill), p_color, NULL, "currentcolor"},
     {"line-height", F(line_height), p_line_height, NULL, "normal"},
@@ -975,6 +1059,12 @@ const CssProp css_props[] = {
     {"stroke-dasharray", F(dash), p_dash, NULL, "none"},
     {"stroke-dashoffset", F(dash_offset), p_len, SVG_LEN, "0"},
     {"text-anchor", F(text_anchor), p_kw, k_anchor, "start"},
+    {"marker-start", F(marker[0]), p_ref, NULL, "none"},
+    {"marker-mid", F(marker[1]), p_ref, NULL, "none"},
+    {"marker-end", F(marker[2]), p_ref, NULL, "none"},
+    {"paint-order", F(stroke_first), p_paint_order, NULL, "normal"},
+    {"dominant-baseline", F(dominant_baseline), p_dominant, NULL, "auto"},
+    {"color-interpolation-filters", F(filter_srgb), p_flag, "srgb", "linearRGB"},
 
     {"display", F(display), p_display, NULL, "inline"},
     {"position", F(position), p_position, NULL, "static"},
@@ -1085,8 +1175,30 @@ const CssProp css_props[] = {
     {"grid-column-end", F(grid_line[3]), p_grid_line, NULL, "auto"},
     {"stop-color", F(stop_color), p_color, NULL, "black"},
     {"stop-opacity", F(stop_opacity), p_alpha, NULL, "1"},
-    {"clip-path", F(clip_path), p_ref, NULL, "none"},
-    {"mask", F(mask), p_ref, NULL, "none"},
+    {"flood-color", F(flood_color), p_color, NULL, "black"},
+    {"flood-opacity", F(flood_opacity), p_alpha, NULL, "1"},
+    {"baseline-shift", F(baseline_shift), p_shift, NULL, "baseline"},
+    {"vector-effect", F(fixed_stroke), p_flag, "non-scaling-stroke", "none"},
+    {"transform-box", F(transform_fill_box), p_flag, "fill-box", "view-box"},
+    {"mask-type", F(mask_alpha), p_flag, "alpha", "luminance"},
+    {"clip-path", F(clip_path), css_shape, NULL, "none"},
+    {"shape-outside", F(shape_outside), css_shape, ARG(1), "none"},
+    {"shape-margin", F(shape_margin), p_len, PAD, "0"},
+    {"shape-image-threshold", F(shape_threshold), p_alpha, NULL, "0"},
+    {"filter", F(filter), css_filter, NULL, "none"},
+    {"mask-image", F(mask_image), p_bg_image, NULL, "none"},
+    {"mask-position", F(mask_pos), p_bg_pos, NULL, "0% 0%"},
+    {"mask-size", F(mask_size), p_bg_size, NULL, "auto"},
+    {"mask-repeat", F(mask_repeat), p_bg_repeat, NULL, "repeat"},
+    {"mask-origin", F(mask_origin), p_bg_area, NULL, "border-box"},
+    {"mask-clip", F(mask_clip), p_bg_area, NULL, "border-box"},
+    {"mask-mode", F(mask_mode), p_kw, k_mask_mode, "match-source"},
+    {"mask-composite", F(mask_composite), p_kw, k_composite, "add"},
+    {"border-image-source", F(border_image), p_bg_image, NULL, "none"},
+    {"border-image-slice", F(bi_slice), css_border_sides, ARG(0), "100%"},
+    {"border-image-width", F(bi_width), css_border_sides, ARG(1), "1"},
+    {"border-image-outset", F(bi_outset), css_border_sides, ARG(2), "0"},
+    {"border-image-repeat", F(bi_repeat), p_bi_repeat, NULL, "stretch"},
 };
 const int css_prop_count = K_COUNT(css_props);
 
@@ -1098,7 +1210,7 @@ static const struct { const char *from, *to; } aliases[] = {
     {"word-wrap", "overflow-wrap"}, {"page-break-before", "break-before"}, {"page-break-after", "break-after"},
     {"page-break-inside", "break-inside"}, {"column-break-before", "break-before"}, {"column-break-after", "break-after"},
     {"column-break-inside", "break-inside"}, {"grid-column-gap", "column-gap"}, {"grid-row-gap", "row-gap"},
-    {"font-variant", "font-variant-caps"}, {"margin-inline-start", "margin-left"}, {"margin-inline-end", "margin-right"},
+    {"font-variant-alternates", "font-variant-ligatures"}, {"margin-inline-start", "margin-left"}, {"margin-inline-end", "margin-right"},
     {"margin-start", "margin-left"}, {"margin-end", "margin-right"}, {"padding-start", "padding-left"},
     {"margin-block-start", "margin-top"}, {"margin-block-end", "margin-bottom"}, {"padding-inline-start", "padding-left"},
     {"padding-inline-end", "padding-right"}, {"padding-block-start", "padding-top"}, {"padding-block-end", "padding-bottom"},
@@ -1110,7 +1222,7 @@ static const struct { const char *from, *to; } aliases[] = {
     {"border-start-end-radius", "border-top-right-radius"}, {"border-end-start-radius", "border-bottom-left-radius"},
     {"border-end-end-radius", "border-bottom-right-radius"}, {"inset-inline-start", "left"}, {"inset-inline-end", "right"},
     {"inset-block-start", "top"}, {"inset-block-end", "bottom"}, {"text-combine", "text-combine-upright"},
-    {"text-combine-horizontal", "text-combine-upright"}};
+    {"text-combine-horizontal", "text-combine-upright"}, {"alignment-baseline", "dominant-baseline"}};
 
 #define SLOTS 1024
 static u16 slots[SLOTS]; /* id + 1 */
@@ -1126,13 +1238,69 @@ static BOOL CALLBACK build_index(PINIT_ONCE o, PVOID p, PVOID *c) {
     return TRUE;
 }
 
+static int is_logical(const char *name) {
+    return strstr(name, "inline-") || strstr(name, "block-") || strstr(name, "-start") || strstr(name, "-end") || !strcmp(name + strlen(name) - 5, "-size");
+}
+
 static int find_exact(const char *name) {
     InitOnceExecuteOnce(&once, build_index, NULL, NULL);
     for (u32 h = web_name_hash(name, strlen(name)) % SLOTS; slots[h]; h = (h + 1) % SLOTS)
         if (!k_stricmp(css_props[slots[h] - 1].name, name)) return slots[h] - 1;
     for (int i = 0; i < K_COUNT(aliases); i++)
-        if (!k_stricmp(aliases[i].from, name)) return find_exact(aliases[i].to);
+        if (!k_stricmp(aliases[i].from, name)) {
+            int id = find_exact(aliases[i].to);
+            return id < CSS_LOGICAL && is_logical(aliases[i].from) ? id | CSS_LOGICAL : id;
+        }
     return css_shorthand_find(name);
+}
+
+static u16 turned[10][K_COUNT(css_props)]; /* logical sides as physical ones, by direction and writing mode */
+static INIT_ONCE turn_once = INIT_ONCE_STATIC_INIT;
+
+/* Each side in the order top right bottom left of horizontal left-to-right text. */
+static BOOL CALLBACK build_turned(PINIT_ONCE o, PVOID p, PVOID *c) {
+    static const char *const side[] = {"top", "right", "bottom", "left"};
+    static const u8 to[10][4] = {{0, 1, 2, 3}, {0, 3, 2, 1}, {1, 2, 3, 0}, {1, 0, 3, 2}, {3, 2, 1, 0}, {3, 0, 1, 2},
+                                 {1, 2, 3, 0}, {1, 0, 3, 2}, {3, 0, 1, 2}, {3, 2, 1, 0}};
+    (void)o, (void)p, (void)c;
+    for (int m = 0; m < K_COUNT(turned); m++) {
+        for (int i = 0; i < css_prop_count; i++) {
+            const char *name = css_props[i].name;
+            char out[48];
+            int a = -1, b = -1, id = i;
+            const char *at = NULL;
+            for (int k = 0; k < 4; k++) {
+                const char *s = strstr(name, side[k]);
+                if (s && (k & 1)) b = to[m][k];
+                else if (s) a = to[m][k];
+                if (s && (!at || s < at)) at = s;
+            }
+            if (at) {
+                const char *tail = at + strcspn(at, "-"), *two = tail;
+                if (a >= 0 && b >= 0) {
+                    two = tail + 1 + strcspn(tail + 1, "-");
+                    if (a & 1) { int t = a; a = b, b = t; }
+                    snprintf(out, sizeof(out), "%.*s%s-%s%s", (int)(at - name), name, side[a], side[b], two);
+                } else {
+                    snprintf(out, sizeof(out), "%.*s%s%s", (int)(at - name), name, side[a >= 0 ? a : b], tail);
+                }
+                id = find_exact(out);
+            } else if (m >= 2 && strstr(name, "width") && strlen(name) <= 9) {
+                snprintf(out, sizeof(out), "%.*sheight", (int)(strstr(name, "width") - name), name);
+                id = find_exact(out);
+            } else if (m >= 2 && strstr(name, "height") && strlen(name) <= 10 && strcmp(name, "line-height")) {
+                snprintf(out, sizeof(out), "%.*swidth", (int)(strstr(name, "height") - name), name);
+                id = find_exact(out);
+            }
+            turned[m][i] = (u16)(id < 0 ? i : id);
+        }
+    }
+    return TRUE;
+}
+
+int css_prop_turn(int id, int rtl, int mode) {
+    InitOnceExecuteOnce(&turn_once, build_turned, NULL, NULL);
+    return turned[mode * 2 + (rtl != 0)][id];
 }
 
 int css_prop_find(const char *name) {
@@ -1172,6 +1340,7 @@ const Style *css_initial_style(void) {
 
 int css_valid(int prop, const CssTok *t, int n) {
     KArena a = {0};
+    prop &= ~CSS_LOGICAL;
     Style s = *css_initial_style();
     union { CssLen l[4]; CssImage im; CssPair p[4]; void *ptr; char bytes[256]; } tmp;
     CssCtx cx = {&a, css_initial_style(), &s, &neutral, 16, 0, prop == 0, 0};

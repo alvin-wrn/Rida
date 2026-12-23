@@ -238,7 +238,7 @@ static int docx_set_layout(RidaDoc *d, const RidaLayout *l) {
 }
 
 static const RidaFormat format = {
-    RIDA_FORMAT_ABI, sizeof(RidaFormat), "docx", "1.0.0", 0,
+    RIDA_FORMAT_ABI, sizeof(RidaFormat), "docx", "1.1.0", 0,
     docx_open, docx_close, docx_page_count, docx_page_info, docx_prepare, docx_render,
     docx_outline, docx_text, docx_links, docx_metadata, docx_set_layout};
 

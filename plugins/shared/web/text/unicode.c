@@ -106,13 +106,25 @@ int web_is_upright(u32 cp) {
            (cp >= 0x2190 && cp <= 0x21FF) || (cp >= 0x2460 && cp <= 0x24FF) || (cp >= 0x25A0 && cp <= 0x27BF);
 }
 
+/* Vowels and signs of the scripts of India and their neighbours: part of the letter before. */
+static int in_syllable(u32 cp) {
+    u32 o = cp & 0x7F;
+    if (cp < 0xD80) return o <= 3 || (o >= 0x3A && o <= 0x4F && o != 0x3D) || (o >= 0x51 && o <= 0x57) || o == 0x62 || o == 0x63 || cp == 0xA70 || cp == 0xA71;
+    if (cp < 0xE00) return cp <= 0xD83 || (cp >= 0xDCA && cp <= 0xDDF) || cp == 0xDF2 || cp == 0xDF3;
+    if (cp < 0xF00) return cp == 0xEB1 || (cp >= 0xEB4 && cp <= 0xEBC) || (cp >= 0xEC8 && cp <= 0xECD);
+    if (cp < 0x1000) return (cp >= 0xF71 && cp <= 0xF84) || (cp >= 0xF8D && cp <= 0xFBC) || cp == 0xF35 || cp == 0xF37 || cp == 0xF39;
+    if (cp < 0x10A0) return (cp >= 0x102B && cp <= 0x103E) || (cp >= 0x1056 && cp <= 0x1059) || (cp >= 0x105E && cp <= 0x1064) ||
+                            (cp >= 0x1067 && cp <= 0x106D) || (cp >= 0x1071 && cp <= 0x1074) || (cp >= 0x1082 && cp <= 0x108D);
+    return (cp >= 0x17B4 && cp <= 0x17D3) || cp == 0x17DD;
+}
+
 int web_is_combining(u32 cp) {
     return (cp >= 0x300 && cp <= 0x36F) || (cp >= 0x483 && cp <= 0x489) || (cp >= 0x591 && cp <= 0x5C7 && cp != 0x5BE && cp != 0x5C0 && cp != 0x5C3) ||
            (cp >= 0x610 && cp <= 0x61A) || (cp >= 0x64B && cp <= 0x65F) || cp == 0x670 || (cp >= 0x6D6 && cp <= 0x6ED && cp != 0x6DD) ||
            (cp >= 0x1AB0 && cp <= 0x1AFF) || (cp >= 0x1DC0 && cp <= 0x1DFF) || (cp >= 0x20D0 && cp <= 0x20FF) || cp == 0x3099 ||
            cp == 0x309A || (cp >= 0xFE00 && cp <= 0xFE0F) || (cp >= 0xFE20 && cp <= 0xFE2F) || (cp >= 0xE0100 && cp <= 0xE01EF) ||
            (cp >= 0xE31 && cp <= 0xE3A && cp != 0xE32 && cp != 0xE33) || (cp >= 0xE47 && cp <= 0xE4E) ||
-           (cp >= 0x93A && cp <= 0x94F && cp != 0x93D) || (cp >= 0x1F3FB && cp <= 0x1F3FF);
+           (cp >= 0x1F3FB && cp <= 0x1F3FF) || (cp >= 0x900 && cp < 0x1900 && in_syllable(cp));
 }
 
 int web_is_punct(u32 cp) {
@@ -166,35 +178,4 @@ u32 web_mirror(u32 cp) {
         if (pairs[i][1] == cp) return pairs[i][0];
     }
     return cp;
-}
-
-/* First presentation form (isolated) and how many there are: 4 = joins on both
- * sides, 2 = only to the letter before. Order: isolated, final, initial, medial. */
-static const struct { u16 cp, form; u8 n; } arabic[] = {
-    {0x621, 0xFE80, 1}, {0x622, 0xFE81, 2}, {0x623, 0xFE83, 2}, {0x624, 0xFE85, 2}, {0x625, 0xFE87, 2}, {0x626, 0xFE89, 4},
-    {0x627, 0xFE8D, 2}, {0x628, 0xFE8F, 4}, {0x629, 0xFE93, 2}, {0x62A, 0xFE95, 4}, {0x62B, 0xFE99, 4}, {0x62C, 0xFE9D, 4},
-    {0x62D, 0xFEA1, 4}, {0x62E, 0xFEA5, 4}, {0x62F, 0xFEA9, 2}, {0x630, 0xFEAB, 2}, {0x631, 0xFEAD, 2}, {0x632, 0xFEAF, 2},
-    {0x633, 0xFEB1, 4}, {0x634, 0xFEB5, 4}, {0x635, 0xFEB9, 4}, {0x636, 0xFEBD, 4}, {0x637, 0xFEC1, 4}, {0x638, 0xFEC5, 4},
-    {0x639, 0xFEC9, 4}, {0x63A, 0xFECD, 4}, {0x641, 0xFED1, 4}, {0x642, 0xFED5, 4}, {0x643, 0xFED9, 4}, {0x644, 0xFEDD, 4},
-    {0x645, 0xFEE1, 4}, {0x646, 0xFEE5, 4}, {0x647, 0xFEE9, 4}, {0x648, 0xFEED, 2}, {0x649, 0xFEEF, 2}, {0x64A, 0xFEF1, 4},
-    {0x67E, 0xFB56, 4}, {0x686, 0xFB7A, 4}, {0x698, 0xFB8A, 2}, {0x6A9, 0xFB8E, 4}, {0x6AF, 0xFB92, 4}, {0x6CC, 0xFBFC, 4}};
-
-static int arabic_index(u32 cp) {
-    for (int i = 0; cp >= 0x621 && cp <= 0x6CC && i < K_COUNT(arabic); i++)
-        if (arabic[i].cp == cp) return i;
-    return -1;
-}
-
-int web_arabic_joins(u32 cp, int after) {
-    if (cp == 0x640 || cp == 0x200D) return 1;
-    int i = arabic_index(cp);
-    return i >= 0 && arabic[i].n >= (after ? 4 : 2);
-}
-
-u32 web_arabic_form(u32 cp, int before, int after) {
-    int i = arabic_index(cp);
-    if (i < 0) return 0;
-    before = before && arabic[i].n >= 2;
-    after = after && arabic[i].n == 4;
-    return (u32)arabic[i].form + (u32)(before ? (after ? 3 : 1) : after ? 2 : 0);
 }

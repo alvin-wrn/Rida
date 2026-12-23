@@ -32,6 +32,7 @@ static void glyph(const Pen *n, const Face *f, u32 g, float x, float y, float si
 static void run(const Pen *n, const Inline *in, const Frag *f, float x, float y, const KPaint *paint) {
     const WebDoc *d = n->p->d;
     const Atom *v = f->alt ? in->first_atoms : in->atoms;
+    const Move *moves = f->alt ? in->first_moves : in->moves;
     float pen = x + (f->rtl ? f->x + f->w : f->x), base = y + f->y;
     float lo = n->p->clip[0] - n->size * 3, hi = n->p->clip[2] + n->size * 3;
     for (int i = f->a0; i < f->a1; i++) {
@@ -40,7 +41,8 @@ static void run(const Pen *n, const Inline *in, const Frag *f, float x, float y,
         if (f->rtl) pen -= adv;
         if (!(a->flags & AF_SPACE) && pen < hi && pen + adv > lo && a->glyph) {
             float size = a->glyph & GLYPH_SMALL ? n->size * SMALL_CAPS : n->size;
-            glyph(n, d->faces[a->face], a->glyph & 0xFFFFFF, pen, base, size, a->flags & AF_UPRIGHT, paint);
+            const Move *m = GLYPH_MOVE(a->glyph) ? &moves[GLYPH_MOVE(a->glyph)] : NULL;
+            glyph(n, d->faces[a->face], GLYPH_ID(a->glyph), pen + (m ? m->x : 0), base - (m ? m->y : 0), size, a->flags & AF_UPRIGHT, paint);
         }
         if (!f->rtl) pen += adv;
     }
@@ -92,7 +94,7 @@ static void decorate(Painter *p, const Box *text, const Frag *f, float x, float 
                         : K_CLAMP(-m->underline_pos, 0.08f, 0.2f) * s->font_size;
             u32 color = web_color(s->deco_color, s);
             float fx = x + f->x, fy = y + f->y;
-            if (p->d->vertical) under = -s->font_size * 0.95f; /* on the right of the column */
+            if ((s->orient == OR_RL && s->writing_mode != WM_SIDEWAYS_RL) || s->orient == OR_LR) under = -s->font_size * 0.95f; /* on the right of the column */
             if (lines & DECO_UNDERLINE) decoration_line(p, fx, fy + under, f->w, t, s->deco_style, color);
             if (lines & DECO_OVERLINE) decoration_line(p, fx, fy - K_CLAMP(m->ascent, 0.5f, 1.2f) * s->font_size, f->w, t, s->deco_style, color);
             if (lines & DECO_THROUGH) decoration_line(p, fx, fy - K_CLAMP(m->x_height, 0.35f, 0.6f) * s->font_size * 0.55f, f->w, t, s->deco_style, color);
@@ -118,7 +120,7 @@ static void emphasis(const Pen *n, const Inline *in, const Frag *f, float x, flo
         if (k_font_glyph(n->p->d->faces[v[i].face]->font, cp)) font = n->p->d->faces[v[i].face]->font;
     if (!font) font = k_sysfont_for_char(cp, 400, 0);
     if (!font) return;
-    Face face = {font, 0, 0, 0, NULL, 0};
+    Face face = {font, 0, 0, 0, NULL, 0, 0, 0, 0};
     int g = k_font_glyph(font, cp);
     float size = n->size / 2, w = k_font_advance(font, g) * size, pen = x + f->x;
     float base = y + f->y + (s->emphasis_under ? n->size * 0.62f : -n->size * 0.95f);
@@ -157,6 +159,11 @@ void web_paint_text(Painter *p, const Box *block, const Frag *f, float x, float 
     if (s->visibility != VIS_VISIBLE) return;
     if (x + f->x - s->font_size * 2 > p->clip[2] || x + f->x + f->w + s->font_size * 2 < p->clip[0]) return;
     Pen n = {p, s, s->font_size};
+    if (p->ink_only) {
+        KPaint black = k_solid(0xFF000000);
+        if (f->type != FRAG_LEADER) run(&n, in, f, x, y, &black);
+        return;
+    }
     decorate(p, b, f, x, y, 0);
     if (f->type == FRAG_LEADER) {
         leader(&n, f, x, y);
@@ -179,8 +186,6 @@ void web_paint_text(Painter *p, const Box *block, const Frag *f, float x, float 
     u32 color = s->text_fill.current ? s->color.v : s->text_fill.v;
     if (color >> 24) {
         KPaint paint = k_solid(color);
-        /* inline boxes make no layer of their own: their opacity goes to the ink */
-        for (const Box *c = b->parent; c && c->type == BOX_INLINE; c = c->parent) paint.alpha *= K_CLAMP(c->style->opacity, 0, 1);
         run(&n, in, f, x, y, &paint);
     }
     if (s->text_emphasis.kind) emphasis(&n, in, f, x, y);

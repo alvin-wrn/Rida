@@ -18,6 +18,7 @@ typedef struct GItem {
     Box *b;
     int at[2], span[2];    /* row, column; at < 0 = automatic */
     int order;
+    float drop;            /* pushes it down to a baseline */
 } GItem;
 
 typedef struct Grid {
@@ -196,14 +197,13 @@ static void implicit(Axis *a, const CssList *list, int need) {
 
 /* ---- sizes ------------------------------------------------------------------------------------ */
 
-static float contribution(Layout *L, const Grid *g, const GItem *it, int axis, int max) {
+static float contribution(Layout *L, const GItem *it, int axis, int max) {
     Box *c = it->b;
     if (axis) {
         web_intrinsic(L, c);
         return (max ? c->max_w : c->min_w) + c->margin[1] + c->margin[3];
     }
-    (void)g;
-    return c->h + c->margin[0] + c->margin[2];
+    return c->h + c->margin[0] + c->margin[2] + it->drop;
 }
 
 static void size_tracks(Layout *L, Grid *g, int axis, float room, int stretch) {
@@ -227,7 +227,7 @@ static void size_tracks(Layout *L, Grid *g, int axis, float room, int stretch) {
                 growable += !css_is_len(t->min) || (css_has_pct(t->min) && room < 0);
             }
             if (!growable || (flexible && span > 1)) continue;
-            float need[2] = {contribution(L, g, it, axis, 0), contribution(L, g, it, axis, 1)};
+            float need[2] = {contribution(L, it, axis, 0), contribution(L, it, axis, 1)};
             for (int k = it->at[axis]; k < it->at[axis] + span; k++) {
                 Track *t = &a->v[k];
                 if (css_is_len(t->min) && !(css_has_pct(t->min) && room < 0)) continue;
@@ -281,8 +281,8 @@ static void size_tracks(Layout *L, Grid *g, int axis, float room, int stretch) {
                 if (a->v[i].max.kind == L_FR) unit = K_MAX(unit, a->v[i].size / K_MAX(a->v[i].max.v, 1));
             for (int i = 0; i < g->n; i++) {
                 const GItem *it = &g->items[i];
-                if (it->span[axis] == 1 && a->v[it->at[axis]].max.kind == L_FR)
-                    unit = K_MAX(unit, contribution(L, g, it, axis, 1) / K_MAX(a->v[it->at[axis]].max.v, 1));
+                if (it->span[axis] == 1 && it->at[axis] < a->n && a->v[it->at[axis]].max.kind == L_FR)
+                    unit = K_MAX(unit, contribution(L, it, axis, 1) / K_MAX(a->v[it->at[axis]].max.v, 1));
             }
         }
         for (int i = 0; i < a->n; i++)
@@ -312,12 +312,19 @@ static float line_up(Axis *a, float gap, float room, int how) {
     return used;
 }
 
+static void finish(Grid *g) {
+    k_free(g->items);
+    k_free(g);
+}
+
 static Grid *start(Box *b, float w, float h) {
     const Style *s = b->style;
     Grid *g = k_alloc(sizeof(*g));
-    for (int i = 0; i < 2; i++) g->gap[i] = K_MAX(css_px(s->gap[i], w), 0);
-    read_template(&g->axis[0], &s->grid_rows, h, g->gap[0]);
-    read_template(&g->axis[1], &s->grid_columns, w, g->gap[1]);
+    for (int i = 0; i < 2; i++) {
+        const CssList *l = i ? &s->grid_columns : &s->grid_rows;
+        g->gap[i] = K_MAX(css_px(s->gap[i], w), 0);
+        if (l->n) read_template(&g->axis[i], l, i ? w : h, g->gap[i]);
+    }
     for (Box *c = b->first; c; c = c->next) {
         if (c->abs) {
             c->static_x = web_inner_x(b);
@@ -355,14 +362,44 @@ static Grid *start(Box *b, float w, float h) {
     place_all(s, g);
     for (int i = 0; i < g->n; i++)
         for (int k = 0; k < 2; k++) need[k] = K_MAX(need[k], g->items[i].at[k] + g->items[i].span[k]);
-    implicit(&g->axis[0], &s->grid_auto_rows, need[0]);
-    implicit(&g->axis[1], &s->grid_auto_columns, need[1]);
+    for (int i = 0; i < 2; i++) implicit(&g->axis[i], i ? &s->grid_auto_columns : &s->grid_auto_rows, need[i]);
+    /* auto-fit: what nothing uses at the end is not there */
+    for (int i = 0; i < 2; i++) {
+        const CssList *l = i ? &s->grid_columns : &s->grid_rows;
+        Axis *a = &g->axis[i];
+        if (l->n && ((const CssTrack *)l->v)[l->n - 1].autos == 2 && a->n == a->given && need[i] >= 1) {
+            int used = 1;
+            for (int k = 0; k < g->n; k++) used = K_MAX(used, g->items[k].at[i] + g->items[k].span[i]);
+            a->n = a->given = K_MIN(a->n, used);
+        }
+    }
     return g;
 }
 
-static void finish(Grid *g) {
-    k_free(g->items);
-    k_free(g);
+/* Items of a row that share a baseline go down to that of the lowest. */
+static void baselines(const Style *s, Grid *g) {
+    for (int i = 0; i < g->n; i++) {
+        GItem *it = &g->items[i];
+        float lowest = 0;
+        it->drop = 0;
+        for (int k = 0; k < g->n; k++) {
+            const Box *c = g->items[k].b;
+            int as = c->style->align_self == AL_AUTO ? s->align_items : c->style->align_self;
+            if (g->items[k].at[0] != it->at[0] || as != AL_BASELINE) continue;
+            float base = web_box_baseline(c, 0);
+            base = c->margin[0] + (base < 0 ? c->h : base);
+            lowest = K_MAX(lowest, base);
+            if (k == i) it->drop = -base;
+        }
+        if (it->drop < 0) it->drop += lowest;
+    }
+}
+
+static int shares_baseline(const Style *s, const Grid *g) {
+    if (s->align_items == AL_BASELINE) return 1;
+    for (int i = 0; i < g->n; i++)
+        if (g->items[i].b->style->align_self == AL_BASELINE) return 1;
+    return 0;
 }
 
 void web_grid_intrinsic(Layout *L, Box *b, float *min, float *max) {
@@ -411,6 +448,7 @@ float web_layout_grid(Layout *L, Box *b, float w, float h, float fy) {
             if (cs->margin[0].kind == L_AUTO) y += cs->margin[2].kind == L_AUTO ? fh / 2 : fh;
             else if (as == AL_CENTER) y += fh / 2;
             else if (as == AL_END) y += fh;
+            else if (as == AL_BASELINE) y += it->drop;
             web_relative_offset(c, cw, ch, &dx, &dy);
             x += cols->v[it->at[1]].pos;
             if (s->direction == DIR_RTL) x = w - cols->v[it->at[1]].pos - cw + (x - cols->v[it->at[1]].pos);
@@ -418,6 +456,7 @@ float web_layout_grid(Layout *L, Box *b, float w, float h, float fy) {
             c->y = web_inner_y(b) + rows->v[it->at[0]].pos + y + dy;
         }
         if (pass) break;
+        if (shares_baseline(s, g)) baselines(s, g);
         size_tracks(L, g, 0, h, s->align_content <= AL_STRETCH);
         line_up(rows, g->gap[0], h, s->align_content);
     }

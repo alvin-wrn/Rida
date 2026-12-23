@@ -22,11 +22,16 @@ typedef enum {
     BOX_INLINE, BOX_TEXT, BOX_BR, BOX_WBR, BOX_TAB,
     BOX_TABLE, BOX_ROW_GROUP, BOX_ROW, BOX_CELL,
     BOX_FLEX, BOX_GRID, BOX_REPLACED,
-    BOX_RUBY      /* one base with its annotation: children are two blocks */
+    BOX_RUBY,     /* one base with its annotation: children are two blocks */
+    BOX_TURN,     /* its only child is written in another direction: see turn.c */
+    BOX_MATH      /* part of an equation: see math.h */
 } BoxType;
 
 /* An element of a line: one glyph, or a mark for something else. */
-typedef enum { ATOM_GLYPH, ATOM_OPEN, ATOM_CLOSE, ATOM_OBJECT, ATOM_FLOAT, ATOM_ABS, ATOM_BREAK, ATOM_TAB, ATOM_SHY, ATOM_WBR } AtomType;
+typedef enum {
+    ATOM_GLYPH, ATOM_OPEN, ATOM_CLOSE, ATOM_OBJECT, ATOM_FLOAT, ATOM_ABS, ATOM_BREAK, ATOM_TAB, ATOM_SHY,
+    ATOM_BIDI /* a control character, in `glyph` */
+} AtomType;
 enum {
     AF_BREAK = 1,      /* a line may start here */
     AF_SPACE = 2,      /* stretches when justifying; hangs at the end of a line */
@@ -39,6 +44,8 @@ enum {
 };
 #define GLYPH_SMALL 0x80000000u /* in Atom.glyph: drawn at SMALL_CAPS of the size */
 #define SMALL_CAPS 0.8f
+#define GLYPH_ID(g) ((g) & 0xFFFF)
+#define GLYPH_MOVE(g) ((g) >> 16 & 0x7FFF) /* index in Inline.moves, 0 = stays */
 typedef struct Atom {
     Box *box;          /* text, inline or object box */
     u32 text;          /* offset in Inline.text */
@@ -47,6 +54,8 @@ typedef struct Atom {
     u16 face;
     u8 type, flags;
 } Atom;
+
+typedef struct Move { float x, y; int back; } Move; /* from the pen, y up */
 
 typedef enum { FRAG_TEXT, FRAG_BOX, FRAG_OBJECT, FRAG_LEADER } FragType;
 typedef struct Frag {
@@ -71,13 +80,16 @@ typedef struct Inline {
     u32 len;
     Atom *atoms, *first_atoms; /* first_atoms: shaped with ::first-line */
     int natoms, nfirst;
+    Move *moves, *first_moves;
     Line *lines;
     int nlines, clines;
     Frag *frags;
     int nfrags, cfrags;
     u8 *levels;        /* bidirectional level per atom, when rtl */
     u8 rtl;            /* has right-to-left text */
+    u8 base_rtl;       /* direction of the paragraph, when rtl */
     u8 marks;          /* has emphasis marks */
+    u8 effects;        /* inline boxes to paint apart */
 } Inline;
 
 typedef struct Replaced {
@@ -118,12 +130,20 @@ typedef struct Table {
     int nheads, cheads;
 } Table;
 
-/* Columns: the content is one tall strip cut in slices shown side by side. */
+/* Columns: the content is one tall strip cut in slices shown side by side, in
+ * as many rows as pages they cross. */
+typedef struct Rows {
+    float first, mid, last; /* heights */
+    int n, per;        /* rows, and slices in each; n = 0: as many as needed */
+} Rows;
 typedef struct Slices {
     int n;
-    float w, h, gap;   /* of a slice */
+    float w, gap;      /* of a slice */
     float x, y;        /* first slice, relative to the border box */
+    float next;        /* from the first row to the second */
+    Rows rows;
     int rtl;
+    float mirror;      /* height of a box whose top and bottom were exchanged, else 0 */
 } Slices;
 
 typedef struct Strut { float pos, neg; } Strut; /* margins being collapsed */
@@ -145,6 +165,8 @@ struct Box {
     u8 intrinsic_ok, center_blocks;
     u8 forced;         /* must start a new page */
     u8 settled;        /* laid out with the conditions in `asked` */
+    u8 flip;           /* ruby: annotated on the other side */
+    u8 turn;           /* BOX_TURN: quarters of a turn, clockwise */
     Style *style;
     const Style *first_line;
     WebNode *node;     /* element, or the parent element for text */
@@ -165,6 +187,8 @@ struct Box {
     Table *table;
     Cell *cell;
     Slices *slices;
+    struct Outline *outline; /* of a float with a shape */
+    struct MathBox *math;
     Box *marker_box;   /* list marker outside the text */
     Box *abs_list, *abs_next; /* out-of-flow boxes that this one contains */
     Box **layers;      /* stacking context: positioned descendants by z-index */
@@ -176,6 +200,8 @@ typedef struct Face {
     u8 bold, oblique, embedded; /* synthesised styles */
     const CssUnicodeRange *ranges;
     int nranges;
+    u32 asked;         /* last feature looked for, and whether it is there */
+    u8 answer, contextual;
 } Face;
 
 typedef struct Anchor { const char *id; float y; } Anchor;
@@ -195,7 +221,9 @@ struct WebDoc {
     int nfaces, cfaces;
     const CssFontFace **font_rules;
     int nfont_rules, cfont_rules;
+    CssCounterStyles counter_styles;
     struct FontList *font_lists;
+    struct Shaping *shapers;
     Box **inline_abs;  /* out-of-flow boxes contained by an inline box */
     int ninline_abs, cinline_abs;
     Note *notes;       /* footnotes of paged media */
@@ -206,7 +234,9 @@ struct WebDoc {
     int pages;         /* slices of the content strip; 0 = not cut */
     float page_h;      /* height of each */
     const WebNode *svg; /* the document is just this drawing */
-    int vertical;      /* laid out rotated: see web_doc_paint */
+    Box **foreign;     /* HTML inside drawings */
+    int nforeign, cforeign;
+    int vertical;      /* OR_* of the page */
     int text_size, pictures; /* to tell picture pages apart */
     CssSheet **own_sheets; /* from <style> */
     int nown_sheets, cown_sheets;
@@ -219,6 +249,7 @@ struct WebDoc {
 /* ---- building (build.c) ---- */
 
 void web_build_boxes(WebDoc *d);
+void web_build_foreign(WebDoc *d);  /* only the HTML inside drawings */
 
 /* ---- fonts (text/fonts.c) ---- */
 
@@ -232,7 +263,10 @@ float web_line_height(WebDoc *d, const Style *s);
 
 /* ---- layout ---- */
 
-typedef struct FloatRect { float x0, y0, x1, y1; } FloatRect;
+/* shape-outside: pairs of points, from the corner of the margin box. */
+typedef struct Outline { float w, h, margin; KPt *v; int n; } Outline;
+
+typedef struct FloatRect { float x0, y0, x1, y1; const Outline *shape; } FloatRect;
 typedef struct Bfc {
     FloatRect *v[2];   /* left, right */
     int n[2], cap[2];
@@ -242,6 +276,7 @@ typedef struct Bfc {
 typedef struct Layout {
     WebDoc *d;
     float page_h;      /* height of a slice, 0 = continuous */
+    const Rows *rows;  /* they have different heights: page_h is the tallest */
     int depth;
     int notes_ok;
     int budget;        /* boxes laid out so far, to stop runaway documents */
@@ -259,6 +294,7 @@ typedef struct Place {
 Place web_place(void);  /* nothing forced, not paged */
 
 void web_layout_doc(WebDoc *d);
+void web_layout_foreign(WebDoc *d);
 /* Sizes a box and lays out what is inside. cb_w: containing block width. */
 void web_layout_box(Layout *L, Box *b, float cb_w, const Place *p);
 void web_resolve_edges(Box *b, float cb_w);       /* margins, borders, padding */
@@ -272,6 +308,7 @@ float web_box_baseline(const Box *b, int last);   /* from the top, < 0 = none */
 float web_avoid_break(Layout *L, float fy, float h); /* shift needed to not straddle pages */
 float web_page_left(Layout *L, float fy);
 int web_page_of(const Layout *L, float fy);
+float web_page_start(const Layout *L, int page);
 void web_layout_abs(Layout *L, Box *cb);
 void web_relative_offset(const Box *b, float cb_w, float cb_h, float *dx, float *dy);
 /* Used size along one axis, honouring min and max; -1 for automatic. */
@@ -286,7 +323,11 @@ float web_layout_columns(Layout *L, Box *b, float w, float cb_h, float fy);
 float web_layout_table(Layout *L, Box *b, float cb_w, const Place *p, float fy); /* border box height; sets b->w */
 float web_layout_flex(Layout *L, Box *b, float w, float h, float fy);
 float web_layout_grid(Layout *L, Box *b, float w, float h, float fy);
+int web_slice_at(const Slices *s, float y);       /* which slice a height of the strip falls in */
+typedef struct Slice { float x, y, from, h; } Slice; /* corner in the border box; top in the strip; height */
+Slice web_slice(const Slices *s, int k);
 void web_layout_ruby(Layout *L, Box *b);
+void web_layout_math(Layout *L, Box *b);
 void web_place_notes(Layout *L);                  /* footnotes, once every line has its page */
 
 /* Intrinsic widths of the content alone. */
@@ -300,7 +341,10 @@ void web_grid_intrinsic(Layout *L, Box *b, float *min, float *max);
 void web_float_edges(const Bfc *f, float y, float h, float *x0, float *x1);
 float web_float_next(const Bfc *f, float y);      /* next y where the room changes, or y */
 float web_float_clear(const Bfc *f, int clear);   /* bottom of the floats, -1e9 if none */
-void web_float_add(Bfc *f, int side, float x0, float y0, float x1, float y1);
+void web_float_add(Bfc *f, int side, FloatRect r);
+/* shape.c */
+const Outline *web_float_outline(WebDoc *d, Box *b); /* NULL = just its box */
+int web_outline_edge(const Outline *o, float y0, float y1, int left, float *x);
 float web_float_bottom(const Bfc *f);
 void web_bfc_free(Bfc *f);
 void web_place_float(Layout *L, Box *c, float cb_w, Bfc *bfc, float left, float y); /* left, y: content origin, in bfc */
@@ -308,6 +352,22 @@ void web_place_float(Layout *L, Box *c, float cb_w, Bfc *bfc, float left, float 
 /* ---- text (text/shape.c) ---- */
 
 void web_shape(WebDoc *d, Box *b); /* builds b->inl from the inline children */
+void web_free_shapers(WebDoc *d);
+
+/* ---- writing modes (turn.c) ---- */
+
+int web_orient(int writing_mode);                 /* OR_* */
+int web_turn_between(int outer, int inner);
+void web_turn_styles(WebDoc *d);
+Style *web_oriented(KArena *a, const Style *s, int orient); /* a copy */
+Style *web_outer_style(KArena *a, const Style *s, int orient, Style *inner);
+KMat web_upright_mat(int orient, float w, float h);
+void web_upright_sides(int orient, const float in[4], float out[4]);
+KMat web_turn_mat(const Box *b);
+KMat web_strip_mat(const WebDoc *d, int k, float *from);
+int web_strip_at(const WebDoc *d, float y, float h);
+void web_layout_turn(Layout *L, Box *b, float cb_w, const Place *p);
+void web_exchange_ends(WebDoc *d);                       /* after layout: left-to-right lines */
 
 /* ---- strut ---- */
 

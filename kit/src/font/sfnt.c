@@ -102,6 +102,8 @@ KFont *k_sfnt_open(KFont *f, int index) {
     s->kern = table(f, dir, "kern");
     s->gpos = table(f, dir, "GPOS");
     s->gsub = table(f, dir, "GSUB");
+    s->gdef = table(f, dir, "GDEF");
+    s->math = table(f, dir, "MATH");
     s->post = table(f, dir, "post");
     s->cff = table(f, dir, "CFF ");
     s->units = k_t16(head, 18);

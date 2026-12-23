@@ -5,6 +5,8 @@
  * The recursion follows the document, whose depth the parser limits.
  */
 #include "web/layout/counters.h"
+#include "web/layout/math.h"
+#include "web/paint/paint.h"
 #include "web/svg/svg.h"
 #include "web/text/unicode.h"
 
@@ -38,6 +40,8 @@ typedef struct Build {
     Box *cb, *sc;     /* containing block of absolute boxes; stacking context */
     const WebNode *link;
     int images;
+    int orient, turns; /* how boxes are being laid out, and how many times that changed */
+    int fresh;         /* the next box is all that its contents know of the page */
     struct { const Style *from; Style *style; u8 display; } anon[64];
 } Build;
 
@@ -51,7 +55,7 @@ static void place(Build *b, Flow *f, Box *x);
 static Box *new_box(Build *b, BoxType type, Style *s, WebNode *n) {
     Box *x = k_arena_alloc(&b->d->arena, sizeof(*x));
     x->type = (u8)type;
-    x->style = s;
+    x->style = s->orient == b->orient ? s : web_oriented(&b->d->arena, s, b->orient);
     x->node = n;
     x->link = b->link;
     if (type != BOX_TEXT && n && !n->box) n->box = x;
@@ -230,13 +234,13 @@ static Replaced *replaced(Build *b, int kind, const char *url) {
     r->url = url;
     /* leaves room for the margins of the page: a chapter that is only a cover
      * then fits in one screen */
-    if (!v->fixed && v->page_height <= 0 && v->height > 0 && !b->d->vertical) r->cap = K_MAX(v->height - 2 * v->margin_y - 8, v->height / 2);
+    if (!v->fixed && v->page_height <= 0 && v->height > 0 && !b->orient) r->cap = K_MAX(v->height - 2 * v->margin_y - 8, v->height / 2);
     return r;
 }
 
 /* Pictures stay upright on a page laid out sideways: for layout, their sides swap. */
 static void turn(const Build *b, Replaced *r) {
-    if (!b->d->vertical) return;
+    if (!b->orient) return;
     float w = r->w;
     r->w = r->h;
     r->h = w;
@@ -281,14 +285,14 @@ static void generated(Build *b, Flow *f, WebNode *n, Style *s) {
         case CONTENT_ATTR: if ((v = web_attr(n, c[i].s)) != NULL) k_buf_str(&t, v); break;
         case CONTENT_COUNTER: {
             Counter *k = find_counter(b, c[i].s);
-            web_counter_text(&t, k ? k->value : 0, c[i].list_style);
+            web_counter_typed(&t, k ? k->value : 0, &c[i].list, &b->d->counter_styles);
             break;
         }
         case CONTENT_COUNTERS:
             for (int k = 0, any = 0; k < b->ncounters; k++) {
                 if (strcmp(b->counters[k].name, c[i].s)) continue;
                 if (any++) k_buf_str(&t, c[i].sep);
-                web_counter_text(&t, b->counters[k].value, c[i].list_style);
+                web_counter_typed(&t, b->counters[k].value, &c[i].list, &b->d->counter_styles);
             }
             break;
         case CONTENT_OPEN_QUOTE: k_buf_str(&t, quote(b, s, n, 0)); break;
@@ -314,12 +318,18 @@ static Saved enter(Build *b, Box *x) {
     const Style *s = x->style;
     Saved old = {b->cb, b->sc};
     int fixed = s->position == POS_FIXED;
+    if (b->fresh) {
+        b->fresh = 0;
+        x->positioned = x->stacking = 1;
+        b->cb = b->sc = x;
+        return old;
+    }
     x->positioned = s->position != POS_STATIC && s->position != POS_FOOTNOTE;
     x->abs = s->position == POS_ABSOLUTE || fixed;
     x->flt = s->flt;
-    x->stacking = (x->positioned && !s->z_index.is_auto) || s->opacity < 1 || s->transform.n || s->blend;
+    x->stacking = (x->positioned && !s->z_index.is_auto) || s->transform.n || web_has_effect(s);
     if (x->abs) {
-        Box *cb = fixed ? b->d->root_box : b->cb;
+        Box *cb = fixed && !b->turns ? b->d->root_box : b->cb;
         if (cb->type == BOX_INLINE) {
             K_PUSH(b->d->inline_abs, b->d->ninline_abs, b->d->cinline_abs, x);
         } else {
@@ -539,16 +549,53 @@ static void stray_table_part(Build *b, Flow *f, WebNode *n) {
 
 /* ---- ruby --------------------------------------------------------------------------------------- */
 
-static void ruby_pair(Build *b, Flow *f, WebNode *ruby, Box *base, Box *note) {
+static Box *ruby_pair(Build *b, Flow *f, WebNode *ruby, Box *base, Box *note) {
     Box *r = new_box(b, BOX_RUBY, anon_style(b, base->style, DISP_INLINE), ruby);
     r->atomic = r->bfc = 1;
     append(r, base);
     if (note) append(r, note);
     add_inline(b, f, r);
     f->line->has_content = 1;
+    return r;
+}
+
+static void ruby(Build *b, Flow *f, WebNode *n);
+
+/* With <rtc>: all that comes before it is the base of a second annotation, on
+ * the side that the first ones leave free. */
+static int double_ruby(Build *b, Flow *f, WebNode *n) {
+    WebNode *rtc = n->first;
+    int first = 0;
+    while (rtc && !(rtc->name && rtc->style && rtc->style->display == DISP_RUBY_TEXT_CONTAINER)) {
+        first |= rtc->name && rtc->style && rtc->style->display == DISP_RUBY_TEXT;
+        rtc = rtc->next;
+    }
+    if (!rtc || rtc == n->first) return 0;
+    Box *box[2];
+    WebNode *end = rtc->prev, *cut = end->next, *before = k_arena_alloc(&b->d->arena, sizeof(*before));
+    *before = *n;
+    for (int i = 0; i < 2; i++) {
+        Flow in = {0};
+        int size = b->d->text_size;
+        in.block = box[i] = i ? new_box(b, BOX_BLOCK, rtc->style, rtc) : new_box(b, BOX_BLOCK, anon_style(b, n->style, DISP_BLOCK), n);
+        box[i]->bfc = 1;
+        box[0]->anon = 1;
+        if (i) {
+            children(b, &in, rtc);
+            b->d->text_size = size;
+        } else {
+            end->next = NULL; /* just for a moment: the list ends before it */
+            ruby(b, &in, before);
+            end->next = cut;
+        }
+        finish_flow(&in);
+    }
+    ruby_pair(b, f, n, box[0], box[1])->flip = (u8)first;
+    return 1;
 }
 
 static void ruby(Build *b, Flow *f, WebNode *n) {
+    if (double_ruby(b, f, n)) return;
     Box *bases[16];
     Flow flow[16];
     int nb = 0, open = 0, used = 0;
@@ -556,7 +603,7 @@ static void ruby(Build *b, Flow *f, WebNode *n) {
     for (WebNode *c = n->first; c; c = c->next) {
         int d = c->name && c->style ? c->style->display : DISP_INLINE;
         if (c->name && (!c->style || d == DISP_NONE)) continue;
-        if (d == DISP_RUBY_TEXT_CONTAINER) continue; /* a second level of annotations is not shown */
+        if (d == DISP_RUBY_TEXT_CONTAINER) continue;
         if (d == DISP_RUBY_TEXT) {
             Flow nf = {0};
             int before = b->d->text_size;
@@ -716,6 +763,114 @@ static void items(Build *b, Box *box, WebNode *n) {
     if (text.block) finish_flow(&text);
 }
 
+/* ---- column-span ----------------------------------------------------------------------------------------- */
+
+static int plain_block(const Box *c) { return c->type == BOX_BLOCK && !c->abs && !c->flt && !c->atomic; }
+
+static int holds_spanner(const Box *b, int depth) {
+    if (b->bfc || b->lines || depth > WEB_MAX_NESTING) return 0;
+    for (const Box *c = b->first; c; c = c->next)
+        if (plain_block(c) && (c->style->column_span_all || holds_spanner(c, depth + 1))) return 1;
+    return 0;
+}
+
+/* A box cut in two loses the edges at the cut. */
+static Style *cut_style(Build *b, const Style *s, int side) {
+    Style *o = k_arena_alloc(&b->d->arena, sizeof(*o));
+    *o = *s;
+    memset(&o->margin[side], 0, sizeof(CssLen));
+    memset(&o->padding[side], 0, sizeof(CssLen));
+    memset(&o->border_width[side], 0, sizeof(CssLen));
+    o->height.kind = o->min_height.kind = L_AUTO;
+    return o;
+}
+
+static void insert_after(Box *at, Box *c) {
+    c->parent = at->parent;
+    c->prev = at;
+    c->next = at->next;
+    if (at->next) at->next->prev = c;
+    else at->parent->last = c;
+    at->next = c;
+}
+
+/* Brings the boxes that span all columns up to be children of `x`, cutting
+ * those that hold them. */
+static void lift_spanners(Build *b, Box *x, int depth) {
+    for (Box *c = x->first, *next; c; c = next) {
+        next = c->next;
+        if (!plain_block(c) || c->style->column_span_all || !holds_spanner(c, depth)) continue;
+        lift_spanners(b, c, depth + 1);
+        Box *piece = c;
+        for (Box *k = c->first; k;) {
+            Box *after = k->next;
+            if (!plain_block(k) || !k->style->column_span_all) {
+                k = after;
+                continue;
+            }
+            Box *rest = new_box(b, BOX_BLOCK, cut_style(b, piece->style, 0), c->node);
+            piece->style = cut_style(b, piece->style, 2);
+            rest->link = c->link;
+            rest->first = after;
+            rest->last = after ? piece->last : NULL;
+            for (Box *q = after; q; q = q->next) q->parent = rest;
+            if (after) after->prev = NULL;
+            piece->last = k->prev;
+            if (k->prev) k->prev->next = NULL;
+            else piece->first = NULL;
+            insert_after(piece, k);
+            insert_after(k, rest);
+            piece = rest;
+            k = after;
+        }
+    }
+}
+
+/* Columns with boxes across them become a stack: columns, box, columns... */
+static void split_columns(Build *b, Box *x) {
+    int any = 0;
+    for (Box *c = x->first; c && !x->lines && !any; c = c->next) any = plain_block(c) && (c->style->column_span_all || holds_spanner(c, 0));
+    if (!any) return;
+    lift_spanners(b, x, 0);
+    Box *c = x->first, *part = NULL;
+    x->first = x->last = NULL;
+    x->slices = NULL;
+    for (Box *next; c; c = next) {
+        next = c->next;
+        c->next = NULL;
+        if (plain_block(c) && c->style->column_span_all) {
+            c->bfc = 1;
+            append(x, c);
+            part = NULL;
+            continue;
+        }
+        if (!part) {
+            Style *s = css_anonymous_style(&b->d->arena, x->style, DISP_BLOCK);
+            s->column_count = x->style->column_count;
+            s->column_width = x->style->column_width;
+            s->column_fill_auto = x->style->column_fill_auto;
+            s->gap[1] = x->style->gap[1];
+            s->rule_width = x->style->rule_width;
+            s->rule_style = x->style->rule_style;
+            s->rule_color = x->style->rule_color;
+            part = new_box(b, BOX_BLOCK, s, x->node);
+            part->anon = part->bfc = 1;
+            part->slices = k_arena_alloc(&b->d->arena, sizeof(Slices));
+            append(x, part);
+        }
+        append(part, c);
+    }
+    /* what is positioned is painted by the columns it is in */
+    int k = 0;
+    for (int i = 0; i < x->nlayers; i++) {
+        Box *l = x->layers[i], *q = l;
+        while (q->parent && q->parent != x) q = q->parent;
+        if (q->parent == x && q->slices && q->anon && q != l) K_PUSH(q->layers, q->nlayers, q->clayers, l);
+        else x->layers[k++] = l;
+    }
+    x->nlayers = k;
+}
+
 static void item_pseudo(Build *b, Box *box, WebNode *n, int which) {
     Flow f = {0};
     if (!n->pseudo || !n->pseudo->v[which]) return;
@@ -740,7 +895,7 @@ static void marker(Build *b, Flow *f, WebNode *n, Style *s) {
     ms->text_align = TA_START;
     memset(&ms->text_indent, 0, sizeof(ms->text_indent));
     if (s->list_image.kind == IMG_URL) im = image_box(b, n, anon_style(b, ms, DISP_INLINE), s->list_image.url);
-    if (ms->content.n < 0 && !im) web_marker_text(&t, c ? c->value : 0, &s->list_type);
+    if (ms->content.n < 0 && !im) web_marker_text(&t, c ? c->value : 0, &s->list_type, &b->d->counter_styles);
     Flow mf = {0};
     Box *m = new_box(b, BOX_BLOCK, ms, n);
     m->marker = m->bfc = m->anon = 1;
@@ -778,6 +933,50 @@ static void form_text(Build *b, Flow *f, WebNode *n, Style *s) {
     if (pick && pick->first && !pick->first->name) add_text(b, f, pick->first->text, pick->first->text_len, s, n);
 }
 
+/* Goes over to another direction for the contents of `outer`. */
+static Saved begin_turn(Build *b, Box *outer, int orient) {
+    Saved old = {b->cb, b->sc};
+    outer->anon = outer->bfc = 1;
+    outer->turn = (u8)web_turn_between(b->orient, orient);
+    b->orient = orient;
+    b->turns++;
+    return old;
+}
+
+static void end_turn(Build *b, Saved old, int orient) {
+    b->orient = orient;
+    b->turns--;
+    leave(b, old);
+}
+
+static Box *turned(Build *b, WebNode *n, const Style *s) {
+    Style *in = k_arena_alloc(&b->d->arena, sizeof(*in));
+    Style *out = web_outer_style(&b->d->arena, s, b->orient, in);
+    Box *before = n->box, *x = new_box(b, BOX_TURN, out, n);
+    int was = b->orient;
+    n->box = before; /* the element is the one inside */
+    Saved all = enter(b, x), old = begin_turn(b, x, s->orient);
+    b->fresh = 1;
+    Box *y = make(b, n, in);
+    y->bfc = 1;
+    append(x, y);
+    end_turn(b, old, was);
+    leave(b, all);
+    return x;
+}
+
+/* A cell stays as it is, what turns is what it has inside. */
+static Box *turned_contents(Build *b, Box *x, const Style *s, Saved *old) {
+    Box *t = new_box(b, BOX_TURN, css_anonymous_style(&b->d->arena, x->style, DISP_BLOCK), x->node);
+    append(x, t);
+    *old = begin_turn(b, t, s->orient);
+    Box *y = new_box(b, BOX_BLOCK, css_anonymous_style(&b->d->arena, s, DISP_BLOCK), x->node);
+    y->anon = y->bfc = y->positioned = y->stacking = 1;
+    b->cb = b->sc = y;
+    append(t, y);
+    return y;
+}
+
 /* A box for anything that is not a plain inline element, contents included. */
 static Box *make(Build *b, WebNode *n, Style *s) {
     Box *x = replaced_element(b, n, s);
@@ -786,7 +985,8 @@ static Box *make(Build *b, WebNode *n, Style *s) {
         x->bfc = 1;
         return x;
     }
-    int d = s->display;
+    int d = s->display, was = b->orient;
+    if (s->orient != b->orient && d != DISP_CELL) return turned(b, n, s);
     BoxType type = d == DISP_TABLE || d == DISP_INLINE_TABLE ? BOX_TABLE : d == DISP_FLEX || d == DISP_INLINE_FLEX ? BOX_FLEX
                  : d == DISP_GRID || d == DISP_INLINE_GRID ? BOX_GRID : d == DISP_CELL ? BOX_CELL : BOX_BLOCK;
     x = new_box(b, type, s, n);
@@ -807,7 +1007,9 @@ static Box *make(Build *b, WebNode *n, Style *s) {
     } else {
         Flow f = {0};
         f.block = x;
+        Saved outside;
         if (type == BOX_CELL) setup_cell(b, x);
+        if (s->orient != was) f.block = turned_contents(b, x, s, &outside);
         if (s->column_count > 1 || s->column_width.kind != L_AUTO) {
             x->slices = k_arena_alloc(&b->d->arena, sizeof(Slices));
             x->bfc = 1;
@@ -820,15 +1022,42 @@ static Box *make(Build *b, WebNode *n, Style *s) {
         else children(b, &f, n);
         pseudo(b, &f, n, PSEUDO_AFTER);
         finish_flow(&f);
+        if (s->orient != was) end_turn(b, outside, was);
         if (n->pseudo && n->pseudo->v[PSEUDO_FIRST_LETTER]) first_letter(b, x, n->pseudo->v[PSEUDO_FIRST_LETTER]);
         if (n->pseudo && n->pseudo->v[PSEUDO_FIRST_LINE]) {
             Box *l = x;
             while (l && !l->lines) l = l->first;
             if (l) l->first_line = n->pseudo->v[PSEUDO_FIRST_LINE];
         }
+        if (x->slices) split_columns(b, x);
     }
     leave(b, old);
     return x;
+}
+
+/* ---- equations ---------------------------------------------------------------------------------------------- */
+
+static void fill_token(void *user, Box *block, WebNode *n) {
+    Build *b = user;
+    Flow f = {0};
+    f.block = block;
+    pseudo(b, &f, n, PSEUDO_BEFORE);
+    children(b, &f, n);
+    pseudo(b, &f, n, PSEUDO_AFTER);
+    finish_flow(&f);
+}
+
+static void equation(Build *b, Flow *f, WebNode *n) {
+    MathBuild m = {b->d, b->orient, b, fill_token};
+    Box *v[256];
+    int k = web_math_tree(&m, n, v, K_COUNT(v));
+    for (int i = 0; i < k; i++) {
+        v[i]->link = b->link;
+        v[i]->atomic = 1;
+        if (i) add_inline(b, f, new_box(b, BOX_WBR, anon_style(b, v[i]->style, DISP_INLINE), n));
+        add_inline(b, f, v[i]);
+    }
+    f->line->has_content = 1;
 }
 
 static int has_edges(const Style *s) {
@@ -886,8 +1115,17 @@ static void inline_element(Build *b, Flow *f, WebNode *n, Style *s) {
         place(b, f, x);
         return;
     }
-    if (b->d->vertical && s->combine_upright && n->first) {
-        x = make(b, n, s);
+    if (s->orient != b->orient || (b->orient && b->orient != OR_CCW && s->combine_upright && n->first)) {
+        int turn = s->orient != b->orient;
+        Style *own = k_arena_alloc(&b->d->arena, sizeof(*own));
+        *own = *s;
+        if (turn) own->display = DISP_INLINE_BLOCK;
+        else own->text_orientation = TO_SIDEWAYS; /* the whole box is turned back */
+        x = make(b, n, own);
+        if (turn) {
+            place(b, f, x);
+            return;
+        }
         x->tcy = 1;
         place(b, f, x);
         return;
@@ -913,6 +1151,11 @@ static void element(Build *b, Flow *f, WebNode *n) {
     const WebNode *link = b->link;
     if (n->tag == TAG_a && web_attr(n, "href")) b->link = n;
     run_counters(b, n, s);
+    /* no inline box around it: its font is made for very tall lines */
+    if (n->tag == TAG_math && s->display == DISP_INLINE && s->position == POS_STATIC && !s->flt && s->orient == b->orient) {
+        equation(b, f, n);
+        goto done;
+    }
     switch (s->display) {
     case DISP_CONTENTS:
         pseudo(b, f, n, PSEUDO_BEFORE);
@@ -939,21 +1182,64 @@ static void element(Build *b, Flow *f, WebNode *n) {
         break;
     default: place(b, f, make(b, n, s));
     }
+    done:
     end_scope(b, n);
     b->link = link;
 }
 
 static void children(Build *b, Flow *f, WebNode *n) {
+    if (n->tag == TAG_math) {
+        equation(b, f, n);
+        return;
+    }
     for (WebNode *c = n->first; c; c = c->next) {
         if (c->name) element(b, f, c);
         else add_text(b, f, c->text, c->text_len, flow_style(f), n);
     }
 }
 
+/* Each <foreignObject> is a small page of its own. */
+static void foreign(Build *b) {
+    WebDoc *d = b->d;
+    for (WebNode *n = d->root; n; n = web_next_node(n, d->root)) {
+        if (!n->name || n->ns != WEB_NS_SVG || strcmp(n->name, "foreignobject") || !n->style || n->style->display == DISP_NONE) continue;
+        Style *s = k_arena_alloc(&d->arena, sizeof(*s));
+        *s = *n->style;
+        s->display = DISP_FLOW_ROOT;
+        s->position = POS_RELATIVE;
+        s->flt = FLOAT_NONE;
+        s->opacity = 1;
+        s->transform.n = s->filter.n = s->mask_image.n = 0; /* the drawing sees to these */
+        s->clip_path = NULL;
+        b->orient = OR_NONE;
+        Box *x = new_box(b, BOX_BLOCK, s, n);
+        x->bfc = x->positioned = x->stacking = 1;
+        n->box = x;
+        b->cb = b->sc = x;
+        Flow f = {0};
+        Saved outside;
+        int turn = web_orient(s->writing_mode);
+        f.block = turn ? turned_contents(b, x, web_oriented(&d->arena, s, turn), &outside) : x;
+        children(b, &f, n);
+        finish_flow(&f);
+        if (turn) end_turn(b, outside, OR_NONE);
+        K_PUSH(d->foreign, d->nforeign, d->cforeign, x);
+    }
+}
+
+void web_build_foreign(WebDoc *d) {
+    Build *b = k_alloc(sizeof(*b));
+    b->d = d;
+    foreign(b);
+    k_free(b->counters);
+    k_free(b);
+}
+
 void web_build_boxes(WebDoc *d) {
     Build *b = k_alloc(sizeof(*b)); /* the anonymous style cache is too big for the stack */
     b->d = d;
     Style *s = d->root->style;
+    b->orient = d->vertical;
     s->display = DISP_BLOCK;
     s->flt = FLOAT_NONE;
     s->position = POS_RELATIVE;
@@ -966,6 +1252,7 @@ void web_build_boxes(WebDoc *d) {
     children(b, &f, d->root);
     finish_flow(&f);
     d->pictures = b->images;
+    foreign(b);
     k_free(b->counters);
     k_free(b);
 }

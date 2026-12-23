@@ -7,21 +7,32 @@ typedef struct Frame {
     const struct Frame *up;
     const Slices *s;
     float x, y; /* of the columns' border box, in the outer frame */
+    const Box *turn; /* or of a box whose contents are turned */
 } Frame;
+
+static void turned(KMat m, float *x, float *y, float *w, float *h) {
+    KPt a = k_mat_apply(m, *x, *y), b = k_mat_apply(m, *x + *w, *y + *h);
+    *x = K_MIN(a.x, b.x);
+    *y = K_MIN(a.y, b.y);
+    *w = K_MAX(a.x, b.x) - *x;
+    *h = K_MAX(a.y, b.y) - *y;
+}
 
 static void to_page(const WebDoc *d, const Frame *f, float *x, float *y, float *w, float *h) {
     for (; f; f = f->up) {
-        int k = f->s->n > 1 ? K_CLAMP((int)((*y + 0.01f) / f->s->h), 0, f->s->n - 1) : 0;
-        *x += f->x + (float)(f->s->rtl ? -k : k) * (f->s->w + f->s->gap);
-        *y += f->y + f->s->y - (float)k * f->s->h;
+        if (f->turn) {
+            turned(web_turn_mat(f->turn), x, y, w, h);
+            *x += f->x;
+            *y += f->y;
+            continue;
+        }
+        Slice s = web_slice(f->s, web_slice_at(f->s, *y));
+        *x += f->x + s.x;
+        *y += f->y + s.y - s.from;
     }
     if (d->vertical) {
-        int k = K_MAX((int)((*y + 0.01f) / d->page_h), 0);
-        float lx = *x, ly = *y - (float)k * d->page_h, t = *w;
-        *x = d->view.width - d->view.margin_y - ly - *h;
-        *y = lx + (float)k * d->view.height;
-        *w = *h;
-        *h = t;
+        float from;
+        turned(web_strip_mat(d, web_strip_at(d, *y, *h), &from), x, y, w, h);
     }
 }
 
@@ -31,7 +42,7 @@ typedef struct Walk {
     WebLinkFn link;
     void *user;
     KBuf buf;
-    int stop, depth;
+    int stop, depth, joined; /* joined: more of the line follows after the equation we are in */
     float y0, y1;
     /* a link being gathered along a line */
     const WebNode *open;
@@ -123,13 +134,18 @@ static void lines(Walk *w, const Frame *f, const Box *b, float x, float y) {
             if (g->type == FRAG_BOX || s->visibility != VIS_VISIBLE) continue;
             if (g->type == FRAG_OBJECT) {
                 if (w->link && g->box->type == BOX_REPLACED) add_link(w, f, g->box->link, x + g->x, y + g->y, g->w, g->h);
-                else walk(w, f, g->box, x + g->box->x, y + g->box->y);
+                else {
+                    int more = g->box->type == BOX_MATH && i != last;
+                    w->joined += more;
+                    walk(w, f, g->box, x + g->box->x, y + g->box->y);
+                    w->joined -= more;
+                }
                 continue;
             }
             /* a height that suits selection: the font's, whatever the line height */
             float h = g->h, top = g->y - h * 0.8f;
             if (w->link) add_link(w, f, g->box->link, x + g->x, y + top, g->w, h);
-            else words(w, f, in, g, x, y, top, h, i == last);
+            else words(w, f, in, g, x, y, top, h, i == last && !w->joined);
         }
         if (w->link) flush_link(w, f);
     }
@@ -140,8 +156,8 @@ static void walk(Walk *w, const Frame *f, const Box *b, float x, float y) {
     if (w->stop || w->depth > WEB_MAX_NESTING || (b->style->visibility != VIS_VISIBLE && !b->first)) return;
     if (!f && !w->d->vertical && (y + b->ink[3] < w->y0 || y + b->ink[1] > w->y1)) return;
     w->depth++;
-    Frame in = {f, b->slices, x, y};
-    if (b->slices) {
+    Frame in = {f, b->slices, x, y, b->type == BOX_TURN ? b : NULL};
+    if (b->slices || in.turn) {
         f = &in;
         x = y = 0;
     }
@@ -154,7 +170,12 @@ static void walk(Walk *w, const Frame *f, const Box *b, float x, float y) {
         for (const Box *c = b->table->captions; c; c = c->next) walk(w, f, c, x + c->x, y + c->y);
     if (b->lines) lines(w, f, b, x, y);
     else
-        for (const Box *c = b->first; c && !w->stop; c = c->next) walk(w, f, c, x + c->x, y + c->y);
+        for (const Box *c = b->first; c && !w->stop; c = c->next) {
+            int more = b->type == BOX_MATH && c->next;
+            w->joined += more;
+            walk(w, f, c, x + c->x, y + c->y);
+            w->joined -= more;
+        }
     w->depth--;
 }
 
@@ -198,12 +219,12 @@ static float page_y(const WebDoc *d, const Box *b) {
     /* columns are resolved from the inside out */
     for (; q; q = q->parent) {
         if (q->slices) {
-            Frame f = {NULL, q->slices, 0, 0};
-            int k = f.s->n > 1 ? K_CLAMP((int)((y + 0.01f) / f.s->h), 0, f.s->n - 1) : 0;
-            if (q != b) y += f.s->y - (float)k * f.s->h, x += (float)k * (f.s->w + f.s->gap);
+            Slice s = web_slice(q->slices, web_slice_at(q->slices, y));
+            if (q != b) y += s.y - s.from, x += s.x;
         }
         x += q->x;
         y += q->y;
+        if (q->parent && q->parent->type == BOX_TURN) turned(web_turn_mat(q->parent), &x, &y, &w, &h);
     }
     to_page(d, NULL, &x, &y, &w, &h);
     return K_CLAMP(y, 0, d->height);

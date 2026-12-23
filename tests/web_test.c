@@ -5,6 +5,8 @@
  */
 #include "web/web.h"
 #include "kit/font.h"
+#include "web/layout/math.h"
+#include "web/text/text.h"
 #include "kit/io.h"
 
 #include <math.h>
@@ -399,6 +401,42 @@ static void cascade(void) {
         {"@supports (display:grid) and (not (display:nonsense)){p{%}}", "<p id=t>", 1},
         {"p{color:red;;{} ;@x;}p{%}", "<p id=t>", 1},
         {"/* } */ p{%}", "<p id=t>", 1},
+        /* :has() */
+        {"p:has(b){%}", "<p id=t><i><b>x</b></i>", 1},
+        {"p:has(> b){%}", "<p id=t><i><b>x</b></i>", 0},
+        {"p:has(+ h1){%}", "<p id=t></p><h1></h1>", 1},
+        {"p:has(+ h1){%}", "<p id=t></p><b></b><h1></h1>", 0},
+        {"p:has(~ h1 b){%}", "<p id=t></p><i></i><h1><b></b></h1>", 1},
+        {"div:has(> .a .b) p{%}", "<div><i class=a><b class=b></b></i><p id=t></div>", 1},
+        {"p:not(:has(img,b)){%}", "<p id=t><i>x</i>", 1},
+        {"p:has(b){%}.a{background:red}", "<p class=a id=t><b>x</b>", 0},
+        {"p:has(#none){background:red}p{%}", "<p id=t><b>x</b>", 1},
+        /* nesting */
+        {"div{color:red;p{%}}", "<div><p id=t></div>", 1},
+        {"div{& > p{%}}", "<div><b><p id=t></p></b></div>", 0},
+        {"div{> p{%}}", "<div><p id=t></div>", 1},
+        {".a{&.b{%}}", "<p class='a b' id=t>", 1},
+        {".a{.b &{%}}", "<div class=b><p class=a id=t></div>", 1},
+        {"p{b:hover{} ;%;i{color:red}}", "<p id=t>", 1},
+        {"p{@media (min-width:100px){%}}", "<p id=t>", 1},
+        {"p{@media (min-width:1000px){%}}", "<p id=t>", 0},
+        {"p{i{color:red} %}", "<p id=t>", 1},
+        {"#none,p{&{%}}p.a.b{background:red}", "<p class='a b' id=t>", 1}, /* & weighs as the heaviest of its list */
+        {"div{p{&.a{%}}}", "<div><p class=a id=t></div>", 1},
+        /* layers */
+        {"@layer x{#t{background:red}}p{%}", "<p id=t>", 1},
+        {"@layer x,y;@layer y{p{%}}@layer x{#t{background:red}}", "<p id=t>", 1},
+        {"@layer x{p{background:red}@layer in{#t{background:red}}p{%}}", "<p id=t>", 1},
+        {"@layer x{p{%!important}}#t{background:red!important}", "<p id=t>", 1},
+        {"@layer x.y{p{color:red}}@layer x{@layer y{p{background:red}}@layer z;}@layer x.z{p{%}}@layer x.y{#t{background:red}}", "<p id=t>", 1},
+        {"@layer x{p{%}}@layer y{p{background:revert-layer}}", "<p id=t>", 1},
+        {"p{%}@media print{@layer x{p{background:red}}}", "<p id=t>", 1},
+        /* scope */
+        /* the rest */
+        {"p:nth-child(2 of .a){%}", "<b></b><p class=a></p><i></i><p class=a id=t>", 1},
+        {"p:nth-child(2 of .a){%}", "<b></b><p class=a></p><p class=b id=t>", 0},
+        {"p{background:red;all:unset;display:block;%}", "<p id=t>", 1},
+        {"@supports selector(:has(b)) and (width:round(up,3px,2px)){p{%}}", "<p id=t>", 1},
     };
     for (int i = 0; i < K_COUNT(rules); i++) {
         KBuf b = {0};
@@ -425,6 +463,106 @@ static void cascade(void) {
         CHECK(is(&p, 0x040404, 0, 35, 400, 10));
         DONE;
     }
+    { /* ours and the element's own come back */
+        PAGE("<style>b{font-weight:revert}h1{margin:0;font-size:revert}div{display:inline}div{display:revert;height:5px;background:#010101}</style><div></div><h1>x</h1>");
+        CHECK(at(&p, 390, 2) == 0x010101 && at(&p, 390, 6) == 0xFFFFFF);
+        CHECK(word(&p, "x").h > 30);
+        DONE;
+    }
+    {
+        static const struct { const char *css; int w; } sizes[] = {
+            {"round(37px,10px)", 40}, {"round(down,37px,10px)", 30}, {"mod(37px,10px)", 7}, {"rem(-37px,10px) + 20px", 13},
+            {"100px*sin(90deg)", 100}, {"100px*cos(60deg)", 50}, {"10px*pow(2,3)", 80}, {"10px*sqrt(16)", 40}, {"hypot(30px,40px)", 50},
+            {"100px*sign(-3px) + 150px", 50}, {"abs(-20px)", 20}, {"100px*tan(atan(.5))", 50}, {"10px*exp(0)", 10}, {"10px*log(8,2)", 30},
+            {"100px*sin(pi/2)", 100}, {"min(50%,3em)", 60}, {"10px*(90deg/45deg)", 20}};
+        for (int i = 0; i < K_COUNT(sizes); i++) {
+            char html[200];
+            snprintf(html, sizeof(html), "<div style='height:10px;background:#010101;width:calc(%s)'></div>", sizes[i].css);
+            Page p = show(html);
+            checks++;
+            if (find(&p, 0x010101).w != sizes[i].w) bad++, printf("FAIL size %s is %d\n", sizes[i].css, find(&p, 0x010101).w);
+            DONE;
+        }
+    }
+    {
+        PAGE("<style>@counter-style a{system:cyclic;symbols:X Y;suffix:') ';prefix:'('}@counter-style n{system:numeric;symbols:o i;pad:4 o}"
+             "@counter-style r{system:additive;additive-symbols:5 V,1 I;range:1 8;fallback:n}@counter-style f{system:fixed 3;symbols:p q}"
+             "@counter-style e{system:extends decimal;negative:m;suffix:' '}ol{margin:0}</style>"
+             "<ol style='list-style:a'><li><li><li></ol><ol style='list-style:n' start=5><li></ol><ol style='list-style:r' start=8><li><li></ol>"
+             "<ol style='list-style:f' start=4><li><li></ol><ol style='list-style:e' start=-7><li></ol><ol style=\"list-style:symbols(alphabetic '*' '+')\" start=3><li></ol>");
+        CHECK(word(&p, "(X)").found && word(&p, "(Y)").found && word(&p, "oioi.").found && word(&p, "VIII.").found && word(&p, "ioio.").found == 0);
+        CHECK(word(&p, "ioo").found && word(&p, "q.").found && word(&p, "5.").found && word(&p, "m7").found && word(&p, "**").found);
+        DONE;
+    }
+    { /* boxes across the columns, however deep; positioned boxes stay in theirs */
+        PAGE("<style>i{display:block;break-inside:avoid;height:20px;width:30px}</style><div style='columns:2;column-gap:0'>"
+             "<i style='background:#010101'></i><i style='background:#020202;position:relative'></i>"
+             "<section style='border-left:4px solid #0a0a0a;padding-top:6px'><i style='background:#030303'></i><h1 style='column-span:all;margin:0;height:10px;background:#040404'></h1>"
+             "<i style='background:#050505'></i><i style='background:#060606'></i></section></div>");
+        CHECK(is(&p, 0x010101, 0, 0, 30, 20) && is(&p, 0x020202, 0, 20, 30, 20));
+        CHECK(is(&p, 0x030303, 204, 6, 30, 20));
+        CHECK(is(&p, 0x040404, 0, 40, 400, 10));
+        CHECK(is(&p, 0x050505, 4, 50, 30, 20) && is(&p, 0x060606, 204, 50, 30, 20));
+        DONE;
+    }
+    { /* filling and balancing a given height; from right to left */
+        PAGE("<style>i{display:block;break-inside:avoid;height:20px;width:30px}div{columns:2;column-gap:0;height:60px}</style>"
+             "<div style='column-fill:auto'><i></i><i></i><i></i><i style='background:#010101'></i></div><div><i></i><i></i><i style='background:#020202'></i><i></i></div>"
+             "<div dir=rtl style='height:auto'><i style='background:#030303'></i><i style='background:#040404'></i></div>");
+        CHECK(is(&p, 0x010101, 200, 0, 30, 20) && is(&p, 0x020202, 200, 60, 30, 20));
+        CHECK(is(&p, 0x030303, 370, 120, 30, 20) && is(&p, 0x040404, 170, 120, 30, 20));
+        DONE;
+    }
+    { /* columns that go on over several pages */
+        WebView v = plain_view(400);
+        v.page_height = 100;
+        Page p = show_with("<style>i{display:block;break-inside:avoid;height:30px;width:30px}</style><p style='height:40px;margin:0'></p><div style='columns:2;column-gap:0'><i></i><i style='background:#010101'></i>"
+                           "<i></i><i></i><i style='background:#020202'></i><i></i><i style='background:#030303'></i></div><b style='background:#040404;display:block;height:9px'></b>", &v);
+        CHECK(is(&p, 0x010101, 0, 70, 30, 30) || is(&p, 0x010101, 200, 40, 30, 30));
+        CHECK(is(&p, 0x020202, 0, 100, 30, 30) && is(&p, 0x030303, 200, 100, 30, 30));
+        CHECK(is(&p, 0x040404, 0, 160, 400, 9));
+        DONE;
+    }
+    { /* embeddings, isolates and logical sides */
+        PAGE("<style>p{margin:0}</style><p>a <bdo dir=rtl>bcd</bdo> e<p dir=rtl>\xD7\x91 <span>123</span>.<p>x <bdi>\xD7\x90 1</bdi>, 2<p>\xE2\x80\xAE" "fgh\xE2\x80\xAC"
+             "<div dir=rtl style='border-inline-start:9px solid #c01122;margin-inline:20px 40px;height:5px'></div>"
+             "<div dir=auto style='padding-inline-start:30px;height:5px'>\xD7\x90<b style='float:right;width:5px;height:5px;background:#22c011'></b></div>");
+        CHECK(word(&p, "\xD7\x91").x > word(&p, "123").x && word(&p, "a").x < word(&p, "bcd").x);
+        CHECK(is(&p, 0xC01122, 371, 96, 9, 5));
+        CHECK(is(&p, 0x22C011, 365, 101, 5, 5));
+        CHECK(word(&p, ", ").x > word(&p, "x").x + 10 && word(&p, "2").x > word(&p, "x").x);
+        DONE;
+    }
+    { /* shaping: letters that join are narrower, marks take no room, vowels move */
+        PAGE("<style>p{margin:0;font:40px 'Segoe UI';float:left;clear:left}.n{font-family:'Nirmala UI'}.t{font-family:'Leelawadee UI'}</style>"
+             "<p id=a style='background:#010055'>\xD8\xA8\xD8\xA8\xD8\xA8<p id=b style='background:#020055'>\xD8\xA8\xE2\x80\x8C\xD8\xA8\xE2\x80\x8C\xD8\xA8<p style='background:#030055'>\xD8\xA8\xD9\x8E\xD8\xA8\xD9\x90\xD8\xA8\xD9\x8F"
+             "<p class=n style='background:#040055'>\xE0\xA4\x95\xE0\xA5\x8D\xE0\xA4\xB7\xE0\xA4\xBF<p class=n style='background:#050055'>\xE0\xA4\x95\xE0\xA4\xB7<p style='background:#060055'>e\xCC\x81<p style='background:#070055'>\xC3\xA9");
+        int w[8];
+        for (int i = 1; i < 8; i++) w[i] = find(&p, (u32)i << 16 | 0x55).w;
+        CHECK(w[1] && w[1] < w[2] * 0.95f);
+        CHECK(abs(w[3] - w[1]) <= 1);
+        CHECK(w[4] && w[4] < w[5]); /* a conjunct and its vowel against two letters */
+        CHECK(w[6] && w[6] == w[7]);
+        DONE;
+    }
+    { /* Thai has no spaces, and lines still end between words */
+        PAGE("<div style=\"width:120px;font:20px 'Leelawadee UI'\">\xE0\xB8\xA0\xE0\xB8\xB2\xE0\xB8\xA9\xE0\xB8\xB2\xE0\xB9\x84\xE0\xB8\x97\xE0\xB8\xA2\xE0\xB9\x80\xE0\xB8\x9B\xE0\xB9\x87\xE0\xB8\x99"
+             "\xE0\xB8\xA0\xE0\xB8\xB2\xE0\xB8\xA9\xE0\xB8\xB2\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88\xE0\xB8\xA1\xE0\xB8\xB5</div>");
+        CHECK(word(&p, "").lines >= 2 && word(&p, "\xE0").w <= 120);
+        DONE;
+    }
+    { /* automatic hyphens: rules for Spanish, patterns for the rest */
+        u32 w[] = {'t', 'r', 'a', 'n', 's', 'p', 'o', 'r', 't', 'a', 'r'}, e[] = {'h', 'y', 'p', 'h', 'e', 'n'};
+        CHECK(web_hyphens("es", w, 11) == (1 << 5 | 1 << 8)); /* trans-por-tar */
+        CHECK(web_hyphens("xx", e, 6) == 0);
+        static const char pat[] = "% comment\n\\patterns{hy3ph he2n hena4 hen5at}\n\\hyphenation{ta-ble}";
+        web_hyphen_patterns("qq", pat, sizeof(pat) - 1);
+        u32 t[] = {'t', 'a', 'b', 'l', 'e'};
+        CHECK(web_hyphens("qq-us", e, 6) == 1 << 2 && web_hyphens("qq", t, 5) == 1 << 2);
+        PAGE("<p lang=es style='width:90px;hyphens:auto;background:#22c011'>transportar transportar</p><p style='width:90px;hyphens:auto'>transportar</p>");
+        CHECK(find(&p, 0x22C011).h == 72 && reads(&p, "transportar transportar|transportar|")); /* cut, but still one word to search for */
+        DONE;
+    }
     { /* a sheet that imports itself through another */
         PAGE("<link rel=stylesheet href=extra.css><div class=imported></div>");
         CHECK(is(&p, 0x010203, 0, 0, 33, 5));
@@ -433,7 +571,12 @@ static void cascade(void) {
     {
         static const struct { const char *css; u32 rgb; } colors[] = {
             {"rgb(1 2 3)", 0x010203}, {"rgba(1,2,3,1)", 0x010203}, {"#123", 0x112233}, {"rebeccapurple", 0x663399},
-            {"hsl(120,100%,25%)", 0x008000}, {"hwb(0 0% 0%)", 0xFF0000}, {"rgb(0 0 0/50%)", 0x7F7F7F}, {"color(nonsense)", 0xFFFFFF}};
+            {"hsl(120,100%,25%)", 0x008000}, {"hwb(0 0% 0%)", 0xFF0000}, {"rgb(0 0 0/50%)", 0x7F7F7F}, {"color(nonsense)", 0xFFFFFF},
+            {"color-mix(in srgb,red,blue)", 0x800080}, {"color-mix(in srgb,red 25%,blue)", 0x4000BF}, {"color-mix(in oklab,white,black)", 0x636363},
+            {"color-mix(in hsl,red,lime)", 0xFFFF00}, {"color-mix(in hsl longer hue,red,lime)", 0x0000FF}, {"color-mix(in srgb,red 50%,transparent)", 0xFF7F7F},
+            {"light-dark(#010203,red)", 0x010203}, {"color(srgb 1 .5 0)", 0xFF8000}, {"color(display-p3 1 1 1)", 0xFFFFFF},
+            {"color(srgb-linear .5 .5 .5)", 0xBCBCBC}, {"color(xyz .4124 .2126 .0193)", 0xFF0000}, {"color(prophoto-rgb 1 1 1)", 0xFFFFFF},
+            {"color(rec2020 .5 .5 .5)", 0x8B8B8B}};
         for (int i = 0; i < K_COUNT(colors); i++) {
             char html[200];
             snprintf(html, sizeof(html), "<div style='height:10px;background:%s'></div>", colors[i].css);
@@ -488,6 +631,13 @@ static void pictures(void) {
         v.bg = 0xFF101010;
         Page p = show_with("<div style='background:#fff;height:30px'></div><div style='border-top:10px solid #000'></div>", &v);
         CHECK((at(&p, 5, 5) & 255) < 80 && (at(&p, 5, 35) & 255) > 150);
+        DONE;
+        /* a drawing with a ground of its own is left as it is, one in ink or on white is not */
+#define DRAWING(ground) "<svg style='display:block' width=40 height=20 viewBox='0 0 40 20'><title>t</title>" ground "<rect width=10 height=10 /></svg>"
+        p = show_with(DRAWING("<g><rect width='100%' height=20 fill='#24424a'/></g>") DRAWING("") DRAWING("<rect width=40 height=20 fill=white />")
+                      "<p style='margin:0;height:9px;background:#000'></p>", &v);
+        CHECK(at(&p, 30, 10) == 0x24424A && at(&p, 5, 5) == 0);
+        CHECK((at(&p, 5, 25) & 255) > 150 && (at(&p, 5, 45) & 255) > 150 && (at(&p, 30, 50) & 255) < 80 && (at(&p, 5, 65) & 255) > 150);
         DONE;
     }
 }
@@ -600,6 +750,9 @@ static void structure(void) {
     }
 }
 
+#include "web_effects.h"
+#include "web_math.h"
+
 /* ---- hostile input --------------------------------------------------------------------------------------- */
 
 static u32 seed = 20250101;
@@ -610,9 +763,32 @@ static u32 rnd(u32 n) {
     return seed % n;
 }
 
+static void repaired(void) {
+    static const struct { const char *in, *bold; } v[] = { /* what is inside <b>, in order */
+        {"<p><b>x</p><p>y</b>z</p>", "xy"}, {"<b>1<p>2</b>3</p>4", "12"}, {"<b>1<i>2</b>3</i>4", "12"},
+        {"<table><tr><td><b>x<td>y</table>z", "x"}, {"<b><table><tr><td>x</b>y</table>z</b>w", "xyz"}, {"<b><b><b><b>1<p>2</p>3", "123"},
+        {"<div><b>1</div>2</b>3", "12"}, {"<b>1<i><u><p>2</b>3</p>", "12"}};
+    for (int i = 0; i < K_COUNT(v); i++) {
+        KArena a = {0};
+        KBuf got = {0};
+        WebNode *root = web_parse_html(&a, v[i].in, strlen(v[i].in));
+        for (WebNode *n = root; n; n = web_next_node(n, root))
+            for (const WebNode *q = n; q && !n->name; q = q->parent)
+                if (q->name && !strcmp(q->name, "b")) {
+                    k_buf_append(&got, n->text, n->text_len);
+                    break;
+                }
+        checks++;
+        if (strcmp(k_buf_cstr(&got), v[i].bold)) bad++, printf("FAIL %s: bold is \"%s\"\n", v[i].in, k_buf_cstr(&got));
+        k_buf_free(&got);
+        k_arena_free(&a);
+    }
+}
+
 static void nesting(void) {
     static const char *const units[] = {"<div>", "<b>", "<table><tr><td>", "<ul><li>", "<ruby>", "<div style='display:flex'>", "<div style='float:left'>",
-                                        "<div style='columns:2'>", "<svg><g>", "<span style='display:inline-block'>", "<div style='position:absolute'>", "<div style='display:grid'>", "<div style='display:flex;flex-direction:column'>a", "<div style='display:grid'>a"};
+                                        "<div style='columns:2'>", "<svg><g>", "<span style='display:inline-block'>", "<div style='position:absolute'>", "<div style='display:grid'>", "<div style='display:flex;flex-direction:column'>a", "<div style='display:grid'>a",
+                                        "<b><p>", "<a><i></a>", "<ruby>a<rtc>b"};
     for (int i = 0; i < K_COUNT(units); i++) {
         KBuf b = {0};
         for (int k = 0; k < 20000; k++) k_buf_str(&b, units[i]);
@@ -654,11 +830,22 @@ static void fuzz(int rounds) {
         "<div style='writing-mode:vertical-rl;height:50px'>\xE7\xB8\xA6\xE6\x9B\xB8</div>", "<div style='transform:rotate(30deg) scale(0);opacity:.5;border-radius:9px'>t</div>",
         "<div style='background:radial-gradient(circle at 10% 0,red,blue 50%,lime),url(dot.svg) space;padding:9px'>bg</div>", "<!-- c --><![CDATA[x]]>&#0;&#x110000;&notit;",
         "<p style='width:calc(1px/0);height:-5px;margin:1e30px;line-height:1e20'>big</p>", "<table style='border-collapse:collapse;width:100%'><caption>c<col span=1000><td style='border:9px double'>"};
+    static const char *const more[] = {
+        "<style>div{&:has(> p,~ b){color:red}@layer a.b{p{top:1px}}:scope{left:0}& i{all:revert}}@layer c;@import 'x' layer(d);</style>",
+        "<style>p:nth-child(2n of .a,b){order:1}@container (width>9px){p{top:1px}}@scope (p){b{top:1px}}</style>",
+        "<style>@counter-style q{system:additive;additive-symbols:9 a,1 b;range:2 7,infinite 0;pad:9 z;fallback:q;negative:( )}ol{list-style:q}</style>",
+        "<p style='width:round(up,mod(9px,4px),2px);rotate:1deg;color:color-mix(in oklch longer hue,red 20%,light-dark(blue,#fff0));height:calc(1px*atan2(1,0)/1deg)'>m</p>",
+        "<p style=\"font-family:'Nirmala UI'\">\xE0\xA4\xB0\xE0\xA5\x8D\xE0\xA4\x95\xE0\xA4\xBF\xE0\xA6\x95\xE0\xA7\x8D\xE0\xA6\xB7\xE0\xA7\x8C\xE0\xB5\x8A\xE0\xB4\x95\xE0\xB5\x8D\xE0\xB4\xB0\xE2\x80\x8D\xE0\xA5\x8D</p>",
+        "<p lang=ur dir=auto>\xD9\x84\xD8\xA7\xD9\x91\xD9\x8E \xE2\x80\xAB(\xD7\xA9\xD7\xB8\xD7\x81) 12-3%\xE2\x81\xA8 a\xE2\x80\xAC</p><bdo dir=rtl>]x[<bdi>1</bdo></bdi>",
+        "<p lang=es style='hyphens:auto;width:9px;font-variant:small-caps oldstyle-nums;font-feature-settings:\"ss01\" 2,\"liga\" off'>transporte \xE0\xB8\x81\xE0\xB9\x89\xE0\xB8\xB3\xE1\x9E\x80\xE1\x9F\x92\xE1\x9E\x9A\xE1\x9E\xBE\xE1\x80\x84\xE1\x80\xBA\xE1\x80\xB9\xE1\x80\x82</p>"};
     static const char junk[] = "<>/='\"{};:()&#!-%,.*+ \n\t0123456789eapx\xFF\xC3\x80\xF0";
     int laid = 0;
     for (int r = 0; r < rounds; r++) {
         KBuf b = {0};
-        for (int k = 3 + (int)rnd(6); k > 0; k--) k_buf_str(&b, bits[rnd(K_COUNT(bits))]);
+        for (int k = 3 + (int)rnd(6); k > 0; k--) {
+            u32 i = rnd(K_COUNT(bits) + K_COUNT(more) + K_COUNT(effect_bits) + K_COUNT(math_bits)), m = i - K_COUNT(bits), e = m - K_COUNT(more);
+            k_buf_str(&b, i < K_COUNT(bits) ? bits[i] : m < K_COUNT(more) ? more[m] : e < K_COUNT(effect_bits) ? effect_bits[e] : math_bits[e - K_COUNT(effect_bits)]);
+        }
         for (int k = (int)rnd(14); k > 0 && b.len > 20; k--) {
             size_t i = rnd((u32)b.len);
             switch (rnd(4)) {
@@ -710,6 +897,13 @@ int main(int argc, char **argv) {
     pages();
     preferences();
     structure();
+    shapes();
+    painted_effects();
+    drawings();
+    repaired();
+    grids();
+    directions();
+    equations();
     nesting();
     fuzz(argc > 1 ? atoi(argv[1]) : 1500);
     printf("%d checks, %d failed\n", checks, bad);

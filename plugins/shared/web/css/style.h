@@ -30,6 +30,8 @@ static inline float css_px(CssLen l, float basis) {
 static inline int css_is_len(CssLen l) { return l.kind == L_LEN || l.kind == L_CALC; }
 static inline int css_has_pct(CssLen l) { return l.pct != 0 || l.kind == L_CALC; }
 
+typedef struct CssPair { CssLen v[2]; } CssPair; /* position or size of a background, corner */
+
 typedef struct CssColor {
     u32 v;       /* 0xAARRGGBB, not premultiplied */
     u32 current; /* currentColor */
@@ -53,9 +55,36 @@ typedef struct CssImage {
     const CssStop *stops;
     int nstops;
     const char *url;
+    float focus[3];   /* radial, in SVG: centre and radius of the first circle, from the centre and in radii of the last */
 } CssImage;
 enum { IMG_NONE, IMG_URL, IMG_LINEAR, IMG_RADIAL, IMG_CONIC };
 enum { EXTENT_FARTHEST_CORNER, EXTENT_CLOSEST_SIDE, EXTENT_FARTHEST_SIDE, EXTENT_CLOSEST_CORNER, EXTENT_SIZE };
+
+/* clip-path, shape-outside. The numbers depend on the kind: sides or edges of a
+ * rectangle; radii and centre of an ellipse; points of a polygon. */
+typedef struct CssShape {
+    u8 kind, box, evenodd, round;
+    CssLen v[4];
+    CssPair radius[4];
+    const CssLen *pts;
+    int n;
+    const char *url;           /* path data, or address of a <clipPath> */
+    const CssImage *image;
+} CssShape;
+enum { SHAPE_NONE, SHAPE_BOX, SHAPE_INSET, SHAPE_RECT, SHAPE_XYWH, SHAPE_CIRCLE, SHAPE_ELLIPSE, SHAPE_POLYGON, SHAPE_PATH, SHAPE_URL,
+       SHAPE_IMAGE };
+enum { REF_MARGIN, REF_BORDER, REF_PADDING, REF_CONTENT, REF_FILL, REF_STROKE, REF_VIEW };
+
+typedef struct CssFilter {
+    u8 op;                     /* FILTER_* */
+    float v, x, y;
+    CssColor color;
+    const char *url;
+} CssFilter;
+enum { FILTER_URL, FILTER_BLUR, FILTER_BRIGHTNESS, FILTER_CONTRAST, FILTER_SHADOW, FILTER_GRAY, FILTER_HUE, FILTER_INVERT,
+       FILTER_OPACITY, FILTER_SATURATE, FILTER_SEPIA };
+
+typedef struct CssSides { CssLen v[4]; u8 fill; } CssSides; /* L_FR = a bare number */
 
 typedef struct CssShadow {
     float x, y, blur, spread;
@@ -69,16 +98,21 @@ typedef struct CssTransform {
     float m[4];
 } CssTransform;
 
+typedef struct CssListType {
+    int type;
+    const char *string;                     /* LS_STRING, LS_NAMED */
+    const struct CssCounterStyle *symbols;  /* LS_SYMBOLS */
+} CssListType;
+
 typedef struct CssContent {
     u8 kind; /* CONTENT_* */
     const char *s, *sep;
-    int list_style;
+    CssListType list;
 } CssContent;
 enum { CONTENT_STRING, CONTENT_ATTR, CONTENT_COUNTER, CONTENT_COUNTERS, CONTENT_OPEN_QUOTE, CONTENT_CLOSE_QUOTE,
        CONTENT_NO_QUOTE, CONTENT_IMAGE };
 
 typedef struct CssCounter { const char *name; int value; } CssCounter;
-typedef struct CssPair { CssLen v[2]; } CssPair; /* background position or size */
 typedef struct CssRepeat { u8 x, y; } CssRepeat;
 enum { REPEAT, NO_REPEAT, REPEAT_SPACE, REPEAT_ROUND };
 
@@ -98,10 +132,10 @@ typedef struct CssPaint {
 typedef struct CssIndent { CssLen len; u8 hanging, each; } CssIndent;
 typedef struct CssVAlign { CssLen len; u8 kw; } CssVAlign; /* len when kw is VA_LEN */
 typedef struct CssZ { int z, is_auto; } CssZ;
-typedef struct CssListType { int type; const char *string; } CssListType;
 typedef struct CssEmphasis { const char *string; u8 kind, open; } CssEmphasis;
 
 typedef struct CssTab { float at; u8 align; char leader; u8 pad[2]; } CssTab; /* -rida-tab-stops */
+typedef struct CssFeature { u32 tag; int value; } CssFeature; /* font-feature-settings */
 
 /* ---- keyword values, in the order of the tables in props.c ---- */
 
@@ -124,9 +158,10 @@ enum { OW_NORMAL, OW_BREAK_WORD, OW_ANYWHERE };
 enum { WB_NORMAL, WB_BREAK_ALL, WB_KEEP_ALL, WB_BREAK_WORD };
 enum { HY_MANUAL, HY_NONE, HY_AUTO };
 enum { DIR_LTR, DIR_RTL };
-enum { WM_HORIZONTAL, WM_VERTICAL_RL, WM_VERTICAL_LR };
+enum { WM_HORIZONTAL, WM_VERTICAL_RL, WM_VERTICAL_LR, WM_SIDEWAYS_RL, WM_SIDEWAYS_LR };
+enum { OR_NONE, OR_RL, OR_LR, OR_CCW }; /* how a box is laid out: see layout/turn.c */
 enum { TO_MIXED, TO_UPRIGHT, TO_SIDEWAYS };
-enum { CAPS_NORMAL, CAPS_SMALL, CAPS_ALL_SMALL };
+enum { CAPS_NORMAL, CAPS_SMALL, CAPS_ALL_SMALL, CAPS_PETITE, CAPS_ALL_PETITE, CAPS_UNICASE, CAPS_TITLING };
 enum { COLLAPSE_SEPARATE, COLLAPSE_COLLAPSE };
 enum { VA_BASELINE, VA_SUB, VA_SUPER, VA_TOP, VA_TEXT_TOP, VA_MIDDLE, VA_BOTTOM, VA_TEXT_BOTTOM, VA_LEN };
 enum { BRK_AUTO, BRK_AVOID, BRK_ALWAYS, BRK_LEFT, BRK_RIGHT, BRK_COLUMN };
@@ -141,7 +176,7 @@ enum { UB_NORMAL, UB_EMBED, UB_ISOLATE, UB_OVERRIDE, UB_ISOLATE_OVERRIDE, UB_PLA
 enum { LS_NONE, LS_DISC, LS_CIRCLE, LS_SQUARE, LS_DECIMAL, LS_DECIMAL_ZERO, LS_LOWER_ROMAN, LS_UPPER_ROMAN, LS_LOWER_ALPHA,
        LS_UPPER_ALPHA, LS_LOWER_GREEK, LS_HIRAGANA, LS_KATAKANA, LS_HIRAGANA_IROHA, LS_KATAKANA_IROHA, LS_CJK, LS_CJK_EARTHLY,
        LS_CJK_HEAVENLY, LS_KOREAN_HANGUL, LS_SIMP_CHINESE, LS_ARMENIAN, LS_GEORGIAN, LS_HEBREW, LS_ARABIC_INDIC,
-       LS_DISCLOSURE_CLOSED, LS_DISCLOSURE_OPEN, LS_STRING };
+       LS_DISCLOSURE_CLOSED, LS_DISCLOSURE_OPEN, LS_STRING, LS_NAMED /* @counter-style */, LS_SYMBOLS };
 enum { BX_BORDER, BX_PADDING, BX_CONTENT, BX_TEXT };
 enum { EM_NONE, EM_DOT, EM_CIRCLE, EM_DOUBLE_CIRCLE, EM_TRIANGLE, EM_SESAME, EM_STRING };
 
@@ -159,7 +194,10 @@ typedef struct Style {
     CssList font_family;      /* const char * */
     float font_size;
     int font_weight;
-    u8 font_italic, font_caps, font_kerning, no_liga;
+    u8 font_italic, font_caps, font_kerning, no_liga; /* no_liga: bits of k_ligatures */
+    u8 var_numeric, var_position;
+    u16 var_east_asian;       /* bits, in the order of their keywords */
+    CssList font_features;    /* CssFeature */
     CssColor color, text_fill;
     CssLen line_height;       /* L_NORMAL, L_FR = factor of the font size, or pixels */
     float line_factor;        /* -rida-line-factor: multiplies a normal line height */
@@ -169,7 +207,7 @@ typedef struct Style {
     u8 text_align, text_align_last, text_transform, white_space, overflow_wrap, word_break, line_strict, hyphens;
     u8 direction, writing_mode, text_orientation, combine_upright;
     u8 visibility, list_inside, border_collapse, caption_bottom, empty_cells_hide, ruby_under;
-    u8 emphasis_under;
+    u8 emphasis_under, math_variant; /* math_variant: no property, see layout/mathtree.c */
     CssEmphasis text_emphasis;
     CssColor emphasis_color;
     CssListType list_type;
@@ -185,6 +223,8 @@ typedef struct Style {
     float fill_opacity, stroke_opacity, miter;
     CssLen stroke_width, dash_offset;
     CssList dash;             /* CssLen */
+    const char *marker[3];    /* start, mid, end */
+    u8 stroke_first, dominant_baseline, filter_srgb;
     char inherited_end;
 
     /* ---- not inherited ---- */
@@ -230,10 +270,21 @@ typedef struct Style {
     CssGridLine grid_line[4]; /* row-start, column-start, row-end, column-end */
     float initial_letter;
     /* SVG */
-    CssColor stop_color;
-    float stop_opacity;
-    const char *clip_path, *mask;
-    u8 turned;                /* sides already renamed for vertical text (doc.c) */
+    CssColor stop_color, flood_color;
+    float stop_opacity, flood_opacity;
+    CssVAlign baseline_shift;
+    u8 fixed_stroke, mask_alpha, transform_fill_box;
+    const CssShape *clip_path, *shape_outside;
+    CssLen shape_margin;
+    float shape_threshold;
+    CssList filter;           /* CssFilter */
+    CssList mask_image, mask_pos, mask_size, mask_repeat, mask_origin, mask_clip; /* as those of the background */
+    u8 mask_mode, mask_composite;
+    CssList border_image;     /* CssImage */
+    const CssSides *bi_slice, *bi_width, *bi_outset;
+    CssRepeat bi_repeat;
+    u8 turned, orient;        /* OR_*: the sides above were renamed for vertical text (layout/turn.c) */
+    const struct Style *upright; /* as it was before, for painting; NULL = this one */
 } Style;
 
 typedef struct Pseudos {

@@ -6,12 +6,19 @@
  */
 #include "web/dom/dom.h"
 
+#define MAX_FORMATS 24
+/* An open <b>, <i>, <a>... It goes on in the next paragraph if the one it was
+ * opened in ends first. `cell`: what it cannot get out of. */
+typedef struct Format { WebNode *n; const WebNode *cell; } Format;
+
 typedef struct Parser {
     KArena *a;
     const char *p, *end;
     int xml;
     WebNode *html, *head, *body, *cur;
     int depth, over; /* `over`: open elements beyond the depth limit */
+    Format format[MAX_FORMATS];
+    int nformat;
 } Parser;
 
 static int is_space(int c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'; }
@@ -36,8 +43,16 @@ static WebNode *element(Parser *ps, const char *name) {
     return n;
 }
 
+/* HTML starts again inside these. */
+static int is_island(const WebNode *n) {
+    static const char *const tokens[] = {"mtext", "mi", "mn", "mo", "ms"};
+    for (int i = 0; i < K_COUNT(tokens) && n->ns == WEB_NS_MATH; i++)
+        if (!strcmp(n->name, tokens[i])) return 1;
+    return n->hash == web_name_hash("foreignobject", 13);
+}
+
 static void push(Parser *ps, WebNode *n) {
-    if (ps->cur->ns && ps->cur->hash != web_name_hash("foreignobject", 13)) n->ns = ps->cur->ns;
+    if (ps->cur->ns && !is_island(ps->cur)) n->ns = ps->cur->ns;
     if (n->tag == TAG_svg) n->ns = WEB_NS_SVG;
     if (n->tag == TAG_math) n->ns = WEB_NS_MATH;
     /* <title>, <a>, <style>... inside SVG keep their id; <image> is <img> in HTML */
@@ -61,6 +76,126 @@ static void pop(Parser *ps) {
 static void pop_through(Parser *ps, const WebNode *n) {
     while (ps->cur != n && ps->cur != ps->html) pop(ps);
     pop(ps);
+}
+
+/* ---- formatting that outlives its paragraph (HTML only) ------------------------ */
+
+static int is_format(const WebNode *n) {
+    static const char *const names[] = {"a", "b", "i", "u", "em", "tt", "big", "code", "font", "nobr", "small", "strike", "strong", "s"};
+    for (int i = 0; i < K_COUNT(names); i++)
+        if (n->name[0] == names[i][0] && !strcmp(n->name, names[i])) return n->ns == WEB_NS_HTML;
+    return 0;
+}
+
+static const WebNode *cell_of(const WebNode *n) {
+    for (; n; n = n->parent)
+        if (n->tag == TAG_td || n->tag == TAG_th || n->tag == TAG_caption || n->tag == TAG_object || n->tag == TAG_button || n->ns) return n;
+    return NULL;
+}
+
+static int holds(const WebNode *up, const WebNode *n) {
+    while (n && n != up) n = n->parent;
+    return n != NULL;
+}
+
+static void forget(Parser *ps, int i) {
+    memmove(&ps->format[i], &ps->format[i + 1], (size_t)(--ps->nformat - i) * sizeof(Format));
+}
+
+static WebNode *copy_of(Parser *ps, const WebNode *n) {
+    WebNode *c = k_arena_alloc(ps->a, sizeof(*c));
+    *c = *n;
+    c->parent = c->first = c->last = c->prev = c->next = NULL;
+    c->id = NULL;
+    return c;
+}
+
+/* Opens again what should still be open here. */
+static void reopen(Parser *ps) {
+    int i = ps->nformat;
+    if (!i || ps->over || holds(ps->format[i - 1].n, ps->cur)) return;
+    const WebNode *cell = cell_of(ps->cur);
+    while (ps->nformat && ps->format[ps->nformat - 1].cell && !holds(ps->format[ps->nformat - 1].cell, ps->cur)) ps->nformat--;
+    for (i = ps->nformat; i > 0 && ps->format[i - 1].cell == cell && !holds(ps->format[i - 1].n, ps->cur);) i--;
+    for (; i < ps->nformat && ps->depth < WEB_MAX_DEPTH; i++) push(ps, ps->format[i].n = copy_of(ps, ps->format[i].n));
+}
+
+static void remember(Parser *ps, WebNode *n) {
+    int same = 0;
+    for (int i = ps->nformat; i-- > 0;) { /* three alike are enough */
+        const WebNode *q = ps->format[i].n;
+        if (q->hash != n->hash || q->nattrs != n->nattrs || (n->nattrs && strcmp(q->attrs[0].value, n->attrs[0].value))) continue;
+        if (++same == 3) forget(ps, i);
+    }
+    if (ps->nformat == MAX_FORMATS) forget(ps, 0);
+    ps->format[ps->nformat].n = n;
+    ps->format[ps->nformat++].cell = cell_of(n->parent);
+}
+
+static void detach(WebNode *n) {
+    if (n->prev) n->prev->next = n->next;
+    else n->parent->first = n->next;
+    if (n->next) n->next->prev = n->prev;
+    else n->parent->last = n->prev;
+    n->prev = n->next = n->parent = NULL;
+}
+
+static int is_block(int tag);
+
+static int format_at(const Parser *ps, const WebNode *n) {
+    for (int i = 0; i < ps->nformat; i++)
+        if (ps->format[i].n == n) return i;
+    return -1;
+}
+
+/* </b> with a paragraph still open inside: the paragraph gets out of the <b>,
+ * and what it already had goes in a <b> of its own. 0 if nothing like that is open. */
+static int close_format(Parser *ps, const char *name) {
+    for (int turn = 0; turn < 8; turn++) {
+        int at = ps->nformat;
+        while (at-- > 0 && strcmp(ps->format[at].n->name, name)) {}
+        if (at < 0) return turn > 0;
+        WebNode *f = ps->format[at].n, *block = NULL;
+        if (!holds(f, ps->cur)) {
+            forget(ps, at);
+            return 1;
+        }
+        if (cell_of(ps->cur) != ps->format[at].cell) return 1; /* opened outside of the cell */
+        for (WebNode *n = ps->cur; n != f; n = n->parent)
+            if (is_block(n->tag)) block = n;
+        if (!block) {
+            pop_through(ps, f);
+            forget(ps, at);
+            return 1;
+        }
+        WebNode *last = block, *above = f->parent;
+        for (WebNode *n = block->parent, *up; n != f; n = up) {
+            up = n->parent;
+            int k = format_at(ps, n);
+            if (k < 0) continue;
+            WebNode *c = ps->format[k].n = copy_of(ps, n);
+            detach(last);
+            append(c, last);
+            append(f, last = c);
+        }
+        detach(last);
+        append(above, last);
+        WebNode *own = copy_of(ps, f);
+        own->first = block->first;
+        own->last = block->last;
+        for (WebNode *c = own->first; c; c = c->next) c->parent = own;
+        block->first = block->last = NULL;
+        append(block, own);
+        if (ps->cur == block) {
+            forget(ps, at); /* closed: nothing else is open in the block */
+        } else {
+            ps->format[at].n = own;
+        }
+        ps->depth = 0;
+        for (const WebNode *n = ps->cur; n; n = n->parent) ps->depth++;
+        if (ps->cur == block) return 1;
+    }
+    return 1;
 }
 
 static void merge_attrs(Parser *ps, WebNode *dst, WebAttr *attrs, int n) {
@@ -182,6 +317,7 @@ static void add_text(Parser *ps, const char *s, const char *end, int raw) {
         if (q == end) return;
         need_body(ps);
     }
+    if (ps->nformat) reopen(ps);
     WebNode *t = k_arena_alloc(ps->a, sizeof(*t));
     if (raw) {
         t->text = k_arena_strndup(ps->a, s, (size_t)(end - s));
@@ -203,6 +339,11 @@ static int closes_p(int tag) {
     case TAG_table: case TAG_ul: return 1;
     }
     return 0;
+}
+
+static int is_block(int tag) {
+    return closes_p(tag) || tag == TAG_li || tag == TAG_dd || tag == TAG_dt || tag == TAG_td || tag == TAG_th || tag == TAG_tr || tag == TAG_tbody ||
+           tag == TAG_thead || tag == TAG_tfoot || tag == TAG_caption || tag == TAG_colgroup || tag == TAG_col || tag == TAG_object || tag == TAG_button;
 }
 
 /* Closes the nearest open element among `tags`, not looking beyond `stops`. */
@@ -227,7 +368,7 @@ static void implied_ends(Parser *ps, int tag) {
     static const u8 row[] = {TAG_tr, TAG_caption, TAG_colgroup, 0}, row_stop[] = {TAG_table, 0};
     static const u8 group[] = {TAG_thead, TAG_tbody, TAG_tfoot, TAG_caption, TAG_colgroup, 0};
     static const u8 opt[] = {TAG_option, 0}, opt_stop[] = {TAG_select, 0};
-    static const u8 rt[] = {TAG_rt, TAG_rp, TAG_rb, TAG_rtc, 0}, rt_stop[] = {TAG_ruby, 0};
+    static const u8 rt[] = {TAG_rt, TAG_rp, TAG_rb, 0}, rtc[] = {TAG_rtc, 0}, rt_stop[] = {TAG_ruby, TAG_rtc, 0}, ruby[] = {TAG_ruby, 0};
     if (closes_p(tag)) imply(ps, p, p_stop);
     switch (tag) {
     case TAG_li: imply(ps, li, li_stop); break;
@@ -236,7 +377,11 @@ static void implied_ends(Parser *ps, int tag) {
     case TAG_tr: imply(ps, row, row_stop); break;
     case TAG_thead: case TAG_tbody: case TAG_tfoot: imply(ps, group, row_stop); break;
     case TAG_option: imply(ps, opt, opt_stop); break;
-    case TAG_rt: case TAG_rp: case TAG_rb: imply(ps, rt, rt_stop); break;
+    case TAG_rt: case TAG_rp: imply(ps, rt, rt_stop); break;
+    case TAG_rb: case TAG_rtc:
+        imply(ps, rt, ruby);
+        imply(ps, rtc, ruby);
+        break;
     }
 }
 
@@ -355,9 +500,18 @@ static void open_tag(Parser *ps) {
             ps->head = h;
         }
     }
-    if (!ps->xml && !ps->over && ps->cur->ns == WEB_NS_HTML) implied_ends(ps, tag);
+    int html = !ps->xml && !ps->over && ps->cur->ns == WEB_NS_HTML, format = html && ps->body && is_format(n);
+    if (html) implied_ends(ps, tag);
+    if (tag == TAG_a && format)
+        for (int i = ps->nformat; i-- > 0;)
+            if (ps->format[i].n->tag == TAG_a && ps->format[i].cell == cell_of(ps->cur)) {
+                close_format(ps, "a");
+                break;
+            }
+    if (html && ps->nformat && !is_block(tag) && !belongs_in_head(tag)) reopen(ps);
     int depth = ps->depth, over = ps->over;
     push(ps, n);
+    if (format && ps->cur == n) remember(ps, n);
     int closed = (n->ns == WEB_NS_HTML && is_void(tag)) || (self && (ps->xml || n->ns != WEB_NS_HTML));
     if (!closed && (tag == TAG_script || tag == TAG_style || (!ps->xml && (tag == TAG_title || tag == TAG_textarea)))) {
         const char *e = find_end_tag(ps->p, ps->end, n->name), *b = ps->p;
@@ -390,6 +544,7 @@ static void close_tag(Parser *ps) {
         ps->over--;
         return;
     }
+    if (ps->nformat && ps->cur->ns == WEB_NS_HTML && close_format(ps, name)) return;
     for (WebNode *n = ps->cur; n && n != ps->html && n != ps->body; n = n->parent) {
         if (strcmp(n->name, name)) {
             /* a stray inline end tag must not close the cell it is in */
@@ -402,7 +557,7 @@ static void close_tag(Parser *ps) {
 }
 
 WebNode *web_parse_html(KArena *a, const char *text, size_t n) {
-    Parser ps = {a, text, text + n, 0, NULL, NULL, NULL, NULL, 1, 0};
+    Parser ps = {a, text, text + n, 0, NULL, NULL, NULL, NULL, 1, 0, {{NULL, NULL}}, 0};
     if (n >= 3 && !memcmp(text, "\xEF\xBB\xBF", 3)) ps.p += 3;
     while (ps.p < ps.end && is_space(*ps.p)) ps.p++;
     if (ps.end - ps.p > 5 && !memcmp(ps.p, "<?xml", 5)) ps.xml = 1;

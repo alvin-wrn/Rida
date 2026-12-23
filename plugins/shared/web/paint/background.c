@@ -1,5 +1,6 @@
 /* Backgrounds: colours, pictures, gradients; rounded corners; object-fit. */
 #include "web/paint/paint.h"
+#include "web/svg/svg.h"
 
 #include <math.h>
 
@@ -51,22 +52,40 @@ static RectF shrink(RectF r, const float e[4]) {
 typedef struct Gradient {
     KMat inv;          /* device to the gradient's own space */
     int kind, repeating;
-    float span, x0, conic;
+    float span, x0, conic, focus[3];
     u32 lut[513];      /* premultiplied */
 } Gradient;
 
+/* Of the circles between the first and the unit one, the last through q; -1e9 = none. */
+static float from_focus(const float f[3], KPt q) {
+    float px = q.x - f[0], py = q.y - f[1], dr = 1 - f[2];
+    float a = f[0] * f[0] + f[1] * f[1] - dr * dr, b = -px * f[0] - py * f[1] + f[2] * dr, c = px * px + py * py - f[2] * f[2];
+    if (fabsf(a) < 1e-6f) return b != 0 ? c / (2 * b) : -1e9f;
+    float d = b * b - a * c;
+    if (d < 0) return -1e9f;
+    d = sqrtf(d);
+    float u = (b + d) / a, v = (b - d) / a, hi = K_MAX(u, v), lo = K_MIN(u, v);
+    return f[2] + hi * dr >= 0 ? hi : f[2] + lo * dr >= 0 ? lo : -1e9f;
+}
+
 static void gradient_row(void *ctx, int x, int y, int n, u32 *out) {
     const Gradient *g = ctx;
+    int focal = g->focus[0] != 0 || g->focus[1] != 0 || g->focus[2] != 0;
     for (int i = 0; i < n; i++) {
         KPt q = k_mat_apply(g->inv, (float)(x + i) + 0.5f, (float)y + 0.5f);
-        float t = g->kind == IMG_LINEAR ? q.x : g->kind == IMG_RADIAL ? sqrtf(q.x * q.x + q.y * q.y)
+        float t = g->kind == IMG_LINEAR ? q.x : focal ? from_focus(g->focus, q) : g->kind == IMG_RADIAL ? sqrtf(q.x * q.x + q.y * q.y)
                 : atan2f(q.x, -q.y) / (float)(2 * K_PI);
+        if (t < -1e8f) {
+            out[i] = 0;
+            continue;
+        }
         if (g->kind == IMG_CONIC) {
             t -= g->conic;
             t -= floorf(t);
         }
         t = (t - g->x0) / g->span;
-        if (g->repeating) t -= floorf(t);
+        if (g->repeating == 2) t = fabsf(t - 2 * floorf(t / 2 + 0.5f)); /* there and back */
+        else if (g->repeating) t -= floorf(t);
         out[i] = g->lut[(int)(K_CLAMP(t, 0, 1) * 512 + 0.5f)];
     }
 }
@@ -86,6 +105,7 @@ int web_gradient_paint(const CssImage *im, const Style *s, RectF r, KMat m, KPai
     KMat to = k_mat_identity(); /* gradient space, where the ramp is 0..1, to the document */
     float length = 1;
     g->kind = im->kind;
+    memcpy(g->focus, im->focus, sizeof(g->focus));
     if (im->kind == IMG_LINEAR) {
         float dx, dy;
         if (im->corner) {
@@ -145,7 +165,7 @@ int web_gradient_paint(const CssImage *im, const Style *s, RectF r, KMat m, KPai
     }
     g->x0 = im->repeating ? at[0] : K_MIN(at[0], 0);
     g->span = (im->repeating ? at[n - 1] : K_MAX(at[n - 1], 1)) - g->x0;
-    g->repeating = im->repeating && g->span > 0.0001f;
+    g->repeating = g->span > 0.0001f ? im->repeating : 0;
     g->span = K_MAX(g->span, 0.0001f);
     for (int i = 0, k = 0; i <= 512; i++) {
         float t = g->x0 + g->span * (float)i / 512;
@@ -188,20 +208,10 @@ static void draw(Painter *p, const WebImage *im, RectF r) {
     }
 }
 
-void web_paint_image_fit(Painter *p, const Box *b, const char *url, RectF in) {
-    const Style *s = b->style;
+void web_paint_image_fit(Painter *p, const Style *s, const char *url, RectF in) {
     const WebImage *im = web_env_image(p->d->env, url);
     if (!im) return;
     float iw = im->w, ih = im->h;
-    if (p->d->vertical) { /* pictures stay upright on a page laid out sideways */
-        KMat m = p->m;
-        p->m = k_mat_mul(k_mat(0, -1, 1, 0, in.x, in.y + in.h), m);
-        RectF up = {0, 0, in.h, in.w};
-        draw(p, im, up);
-        p->m = m;
-        web_env_image_release(p->d->env, im);
-        return;
-    }
     RectF r = in;
     float kx = in.w / iw, ky = in.h / ih, k;
     int fit = s->object_fit;
@@ -225,15 +235,15 @@ void web_paint_image_fit(Painter *p, const Box *b, const char *url, RectF in) {
 
 static const void *nth(const CssList *l, int i, size_t size) { return l->n ? (const char *)l->v + (size_t)(i % l->n) * size : NULL; }
 
-/* Paints one image layer: `origin` positions it, the canvas is already clipped. */
-static void image_layer(Painter *p, const Style *s, int i, RectF origin, RectF area) {
+/* Paints one image layer: `origin` positions it, the canvas is already clipped. 0 if there is no picture. */
+static int image_layer(Painter *p, const Style *s, int i, RectF origin, RectF area) {
     const CssImage *im = nth(&s->bg_image, i, sizeof(*im));
     const CssPair *pos = nth(&s->bg_pos, i, sizeof(*pos)), *size = nth(&s->bg_size, i, sizeof(*size));
     const CssRepeat *rep = nth(&s->bg_repeat, i, sizeof(*rep));
     const WebImage *pic = NULL;
-    if (im->kind == IMG_NONE || origin.w <= 0 || origin.h <= 0) return;
+    if (im->kind == IMG_NONE || origin.w <= 0 || origin.h <= 0) return 0;
     if (im->kind == IMG_URL) {
-        if (p->d->is_image || !(pic = web_env_image(p->d->env, im->url))) return;
+        if (p->d->is_image || !(pic = web_env_image(p->d->env, im->url))) return 0;
     }
     float iw = pic ? pic->w : origin.w, ih = pic ? pic->h : origin.h, w = iw, h = ih;
     if (size) {
@@ -277,16 +287,23 @@ static void image_layer(Painter *p, const Style *s, int i, RectF origin, RectF a
             }
     }
     if (pic) web_env_image_release(p->d->env, pic);
+    return 1;
 }
 
 static RectF area_of(int kind, RectF box, const float border[4], const float pad[4], float inset[4]) {
     memset(inset, 0, 4 * sizeof(float));
-    if (kind == BX_BORDER) return box;
+    if (kind == BX_BORDER || kind == BX_TEXT) return box;
     for (int i = 0; i < 4; i++) inset[i] = border[i] + (kind == BX_CONTENT ? pad[i] : 0);
     return shrink(box, inset);
 }
 
-void web_paint_background(Painter *p, const Style *s, RectF box, const float border[4], const float pad[4]) {
+int web_clips_to_text(const Style *s) {
+    for (int i = 0; i < s->bg_clip.n; i++)
+        if (((const u8 *)s->bg_clip.v)[i] == BX_TEXT) return 1;
+    return 0;
+}
+
+void web_paint_background(Painter *p, const Style *s, RectF box, const float border[4], const float pad[4], int text) {
     u32 color = web_color(s->background, s);
     int images = 0;
     for (int i = 0; i < s->bg_image.n; i++) images |= ((const CssImage *)s->bg_image.v)[i].kind != IMG_NONE;
@@ -296,7 +313,7 @@ void web_paint_background(Painter *p, const Style *s, RectF box, const float bor
     float inset[4];
     int n = K_MAX(s->bg_image.n, 1);
     const u8 *last = nth(&s->bg_clip, n - 1, 1);
-    if (color >> 24) {
+    if (color >> 24 && (last && *last == BX_TEXT) == text) {
         RectF r = area_of(last ? *last : BX_BORDER, box, border, pad, inset);
         KPaint paint = k_solid(color);
         if (c.any) {
@@ -311,6 +328,7 @@ void web_paint_background(Painter *p, const Style *s, RectF box, const float bor
     }
     for (int i = n; images && i-- > 0;) {
         const u8 *cl = nth(&s->bg_clip, i, 1), *org = nth(&s->bg_origin, i, 1);
+        if ((cl && *cl == BX_TEXT) != text) continue;
         RectF area = area_of(cl ? *cl : BX_BORDER, box, border, pad, inset);
         Corners in = web_inset_corners(c, inset);
         KClipState save = k_canvas_save(p->c);
@@ -330,7 +348,63 @@ void web_paint_background(Painter *p, const Style *s, RectF box, const float bor
 
 void web_paint_canvas(Painter *p, const Style *s, RectF page) {
     static const float none[4] = {0, 0, 0, 0};
-    Style flat = *s; /* the page is not a box: no corners */
+    Style flat = s->upright ? *s->upright : *s; /* the page is not a box: no corners */
     memset(flat.radius, 0, sizeof(flat.radius));
-    web_paint_background(p, &flat, page, none, none);
+    flat.bg_clip.n = 0;
+    web_paint_background(p, &flat, page, none, none, 0);
+}
+
+/* ---- masks: the same layers, but what they do is let through --------------------------------- */
+
+static u32 brightness(u32 c) { return ((c >> 16 & 255) * 54 + (c >> 8 & 255) * 183 + (c & 255) * 19 + 128) >> 8; }
+
+void web_paint_mask(Painter *p, const Style *s, RectF box, const float border[4], const float pad[4]) {
+    Style as = *s; /* its layers taken for those of a background */
+    as.bg_image = s->mask_image;
+    as.bg_pos = s->mask_pos;
+    as.bg_size = s->mask_size;
+    as.bg_repeat = s->mask_repeat;
+    KCanvas all = k_canvas_layer_begin(p->c), *old = p->c;
+    int n = (all.area.x1 - all.area.x0) * (all.area.y1 - all.area.y0), any = 0;
+    for (int i = s->mask_image.n; i-- > 0;) {
+        const CssImage *im = nth(&s->mask_image, i, sizeof(*im));
+        const u8 *cl = nth(&s->mask_clip, i, 1), *org = nth(&s->mask_origin, i, 1);
+        float inset[4];
+        int alpha = 1, done;
+        if (im->kind == IMG_NONE) continue;
+        KCanvas one = k_canvas_layer_begin(p->c);
+        p->c = &one;
+        KMat m;
+        RectF at = box;
+        web_space(p, &m, &at);
+        done = im->kind == IMG_URL && web_svg_mask(p, im->url, m, at, &alpha);
+        if (!done) {
+            RectF area = area_of(cl ? *cl : BX_BORDER, box, border, pad, inset), origin;
+            KPath path = {0};
+            Corners in = web_inset_corners(web_corners(s, box.w, box.h), inset);
+            web_rounded(&path, area, &in);
+            k_canvas_clip_path(&one, &path, p->m, 0);
+            k_path_free(&path);
+            origin = area_of(org ? *org : BX_BORDER, box, border, pad, inset);
+            web_painter_update(p);
+            done = image_layer(p, &as, i, origin, area);
+        }
+        if (s->mask_mode) alpha = s->mask_mode == 1;
+        p->c = old;
+        for (int k = 0; k < n && done; k++) {
+            u32 a = alpha ? one.px[k] >> 24 : brightness(one.px[k]), b = all.px[k] >> 24;
+            if (!any || !s->mask_composite) b = a + (b * (255 - a) + 127) / 255;
+            else if (s->mask_composite == 1) b = a * (255 - b) / 255;
+            else if (s->mask_composite == 2) b = a * b / 255;
+            else b = (a * (255 - b) + b * (255 - a)) / 255;
+            all.px[k] = b << 24;
+        }
+        any |= done;
+        k_canvas_done(&one);
+        k_free(one.px);
+    }
+    if (any) k_canvas_clip_layer(p->c, &all, 0); /* a picture that is not there hides nothing */
+    k_canvas_done(&all);
+    k_free(all.px);
+    web_painter_update(p);
 }

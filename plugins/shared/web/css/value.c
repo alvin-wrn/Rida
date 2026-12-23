@@ -18,7 +18,7 @@ static int absolute(int unit, float *px) {
     return 0;
 }
 
-static int to_px(const CssCtx *cx, const CssTok *t, float *out) {
+static int to_px(CssCtx *cx, const CssTok *t, float *out) {
     float k;
     if (absolute(t->unit, &k)) {
         /* The reader's text size also applies to sizes given in points. */
@@ -31,7 +31,13 @@ static int to_px(const CssCtx *cx, const CssTok *t, float *out) {
     case U_EM: case U_IC: k = em; break;
     case U_REM: k = cx->root_size; break;
     case U_EX: case U_CH: k = em * 0.5f; break;
-    case U_LH: k = em * 1.2f; break;
+    case U_REX: k = cx->root_size * 0.5f; break;
+    case U_CAP: k = em * 0.7f; break;
+    case U_LH: {
+        CssLen lh = cx->font_size_prop ? cx->parent->line_height : cx->style->line_height;
+        k = lh.kind == L_FR ? lh.v * em : lh.kind == L_LEN ? lh.v : em * 1.2f;
+        break;
+    }
     case U_RLH: k = cx->root_size * 1.2f; break;
     case U_VW: k = w; break;
     case U_VH: k = h; break;
@@ -45,6 +51,58 @@ static int to_px(const CssCtx *cx, const CssTok *t, float *out) {
 
 /* ---- calc() --------------------------------------------------------------- */
 
+/* Functions of numbers and angles (kept in degrees). */
+enum { FN_SIN, FN_COS, FN_TAN, FN_ASIN, FN_ACOS, FN_ATAN, FN_ATAN2, FN_POW, FN_SQRT, FN_HYPOT, FN_LOG, FN_EXP, FN_SIGN, FN_ROUND,
+       FN_MOD, FN_REM };
+static const char *const math_names[] = {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp",
+                                         "sign", "round", "mod", "rem", NULL};
+static const char *const calc_names[] = {"calc", "min", "max", "clamp", "-webkit-calc", "abs", "env", NULL};
+static const char *const roundings[] = {"nearest", "up", "down", "to-zero", NULL};
+
+static int func_index(const CssTok *t, const char *const *names) {
+    for (int i = 0; t->type == T_FUNC && names[i]; i++)
+        if (!k_stricmp(names[i], t->s)) return i;
+    return -1;
+}
+
+static int apply_math(int fn, int how, const float *v, int k, float *out) {
+    double a = v[0], b = k > 1 ? v[1] : 0, rad = a * K_PI / 180, r;
+    static const u8 args[][2] = {{1, 1}, {1, 1}, {1, 1}, {1, 1}, {1, 1}, {1, 1}, {2, 2}, {2, 2}, {1, 1}, {1, 16}, {1, 2}, {1, 1}, {1, 1},
+                                 {1, 2}, {2, 2}, {2, 2}};
+    if (k < args[fn][0] || k > args[fn][1]) return 0;
+    switch (fn) {
+    case FN_SIN: r = sin(rad); break;
+    case FN_COS: r = cos(rad); break;
+    case FN_TAN: r = tan(rad); break;
+    case FN_ASIN: r = asin(K_CLAMP(a, -1, 1)) * 180 / K_PI; break;
+    case FN_ACOS: r = acos(K_CLAMP(a, -1, 1)) * 180 / K_PI; break;
+    case FN_ATAN: r = atan(a) * 180 / K_PI; break;
+    case FN_ATAN2: r = atan2(a, b) * 180 / K_PI; break;
+    case FN_POW: r = pow(a, b); break;
+    case FN_SQRT: r = a > 0 ? sqrt(a) : 0; break;
+    case FN_HYPOT:
+        r = 0;
+        for (int i = 0; i < k; i++) r += (double)v[i] * v[i];
+        r = sqrt(r);
+        break;
+    case FN_LOG: r = a > 0 ? log(a) / (k > 1 && b > 0 && b != 1 ? log(b) : 1) : -1e6; break;
+    case FN_EXP: r = exp(K_MIN(a, 60)); break;
+    case FN_SIGN: r = (a > 0) - (a < 0); break;
+    case FN_ROUND: {
+        b = k < 2 ? 1 : fabs(b);
+        if (b == 0) return 0;
+        double q = a / b;
+        r = b * (how == 1 ? ceil(q) : how == 2 ? floor(q) : how == 3 ? (q < 0 ? ceil(q) : floor(q)) : floor(q + 0.5));
+        break;
+    }
+    default:
+        if (b == 0) return 0;
+        r = a - b * (fn == FN_MOD || a / b >= 0 ? floor(a / b) : ceil(a / b));
+    }
+    *out = r > -1e30 && r < 1e30 ? (float)r : 0; /* also NaN */
+    return 1;
+}
+
 typedef struct Calc {
     CssCtx *cx;
     const CssTok *t;
@@ -52,7 +110,7 @@ typedef struct Calc {
 } Calc;
 
 typedef struct Val {
-    int is_num;
+    int is_num; /* 2 = an angle */
     CssLen v; /* for numbers, v.v */
 } Val;
 
@@ -139,7 +197,7 @@ static int calc_value(Calc *c, int depth, Val *out) {
         return 1;
     case T_DIM: {
         float deg;
-        if (css_angle(t, &deg)) out->v.v = deg;
+        if (css_angle(t, &deg)) out->v.v = deg, out->is_num = 2;
         else if (!to_px(c->cx, t, &out->v.v)) return 0;
         c->i++;
         return 1;
@@ -148,21 +206,37 @@ static int calc_value(Calc *c, int depth, Val *out) {
         out->is_num = 1;
         if (css_is(t, "pi")) out->v.v = (float)K_PI;
         else if (css_is(t, "e")) out->v.v = 2.7182818f;
+        else if (css_is(t, "infinity")) out->v.v = 1e9f;
         else return 0;
         c->i++;
         return 1;
     case T_LPAREN: c->i++; return calc_args(c, depth + 1, out, 1) == 1;
     case T_FUNC: {
         Val v[16];
+        int fn = func_index(t, math_names), how = 0;
         c->i++;
         if (css_func(t, "calc") || css_func(t, "-webkit-calc")) return calc_args(c, depth + 1, out, 1) == 1;
         if (css_func(t, "env")) {
             c->i = css_skip(c->t, c->n, c->i - 1);
             return 1; /* safe areas: there are none */
         }
+        if (fn == FN_ROUND && c->i + 1 < c->n && (how = css_keyword(&c->t[c->i], roundings)) >= 0) c->i += 2;
         int k = calc_args(c, depth + 1, v, 16);
         if (!k) return 0;
         *out = v[0];
+        if (fn >= 0) {
+            float x[16];
+            for (int j = 0; j < k; j++) {
+                /* a percentage has to be known already, and only alone */
+                if (v[j].v.kind == L_CALC || (v[j].v.pct != 0 && (fn < FN_ROUND || v[j].v.v != 0))) return 0;
+                x[j] = v[j].v.pct != 0 ? v[j].v.pct : v[j].v.v;
+            }
+            if (fn <= FN_TAN && v[0].is_num == 1) x[0] *= 180 / (float)K_PI; /* a bare number is in radians */
+            if (!apply_math(fn, K_MAX(how, 0), x, k, v[0].v.pct != 0 ? &out->v.pct : &out->v.v)) return 0;
+            if (fn <= FN_TAN || fn == FN_SIGN) out->is_num = 1;
+            else if (fn <= FN_ATAN2) out->is_num = 2;
+            return 1;
+        }
         if (css_func(t, "min") || css_func(t, "max")) {
             for (int j = 1; j < k; j++) *out = extreme(c, css_func(t, "min") ? 'm' : 'M', *out, v[j]);
             return 1;
@@ -191,9 +265,10 @@ static int calc_product(Calc *c, int depth, Val *out) {
         if (op == '/') {
             if (!b.is_num || b.v.v == 0) return 0;
             out->v = scale_len(c, out->v, 1 / b.v.v);
-        } else if (b.is_num) {
+            if (b.is_num == 2) out->is_num = 1;
+        } else if (b.is_num == 1) {
             out->v = scale_len(c, out->v, b.v.v);
-        } else if (out->is_num) {
+        } else if (out->is_num == 1) {
             b.v = scale_len(c, b.v, out->v.v);
             *out = b;
         } else {
@@ -221,10 +296,7 @@ static int calc_sum(Calc *c, int depth, Val *out) {
     return 1;
 }
 
-static int is_math(const CssTok *t) {
-    return css_func(t, "calc") || css_func(t, "min") || css_func(t, "max") || css_func(t, "clamp") || css_func(t, "-webkit-calc") ||
-           css_func(t, "abs") || css_func(t, "env");
-}
+static int is_math(const CssTok *t) { return func_index(t, calc_names) >= 0 || func_index(t, math_names) >= 0; }
 
 static int math(CssCtx *cx, const CssTok *t, int n, Val *out) {
     Calc c = {cx, t, n, 0, 0};
@@ -242,8 +314,18 @@ int css_number(CssCtx *cx, const CssTok *t, int n, float *out) {
     Val v;
     if (!is_math(t)) return 0;
     int used = math(cx, t, n, &v);
-    if (!used || !v.is_num) return 0;
+    if (!used || v.is_num != 1) return 0;
     *out = v.v.v;
+    return used;
+}
+
+int css_angle_calc(CssCtx *cx, const CssTok *t, int n, float *deg) {
+    Val v;
+    if (n < 1) return 0;
+    if (!is_math(t)) return css_angle(t, deg);
+    int used = math(cx, t, n, &v);
+    if (!used || !v.is_num || (v.is_num == 1 && v.v.v != 0)) return 0;
+    *deg = v.v.v;
     return used;
 }
 
@@ -286,7 +368,7 @@ int css_length(CssCtx *cx, const CssTok *t, int n, int flags, CssLen *out) {
         }
         Val v;
         if (!is_math(t) || !(used = math(cx, t, n, &v))) return 0;
-        if (v.is_num && v.v.v != 0 && !(flags & LEN_NUMBER)) return 0;
+        if (v.is_num == 2 || (v.is_num && v.v.v != 0 && !(flags & LEN_NUMBER))) return 0;
         if (!(flags & LEN_PCT) && css_has_pct(v.v)) return 0;
         *out = v.v;
         return used;

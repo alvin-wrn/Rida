@@ -185,7 +185,7 @@ static int epub_set_layout(RidaDoc *d, const RidaLayout *l) {
 }
 
 static const RidaFormat format = {
-    RIDA_FORMAT_ABI, sizeof(RidaFormat), "epub", "1.0.0", RIDA_FORMAT_REFLOW,
+    RIDA_FORMAT_ABI, sizeof(RidaFormat), "epub", "1.1.0", RIDA_FORMAT_REFLOW,
     epub_open, epub_close, epub_page_count, epub_page_info, epub_prepare, epub_render,
     epub_outline, epub_text, epub_links, epub_metadata, epub_set_layout};
 

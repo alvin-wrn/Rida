@@ -96,6 +96,51 @@ static void rgb_to_oklab(u32 c, float out[3]) {
     out[2] = 0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s;
 }
 
+/* ---- other RGB spaces, all through CIE XYZ D65 ---- */
+
+enum { SP_SRGB, SP_LINEAR, SP_P3, SP_A98, SP_REC2020, SP_PROPHOTO, SP_XYZ, SP_XYZ50 };
+static const char *const spaces[] = {"srgb", "srgb-linear", "display-p3", "a98-rgb", "rec2020", "prophoto-rgb", "xyz", "xyz-d50",
+                                     "xyz-d65", NULL};
+
+static void mul(const float m[9], const float v[3], float out[3]) {
+    for (int i = 0; i < 3; i++) out[i] = m[i * 3] * v[0] + m[i * 3 + 1] * v[1] + m[i * 3 + 2] * v[2];
+}
+
+static float decode(int space, float v) {
+    float a = fabsf(v), r;
+    switch (space) {
+    case SP_SRGB: case SP_P3: r = to_linear(a); break;
+    case SP_A98: r = powf(a, 563.0f / 256); break;
+    case SP_REC2020: r = a < 0.08124286f ? a / 4.5f : powf((a + 0.09929683f) / 1.09929683f, 1 / 0.45f); break;
+    case SP_PROPHOTO: r = a <= 16.0f / 512 ? a / 16 : powf(a, 1.8f); break;
+    default: return v;
+    }
+    return v < 0 ? -r : r;
+}
+
+static void space_to_rgb(int space, const float in[3], float out[3]) {
+    static const float to_xyz[][9] = {
+        {0.4865709f, 0.2656677f, 0.1982173f, 0.2289746f, 0.6917385f, 0.0792869f, 0, 0.0451134f, 1.0439444f},
+        {0.5766690f, 0.1855582f, 0.1882286f, 0.2973450f, 0.6273636f, 0.0752915f, 0.0270314f, 0.0706889f, 0.9913375f},
+        {0.6369580f, 0.1446169f, 0.1688810f, 0.2627002f, 0.6779981f, 0.0593017f, 0, 0.0280727f, 1.0609851f},
+        {0.7977605f, 0.1351858f, 0.0313493f, 0.2880711f, 0.7118432f, 0.0000857f, 0, 0, 0.8251046f}};
+    static const float d50_to_d65[9] = {0.9554734f, -0.0230985f, 0.0632593f, -0.0283697f, 1.0099956f, 0.0210414f, 0.0123140f, -0.0205077f, 1.3303659f};
+    static const float to_srgb[9] = {3.2409699f, -1.5373832f, -0.4986108f, -0.9692436f, 1.8759675f, 0.0415551f, 0.0556301f, -0.2039770f, 1.0569715f};
+    float v[3], x[3];
+    if (space == SP_SRGB) {
+        memcpy(out, in, 3 * sizeof(float));
+        return;
+    }
+    for (int i = 0; i < 3; i++) v[i] = decode(space, in[i]);
+    if (space != SP_LINEAR) {
+        if (space >= SP_XYZ) memcpy(x, v, sizeof(x));
+        else mul(to_xyz[space - SP_P3], v, x);
+        if (space == SP_PROPHOTO || space == SP_XYZ50) mul(d50_to_d65, x, v), memcpy(x, v, sizeof(x));
+        mul(to_srgb, x, v);
+    }
+    for (int i = 0; i < 3; i++) out[i] = to_gamma(v[i]);
+}
+
 static float lab_inv(float t) { return t > 6.0f / 29 ? t * t * t : 3 * (6.0f / 29) * (6.0f / 29) * (t - 4.0f / 29); }
 
 /* CIE Lab, D50, through a Bradford-adapted matrix to linear sRGB. */
@@ -166,6 +211,97 @@ static int hex_color(const char *s, u32 *out) {
     return 1;
 }
 
+/* ---- color-mix() --------------------------------------------------------------------- */
+
+static int raw_color(CssCtx *cx, const CssTok *t, int n, CssColor *out);
+
+enum { MIX_SRGB, MIX_LINEAR, MIX_OKLAB, MIX_OKLCH, MIX_HSL };
+
+static void to_mix(int space, u32 c, float v[3]) {
+    float rgb[3] = {(float)(c >> 16 & 255) / 255, (float)(c >> 8 & 255) / 255, (float)(c & 255) / 255};
+    if (space == MIX_OKLAB || space == MIX_OKLCH) {
+        rgb_to_oklab(c, v);
+        if (space == MIX_OKLAB) return;
+        float a = v[1], b = v[2];
+        v[1] = hypotf(a, b);
+        v[2] = v[1] > 0.004f ? atan2f(b, a) * 180 / (float)K_PI : -1000; /* grey has no hue */
+        return;
+    }
+    if (space == MIX_HSL) {
+        float hi = K_MAX(rgb[0], K_MAX(rgb[1], rgb[2])), lo = K_MIN(rgb[0], K_MIN(rgb[1], rgb[2])), d = hi - lo;
+        v[1] = hi + lo > 0 && hi + lo < 2 ? d / (1 - fabsf(hi + lo - 1)) : 0;
+        v[0] = (hi + lo) / 2;
+        v[2] = d <= 0 ? -1000 : hi == rgb[0] ? 60 * (rgb[1] - rgb[2]) / d : hi == rgb[1] ? 120 + 60 * (rgb[2] - rgb[0]) / d : 240 + 60 * (rgb[0] - rgb[1]) / d;
+        return;
+    }
+    for (int i = 0; i < 3; i++) v[i] = space == MIX_LINEAR ? to_linear(rgb[i]) : rgb[i];
+}
+
+static void from_mix(int space, const float v[3], float out[3]) {
+    float h = v[2] * (float)K_PI / 180;
+    if (space == MIX_OKLAB) oklab_to_rgb(v[0], v[1], v[2], out);
+    else if (space == MIX_OKLCH) oklab_to_rgb(v[0], v[1] * cosf(h), v[1] * sinf(h), out);
+    else if (space == MIX_HSL) hsl(v[2], clamp01(v[1]), clamp01(v[0]), out);
+    else
+        for (int i = 0; i < 3; i++) out[i] = space == MIX_LINEAR ? to_gamma(v[i]) : v[i];
+}
+
+/* color-mix(in oklab, red 30%, blue). lab, lch and hwb are mixed in their
+ * modern equivalents. Mixing with currentColor needs its value now. */
+static int mix(CssCtx *cx, const CssTok *t, int n, CssColor *out) {
+    static const struct { const char *name; int space; } names[] = {
+        {"srgb", MIX_SRGB}, {"srgb-linear", MIX_LINEAR}, {"oklab", MIX_OKLAB}, {"oklch", MIX_OKLCH}, {"hsl", MIX_HSL}, {"lab", MIX_OKLAB},
+        {"lch", MIX_OKLCH}, {"hwb", MIX_HSL}, {"xyz", MIX_LINEAR}, {"xyz-d65", MIX_LINEAR}, {"xyz-d50", MIX_LINEAR}, {"display-p3", MIX_SRGB}};
+    int end = css_skip(t, n, 0), i = 1, space = MIX_OKLAB, hue = 0;
+    float share[2] = {-1, -1}, v[2][3], a[2], c[3];
+    if (css_is(&t[1], "in")) {
+        int at = css_comma(t, end - 1, 1);
+        space = -1;
+        for (int k = 0; k < K_COUNT(names) && at > 2; k++)
+            if (css_is(&t[2], names[k].name)) space = names[k].space;
+        if (space < 0 || at >= end - 1) return 0;
+        if (at > 3) hue = css_is(&t[3], "longer") ? 1 : css_is(&t[3], "increasing") ? 2 : css_is(&t[3], "decreasing") ? 3 : 0;
+        i = at + 1;
+    }
+    for (int k = 0; k < 2; k++) {
+        CssColor one;
+        int e = css_comma(t, end - 1, i), used;
+        if (i < e && t[i].type == T_PERCENT) share[k] = t[i++].num / 100;
+        if (!(used = raw_color(cx, t + i, e - i, &one))) return 0;
+        i += used;
+        if (i < e && t[i].type == T_PERCENT) share[k] = t[i++].num / 100;
+        if (i != e) return 0;
+        i = e + 1;
+        if (one.current == 1) one.v = cx->style->color.v;
+        to_mix(space, one.v, v[k]);
+        a[k] = (float)(one.v >> 24) / 255;
+    }
+    if (i < end) return 0;
+    if (share[0] < 0) share[0] = share[1] < 0 ? 0.5f : 1 - share[1];
+    if (share[1] < 0) share[1] = 1 - share[0];
+    float sum = share[0] + share[1], fade = K_MIN(sum, 1.0f);
+    if (sum <= 0 || share[0] < 0 || share[1] < 0) return 0;
+    float p = share[0] / sum, q = share[1] / sum, alpha = a[0] * p + a[1] * q;
+    int polar = space == MIX_OKLCH || space == MIX_HSL;
+    if (polar) { /* a colour without hue, or without anything, takes the other's */
+        for (int k = 0; k < 2; k++)
+            if (v[k][2] < -900) v[k][2] = v[!k][2] < -900 ? 0 : v[!k][2];
+        float d = fmodf(v[1][2] - v[0][2] + 720, 360);
+        if (hue == 0 && d > 180) d -= 360;
+        if (hue == 1 && d < 180 && d > 0) d -= 360;
+        if (hue == 3 && d > 0) d -= 360;
+        v[1][2] = v[0][2] + d;
+    }
+    for (int k = 0; k < 3; k++) {
+        if (polar && k == 2) c[k] = v[0][k] * p + v[1][k] * q;
+        else c[k] = alpha > 0 ? (v[0][k] * a[0] * p + v[1][k] * a[1] * q) / alpha : 0;
+    }
+    float rgb[3];
+    from_mix(space, c, rgb);
+    out->v = pack(rgb, alpha * fade);
+    return end;
+}
+
 static int function(CssCtx *cx, const CssTok *t, int n, u32 *out) {
     float v[4], c[3];
     int pct[4], end = css_skip(t, n, 0);
@@ -173,12 +309,11 @@ static int function(CssCtx *cx, const CssTok *t, int n, u32 *out) {
     int f = -1;
     for (int i = 0; fn[i]; i++)
         if (!k_stricmp(fn[i], t->s)) f = i;
-    if (css_func(t, "color") && end > 3) { /* color(srgb r g b): other spaces are read as sRGB */
-        CssTok tmp[16];
-        if (end - 1 > 16) return 0;
-        memcpy(tmp, t + 1, (size_t)(end - 1) * sizeof(*tmp));
-        if (!components(cx, tmp, end - 1, v, pct)) return 0;
-        *out = pack(v, v[3]);
+    if (css_func(t, "color") && end > 3) { /* color(space a b c) */
+        int space = css_keyword(&t[1], spaces);
+        if (space < 0 || !components(cx, t + 1, end - 1, v, pct)) return 0;
+        space_to_rgb(space > SP_XYZ50 ? SP_XYZ : space, v, c);
+        *out = pack(c, v[3]);
         return end;
     }
     if (f < 0 || !components(cx, t, end, v, pct)) return 0;
@@ -210,13 +345,25 @@ static int function(CssCtx *cx, const CssTok *t, int n, u32 *out) {
     return end;
 }
 
-int css_color(CssCtx *cx, const CssTok *t, int n, CssColor *out) {
+/* As the book says it, before fitting it to the page. System colours are
+ * already those of the page: `current` is 2 for them. */
+static int raw_color(CssCtx *cx, const CssTok *t, int n, CssColor *out) {
     int used = 1, ok = 1;
     if (n < 1) return 0;
     out->current = 0;
     out->v = 0;
     if (t->type == T_HASH) {
         if (!hex_color(t->s, &out->v)) return 0;
+    } else if (css_func(t, "light-dark")) {
+        int end = css_skip(t, n, 0), comma = css_comma(t, end - 1, 1);
+        int from = cx->view->dark ? comma + 1 : 1, to = cx->view->dark ? end - 1 : comma;
+        CssColor other;
+        if (comma >= end - 1 || raw_color(cx, t + 1, comma - 1, &other) != comma - 1) return 0;
+        if (raw_color(cx, t + from, to - from, out) != to - from) return 0;
+        if (cx->view->dark && !out->current) out->current = 2; /* made for a dark page: stays */
+        return end;
+    } else if (css_func(t, "color-mix")) {
+        return mix(cx, t, n, out);
     } else if (t->type == T_FUNC) {
         used = function(cx, t, n, &out->v);
         if (!used) return 0;
@@ -233,15 +380,24 @@ int css_color(CssCtx *cx, const CssTok *t, int n, CssColor *out) {
             for (int i = 0; i < K_COUNT(sys); i++) {
                 if (k_stricmp(sys[i].name, t->s)) continue;
                 out->v = sys[i].fg ? cx->view->fg : cx->view->bg;
+                out->current = 2;
                 return 1;
             }
             if (k_stricmp(t->s, "linktext")) return 0;
             out->v = cx->view->link;
+            out->current = 2;
             return 1;
         }
     } else {
         return 0;
     }
-    if (cx->author && cx->view->dark && out->v >> 24) out->v = css_dark_adapt(out->v, cx->view);
+    return used;
+}
+
+int css_color(CssCtx *cx, const CssTok *t, int n, CssColor *out) {
+    int used = raw_color(cx, t, n, out);
+    if (!used) return 0;
+    if (!out->current && cx->author && cx->view->dark && out->v >> 24) out->v = css_dark_adapt(out->v, cx->view);
+    out->current = out->current == 1;
     return used;
 }

@@ -1,8 +1,9 @@
-/* Selectors Level 3, plus :is() :where() :not() with lists and :has()-free Level 4 bits. */
+/* Selectors Level 4, without the parts about user interaction. */
 #include "web/css/css.h"
 
 enum { S_ANY, S_TYPE, S_ID, S_CLASS, S_ATTR, S_NOT, S_IS, S_ROOT, S_EMPTY, S_LINK, S_LANG, S_DIR, S_NTH_CHILD, S_NTH_LAST_CHILD,
-       S_NTH_OF_TYPE, S_NTH_LAST_OF_TYPE, S_ONLY_CHILD, S_ONLY_OF_TYPE, S_CHECKED, S_DISABLED, S_ENABLED, S_NEVER };
+       S_NTH_OF_TYPE, S_NTH_LAST_OF_TYPE, S_ONLY_CHILD, S_ONLY_OF_TYPE, S_CHECKED, S_DISABLED, S_ENABLED, S_NEVER,
+       S_SCOPE, S_ANCHOR /* what :has() is asked about */, S_HAS };
 
 #define SPEC_ID (1u << 20)
 #define SPEC_CLASS (1u << 10)
@@ -12,7 +13,8 @@ enum { S_ANY, S_TYPE, S_ID, S_CLASS, S_ATTR, S_NOT, S_IS, S_ROOT, S_EMPTY, S_LIN
 typedef struct Sel {
     KArena *a;
     const CssTok *t;
-    int n, i, depth;
+    int n, i;
+    const CssSelMode *m;
 } Sel;
 
 static int delim(const Sel *s, int i, char c) { return i < s->n && s->t[i].type == T_DELIM && s->t[i].ch == c; }
@@ -55,6 +57,20 @@ static int nth(const CssTok *t, int n, int *a, int *b) {
     return e != q && !*e;
 }
 
+static u32 strongest(const CssSelList *l) {
+    u32 best = 0;
+    for (int i = 0; i < l->n; i++) best = K_MAX(best, l->v[i].spec);
+    return best;
+}
+
+static int inner_list(Sel *s, const CssTok *t, int n, int forgiving, int relative, CssSelList *out) {
+    CssSelMode m = {forgiving, relative, s->m->parent, s->m->depth + 1};
+    if (!css_parse_selectors(s->a, t, n, &m, out)) return 0;
+    for (int i = 0; i < out->n; i++)
+        if (out->v[i].pseudo) return 0;
+    return 1;
+}
+
 static int pseudo_class(Sel *s, CssSimple *v, u32 *spec) {
     static const struct { const char *name; u8 kind; int a, b; } simple[] = {
         {"root", S_ROOT, 0, 0}, {"empty", S_EMPTY, 0, 0}, {"link", S_LINK, 0, 0}, {"any-link", S_LINK, 0, 0},
@@ -63,7 +79,7 @@ static int pseudo_class(Sel *s, CssSimple *v, u32 *spec) {
         {"checked", S_CHECKED, 0, 0}, {"disabled", S_DISABLED, 0, 0}, {"enabled", S_ENABLED, 0, 0}, {"visited", S_NEVER, 0, 0},
         {"hover", S_NEVER, 0, 0}, {"active", S_NEVER, 0, 0}, {"focus", S_NEVER, 0, 0}, {"focus-within", S_NEVER, 0, 0},
         {"focus-visible", S_NEVER, 0, 0}, {"target", S_NEVER, 0, 0}, {"fullscreen", S_NEVER, 0, 0}, {"defined", S_ANY, 0, 0},
-        {"read-only", S_ANY, 0, 0}, {"scope", S_ROOT, 0, 0}};
+        {"read-only", S_ANY, 0, 0}, {"scope", S_SCOPE, 0, 0}};
     const CssTok *t = &s->t[s->i];
     *spec += SPEC_CLASS;
     if (t->type == T_IDENT) {
@@ -85,14 +101,16 @@ static int pseudo_class(Sel *s, CssSimple *v, u32 *spec) {
     if (css_func(t, "not") || css_func(t, "is") || css_func(t, "where") || css_func(t, "matches") || css_func(t, "-webkit-any") ||
         css_func(t, "-moz-any")) {
         v->kind = css_func(t, "not") ? S_NOT : S_IS;
-        if (!css_parse_selectors(s->a, in, m, v->kind == S_IS, s->depth + 1, &v->list)) return 0;
+        if (!inner_list(s, in, m, v->kind == S_IS, REL_NONE, &v->list)) return 0;
         *spec -= SPEC_CLASS;
-        u32 best = 0;
-        for (int i = 0; i < v->list.n; i++) {
-            if (v->list.v[i].pseudo) return 0;
-            best = K_MAX(best, v->list.v[i].spec);
-        }
-        if (!css_func(t, "where")) *spec += best;
+        if (!css_func(t, "where")) *spec += strongest(&v->list);
+        return 1;
+    }
+    if (css_func(t, "has")) {
+        v->kind = S_HAS;
+        *spec -= SPEC_CLASS;
+        if (!inner_list(s, in, m, 0, REL_HAS, &v->list)) return 0;
+        *spec += strongest(&v->list);
         return 1;
     }
     if (css_func(t, "lang") || css_func(t, "dir")) {
@@ -106,7 +124,14 @@ static int pseudo_class(Sel *s, CssSimple *v, u32 *spec) {
     }
     v->kind = css_func(t, "nth-child") ? S_NTH_CHILD : css_func(t, "nth-last-child") ? S_NTH_LAST_CHILD
             : css_func(t, "nth-of-type") ? S_NTH_OF_TYPE : css_func(t, "nth-last-of-type") ? S_NTH_LAST_OF_TYPE : 0;
-    return v->kind && nth(in, m, &v->a, &v->b);
+    if (!v->kind || !nth(in, m, &v->a, &v->b)) return 0;
+    for (int i = 0; i < m; i++) {
+        if (!css_is(&in[i], "of")) continue;
+        if (v->kind > S_NTH_LAST_CHILD || !inner_list(s, in + i + 1, m - i - 1, 0, REL_NONE, &v->list)) return 0;
+        *spec += strongest(&v->list);
+        break;
+    }
+    return 1;
 }
 
 static int attribute(Sel *s, CssSimple *v) {
@@ -144,6 +169,15 @@ static int pseudo_element(const char *name) {
     return 0;
 }
 
+/* & and what it adds to the specificity. */
+static void parent_ref(const Sel *s, CssSimple *p, CssSelector *sel) {
+    p->kind = S_SCOPE;
+    if (!s->m->parent) return;
+    p->kind = S_IS;
+    p->list = *s->m->parent;
+    sel->spec += strongest(&p->list);
+}
+
 static int compound(Sel *s, CssCompound *c, CssSelector *sel) {
     CssSimple v[24];
     int k = 0, start = s->i;
@@ -164,6 +198,9 @@ static int compound(Sel *s, CssCompound *c, CssSelector *sel) {
                 p->hash = web_name_hash(t->s, strlen(t->s));
                 sel->spec++;
             }
+            s->i++;
+        } else if (delim(s, s->i, '&')) {
+            parent_ref(s, p, sel);
             s->i++;
         } else if (t->type == T_HASH) {
             p->kind = S_ID;
@@ -215,11 +252,30 @@ static void choose_key(CssSelector *sel) {
         best = rank;
         sel->key = r->v[i].hash;
     }
+    for (int i = 0; i < r->n && !best; i++)
+        if (r->v[i].kind == S_IS && r->v[i].list.n == 1) sel->key = r->v[i].list.v[0].key;
+}
+
+static CssCompound *implied(Sel *s, CssSelector *out) {
+    CssCompound *c = k_arena_alloc(s->a, sizeof(*c));
+    c->v = k_arena_alloc(s->a, sizeof(*c->v));
+    c->n = 1;
+    if (s->m->relative == REL_HAS) c->v->kind = S_ANCHOR;
+    else parent_ref(s, c->v, out);
+    return c;
 }
 
 static int selector(Sel *s, CssSelector *out) {
     char comb = 0;
     memset(out, 0, sizeof(*out));
+    if (s->m->relative) {
+        int starts = delim(s, 0, '>') || delim(s, 0, '+') || delim(s, 0, '~'), named = 0;
+        for (int i = 0; i < s->n && s->m->relative == REL_NESTED; i++) named |= delim(s, i, '&');
+        if (starts || !named) {
+            out->right = implied(s, out);
+            comb = starts ? s->t[s->i++].ch : ' ';
+        }
+    }
     for (int count = 0; count < 64; count++) {
         CssCompound *c = k_arena_alloc(s->a, sizeof(*c));
         if (s->i >= s->n || out->pseudo || !compound(s, c, out)) return 0;
@@ -237,15 +293,16 @@ static int selector(Sel *s, CssSelector *out) {
     }
     return 0;
 }
-int css_parse_selectors(KArena *a, const CssTok *t, int n, int forgiving, int depth, CssSelList *out) {
+
+int css_parse_selectors(KArena *a, const CssTok *t, int n, const CssSelMode *m, CssSelList *out) {
     CssSelector *v = NULL;
-    int nv = 0, cap = 0, ok = depth < 8;
+    int nv = 0, cap = 0, ok = m->depth < 8;
     for (int i = 0; i < n && ok;) {
         int e = css_comma(t, n, i);
-        Sel s = {a, t + i, e - i, 0, depth};
+        Sel s = {a, t + i, e - i, 0, m};
         CssSelector sel;
         if (selector(&s, &sel) && s.i >= s.n) K_PUSH(v, nv, cap, sel);
-        else if (!forgiving) ok = 0;
+        else if (!m->forgiving) ok = 0;
         i = e + 1;
     }
     if (ok) {
@@ -254,7 +311,7 @@ int css_parse_selectors(KArena *a, const CssTok *t, int n, int forgiving, int de
         out->n = nv;
     }
     k_free(v);
-    return ok && (nv || forgiving);
+    return ok && (nv || m->forgiving);
 }
 
 /* ---- matching ------------------------------------------------------------------ */
@@ -296,10 +353,20 @@ static const WebNode *sibling(const WebNode *n, int back) {
     return n;
 }
 
-static int nth_match(const CssSimple *v, const WebNode *n, int back, int of_type) {
+static int complex_match(const CssCompound *c, const WebNode *n, CssFind *f);
+
+int css_match_list(const CssSelList *l, const WebNode *n, CssFind *f) {
+    for (int i = 0; i < l->n; i++)
+        if (!l->v[i].pseudo && complex_match(l->v[i].right, n, f)) return 1;
+    return 0;
+}
+
+static int nth_match(const CssSimple *v, const WebNode *n, int back, int of_type, CssFind *f) {
     int pos = 1;
+    if (v->list.n && !css_match_list(&v->list, n, f)) return 0;
     for (const WebNode *s = sibling(n, back); s; s = sibling(s, back))
-        if ((!of_type || (s->hash == n->hash && !strcmp(s->name, n->name))) && ++pos > v->b && !v->a) return 0;
+        if ((!of_type || (s->hash == n->hash && !strcmp(s->name, n->name))) && (!v->list.n || css_match_list(&v->list, s, f)) &&
+            ++pos > v->b && !v->a) return 0;
     int d = pos - v->b;
     return v->a ? d % v->a == 0 && d / v->a >= 0 : d == 0;
 }
@@ -317,15 +384,52 @@ static int lang_match(const char *ranges, const WebNode *n) {
     return 0;
 }
 
-static int complex_match(const CssCompound *c, const WebNode *n, int *budget);
+static int candidate(const CssSelector *s, const WebNode *n, CssFind *f) {
+    if (!n->name) return 0;
+    if (s->key && s->key != n->hash && s->key != n->id_hash) {
+        int i = 0;
+        while (i < n->nclasses && n->class_hash[i] != s->key) i++;
+        if (i == n->nclasses) return 0;
+    }
+    int left = f->budget;
+    f->budget = 2000;
+    int hit = complex_match(s->right, n, f);
+    *f->walk -= 2000 - f->budget;
+    f->budget = left;
+    return hit;
+}
 
-static int list_match(const CssSelList *l, const WebNode *n, int *budget) {
-    for (int i = 0; i < l->n; i++)
-        if (complex_match(l->v[i].right, n, budget)) return 1;
+static int subtree_has(const CssSelector *s, const WebNode *top, CssFind *f) {
+    for (const WebNode *x = web_next_node(top, top); x; x = web_next_node(x, top)) {
+        if (--*f->walk < 0) return 0;
+        if (candidate(s, x, f)) return 1;
+    }
     return 0;
 }
 
-static int simple_match(const CssSimple *v, const WebNode *n, int *budget) {
+static int has_match(const CssSimple *v, const WebNode *n, CssFind *f) {
+    const WebNode *outer = f->anchor;
+    int hit = 0;
+    f->anchor = n;
+    for (int i = 0; i < v->list.n && !hit; i++) {
+        const CssSelector *s = &v->list.v[i];
+        const CssCompound *c = s->right;
+        while (c->left && c->left->left) c = c->left;
+        int one = c == s->right; /* nothing between the anchor and the subject */
+        if (c->comb == ' ' || (c->comb == '>' && !one)) {
+            hit = subtree_has(s, n, f);
+        } else if (c->comb == '>') {
+            for (const WebNode *x = n->first; x && !hit && --*f->walk >= 0; x = x->next) hit = candidate(s, x, f);
+        } else {
+            for (const WebNode *x = sibling(n, 0); x && !hit && --*f->walk >= 0; x = one && c->comb == '+' ? NULL : sibling(x, 0))
+                hit = candidate(s, x, f) || (!one && subtree_has(s, x, f));
+        }
+    }
+    f->anchor = outer;
+    return hit;
+}
+
+static int simple_match(const CssSimple *v, const WebNode *n, CssFind *f) {
     switch (v->kind) {
     case S_ANY: return 1;
     case S_TYPE: return n->hash == v->hash && !k_stricmp(n->name, v->name);
@@ -335,8 +439,12 @@ static int simple_match(const CssSimple *v, const WebNode *n, int *budget) {
             if (n->class_hash[i] == v->hash && !strcmp(n->classes[i], v->name)) return 1;
         return 0;
     case S_ATTR: return attr_match(v, n);
-    case S_NOT: return !list_match(&v->list, n, budget);
-    case S_IS: return list_match(&v->list, n, budget);
+    case S_NOT: return !css_match_list(&v->list, n, f);
+    case S_IS: return css_match_list(&v->list, n, f);
+    case S_HAS: return has_match(v, n, f);
+    case S_ANCHOR: return n == f->anchor;
+    case S_SCOPE:
+        return n->tag == TAG_html;
     case S_ROOT: return n->tag == TAG_html;
     case S_EMPTY:
         for (const WebNode *c = n->first; c; c = c->next)
@@ -349,14 +457,14 @@ static int simple_match(const CssSimple *v, const WebNode *n, int *budget) {
         for (; n && !dir; n = n->parent) dir = web_attr(n, "dir");
         return !k_strnicmp(v->value, dir ? dir : "ltr", 3);
     }
-    case S_NTH_CHILD: return nth_match(v, n, 1, 0);
-    case S_NTH_LAST_CHILD: return nth_match(v, n, 0, 0);
-    case S_NTH_OF_TYPE: return nth_match(v, n, 1, 1);
-    case S_NTH_LAST_OF_TYPE: return nth_match(v, n, 0, 1);
+    case S_NTH_CHILD: return nth_match(v, n, 1, 0, f);
+    case S_NTH_LAST_CHILD: return nth_match(v, n, 0, 0, f);
+    case S_NTH_OF_TYPE: return nth_match(v, n, 1, 1, f);
+    case S_NTH_LAST_OF_TYPE: return nth_match(v, n, 0, 1, f);
     case S_ONLY_CHILD: return !sibling(n, 0) && !sibling(n, 1);
     case S_ONLY_OF_TYPE: {
         CssSimple first = {S_NTH_OF_TYPE, 0, 0, 0, 0, NULL, NULL, {NULL, 0}, 0, 1};
-        return nth_match(&first, n, 0, 1) && nth_match(&first, n, 1, 1);
+        return nth_match(&first, n, 0, 1, f) && nth_match(&first, n, 1, 1, f);
     }
     case S_CHECKED: return web_attr(n, "checked") || web_attr(n, "selected");
     case S_DISABLED: return web_attr(n, "disabled") != NULL;
@@ -367,11 +475,11 @@ static int simple_match(const CssSimple *v, const WebNode *n, int *budget) {
 }
 
 /* The budget keeps "a b c d ..." on a deep tree from taking exponential time. */
-static int complex_match(const CssCompound *c, const WebNode *n, int *budget) {
+static int complex_match(const CssCompound *c, const WebNode *n, CssFind *f) {
     for (;;) {
-        if (--*budget < 0) return 0;
+        if (--f->budget < 0) return 0;
         for (int i = 0; i < c->n; i++)
-            if (!simple_match(&c->v[i], n, budget)) return 0;
+            if (!simple_match(&c->v[i], n, f)) return 0;
         const CssCompound *l = c->left;
         if (!l) return 1;
         if (c->comb == '>') {
@@ -382,14 +490,14 @@ static int complex_match(const CssCompound *c, const WebNode *n, int *budget) {
             if (!n) return 0;
         } else {
             for (n = c->comb == '~' ? sibling(n, 1) : n->parent; n; n = c->comb == '~' ? sibling(n, 1) : n->parent)
-                if (complex_match(l, n, budget)) return 1;
+                if (complex_match(l, n, f)) return 1;
             return 0;
         }
         c = l;
     }
 }
 
-int css_match(const CssSelector *s, const WebNode *n) {
-    int budget = 20000;
-    return complex_match(s->right, n, &budget);
+int css_match(const CssSelector *s, const WebNode *n, CssFind *f) {
+    f->budget = 20000;
+    return complex_match(s->right, n, f);
 }
