@@ -76,9 +76,12 @@ struct KImage {
 };
 KImage *k_image_new(int w, int h); /* NULL if the size is unreasonable */
 void k_image_free(KImage *im);
-/* PNG, JPEG, GIF (first frame), BMP by content. */
+/* PNG, JPEG, GIF (first frame), BMP, by content. */
 KImage *k_image_decode(const u8 *data, size_t n);
 int k_image_probe(const u8 *data, size_t n, int *w, int *h); /* header only */
+/* From now on WebP as well (animations: first frame), lossy, lossless and with
+ * alpha. Only the programs that call this carry the decoder. */
+void k_image_use_webp(void);
 /* Raw 8-bit interleaved samples: 1, 3 (RGB) or 4 (CMYK, 0 = no ink) components.
  * `color_transform`: -1 = as the file says, 0/1 = PDF ColorTransform override. */
 u8 *k_jpeg_decode(const u8 *data, size_t n, int color_transform, int *w, int *h, int *comps);

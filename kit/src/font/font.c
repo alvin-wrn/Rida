@@ -4,6 +4,7 @@
 #include <windows.h>
 
 static volatile LONG next_id;
+u8 *(*k_woff2_unpack)(const u8 *d, size_t n, size_t *size);
 
 KFont *k_font_open(const u8 *data, size_t n, int index, int borrow) {
     if (n < 8) return NULL;
@@ -18,6 +19,10 @@ KFont *k_font_open(const u8 *data, size_t n, int index, int borrow) {
     f->metrics.weight = 400;
     if (!memcmp(data, "wOFF", 4)) {
         f->owned = k_woff_unpack(data, n, &f->size);
+        if (!f->owned) goto fail;
+        f->data = f->owned;
+    } else if (!memcmp(data, "wOF2", 4)) {
+        f->owned = k_woff2_unpack ? k_woff2_unpack(data, n, &f->size) : NULL;
         if (!f->owned) goto fail;
         f->data = f->owned;
     } else if (borrow) {

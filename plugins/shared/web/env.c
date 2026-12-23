@@ -37,6 +37,7 @@ struct WebEnv {
 
 WebEnv *web_env_new(const WebLoader *l, size_t image_budget) {
     WebEnv *e = k_alloc(sizeof(*e));
+    k_image_use_webp();
     e->loader = *l;
     e->image_budget = image_budget;
     InitializeSRWLock(&e->lock);

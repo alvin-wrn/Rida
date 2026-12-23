@@ -1,5 +1,7 @@
 #include "codecs.h"
 
+const KImageCodec *k_webp;
+
 KImage *k_image_new(int w, int h) {
     if (w <= 0 || h <= 0 || w > 65535 || h > 65535 || (u64)w * (u64)h > 400000000u) return NULL;
     KImage *im = k_alloc(sizeof(*im));
@@ -26,6 +28,8 @@ static int is_png(const u8 *d, size_t n) { return n > 24 && !memcmp(d, "\x89PNG\
 static int is_jpeg(const u8 *d, size_t n) { return n > 4 && d[0] == 0xFF && d[1] == 0xD8; }
 static int is_gif(const u8 *d, size_t n) { return n > 13 && !memcmp(d, "GIF8", 4); }
 static int is_bmp(const u8 *d, size_t n) { return n > 54 && d[0] == 'B' && d[1] == 'M'; }
+
+static int is_webp(const u8 *d, size_t n) { return k_webp && n > 20 && !memcmp(d, "RIFF", 4) && !memcmp(d + 8, "WEBP", 4); }
 
 static KImage *from_jpeg(const u8 *d, size_t n) {
     int w, h, comps;
@@ -58,6 +62,7 @@ KImage *k_image_decode(const u8 *d, size_t n) {
     if (is_jpeg(d, n)) return from_jpeg(d, n);
     if (is_gif(d, n)) return k_gif_decode(d, n);
     if (is_bmp(d, n)) return k_bmp_decode(d, n);
+    if (is_webp(d, n)) return k_webp->decode(d, n);
     return NULL;
 }
 
@@ -72,6 +77,8 @@ int k_image_probe(const u8 *d, size_t n, int *w, int *h) {
         *w = (int)k_le32(d + 18);
         *h = (int)k_le32(d + 22);
         if (*h < 0) *h = -*h;
+    } else if (is_webp(d, n)) {
+        if (!k_webp->probe(d, n, w, h)) return 0;
     } else if (is_jpeg(d, n)) {
         size_t i = 2;
         for (;;) {

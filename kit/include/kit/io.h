@@ -28,6 +28,11 @@ const u8 *k_file_map(const wchar_t *path, size_t *size);
 int k_inflate(const u8 *src, size_t n, KBuf *out, size_t limit); /* raw deflate */
 int k_zlib_inflate(const u8 *src, size_t n, KBuf *out, size_t limit);
 
+/* ---- brotli (src/io/brotli.c) ---- */
+
+/* As k_inflate. A program that uses it grows by some 70 KB, most of it dictionary. */
+int k_brotli(const u8 *src, size_t n, KBuf *out, size_t limit);
+
 /* ---- zip (src/io/zip.c) ---- */
 
 typedef struct KZip KZip;

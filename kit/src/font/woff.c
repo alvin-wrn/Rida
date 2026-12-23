@@ -1,4 +1,4 @@
-/* WOFF 1.0: rebuilds the sfnt it wraps. (WOFF 2 needs Brotli: not yet.) */
+/* WOFF 1.0: rebuilds the sfnt it wraps. (WOFF 2 is in woff2.c.) */
 #include "sfnt.h"
 
 #include "kit/io.h"
