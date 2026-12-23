@@ -1,8 +1,9 @@
 /*
  * From inline boxes to atoms: white space processing, case, font choice, the
  * places where a line may break and the glyphs of each run. Plain text takes a
- * short path with ligatures and kerning; the rest goes through k_shape. None of it depends on the width available, so it is
- * done once per block however many times the block is laid out.
+ * short path with ligatures and kerning; the rest goes through k_shape. None of
+ * it depends on the width available, so it is done once per block however many
+ * times the block is laid out.
  */
 #include "web/text/text.h"
 
@@ -158,8 +159,9 @@ static void kerning(Shaper *s, int first, const Style *st) {
     }
 }
 
-static int fits_run(const Atom *a, const Atom *b) { /* b goes on with the run of a */
-    return b->type == ATOM_GLYPH && b->face == a->face && !((a->glyph ^ b->glyph) & GLYPH_SMALL) && !(b->flags & (AF_SPACE | AF_BREAK | AF_UPRIGHT));
+static int fits_run(const Atom *a, const Atom *b, int spaces) { /* b goes on with the run of a */
+    return b->type == ATOM_GLYPH && b->face == a->face && !((a->glyph ^ b->glyph) & GLYPH_SMALL) && !(b->flags & AF_UPRIGHT) &&
+           (spaces || !(b->flags & (AF_SPACE | AF_BREAK)));
 }
 
 /* The same with everything OpenType can do: from the atoms of single characters
@@ -172,12 +174,14 @@ static void features(Shaper *s, int first, const Style *st, const char *lang, u3
     s->n = first;
     for (int i = 0, e; i < n; i = e) {
         e = i + 1;
-        if (old[i].type != ATOM_GLYPH || old[i].flags & (AF_SPACE | AF_UPRIGHT)) {
+        /* some fonts draw a letter in another way next to a space */
+        int spaces = old[i].type == ATOM_GLYPH && k_script_of(s->cps[i]) < K_SCRIPT_HEBREW && web_face_contextual(s->d, old[i].face);
+        if (old[i].type != ATOM_GLYPH || old[i].flags & AF_UPRIGHT || (old[i].flags & AF_SPACE && !spaces)) {
             K_PUSH(s->v, s->n, s->cap, old[i]);
             continue;
         }
         KScript script = k_script_of(s->cps[i]);
-        while (e < n && fits_run(&old[i], &old[e])) {
+        while (e < n && fits_run(&old[i], &old[e], spaces)) {
             KScript t = k_script_of(s->cps[e]);
             if (t != K_SCRIPT_COMMON && script != K_SCRIPT_COMMON && t != script) break;
             if (script == K_SCRIPT_COMMON) script = t;
@@ -201,8 +205,9 @@ static void features(Shaper *s, int first, const Style *st, const char *lang, u3
             const KGlyph *q = &g.v[k];
             Atom a = old[q->cluster];
             int head = !k || g.v[k - 1].cluster != q->cluster, tail = k + 1 == g.n || g.v[k + 1].cluster != q->cluster;
+            if (a.flags & AF_SPACE && head) a.adv += (q->adv - k_font_advance(s->d->faces[a.face]->font, (int)GLYPH_ID(a.glyph))) * size;
+            else a.adv = q->adv * size + (tail && !(s->joined && rtl) ? letter : 0);
             a.glyph = ((u32)q->glyph & 0xFFFF) | small;
-            a.adv = q->adv * size + (tail && !(s->joined && rtl) ? letter : 0);
             if (!head) a.flags &= (u8) ~(AF_BREAK | AF_WORD | AF_MARK);
             if ((q->x != 0 || q->y != 0 || q->back) && s->nmoves < 0x7FFE) {
                 Move m = {q->x * size, q->y * size, q->back};
@@ -286,6 +291,7 @@ static u32 char_after(const Shaper *s, const Box *b) {
     }
     return 0;
 }
+
 static void text(Shaper *s, Box *box) {
     const Style *st = s->over && box->style == s->block->style ? s->over : box->style;
     const char *p = box->text, *end = p + box->text_len, *lang = lang_of(box->node);
@@ -400,7 +406,8 @@ static void text(Shaper *s, Box *box) {
                 k_buf_append(&s->text, start, (size_t)(p - start));
                 continue;
             }
-        }        /* marks and joiners follow the font of their base when it has them */
+        }
+        /* marks and joiners follow the font of their base when it has them */
         int f = face;
         if (c != LB_CM || f < 0 || !k_font_glyph(s->d->faces[f]->font, cp)) f = web_face_for(s->d, st, lang, cp, face);
         const KFont *font = s->d->faces[f]->font;

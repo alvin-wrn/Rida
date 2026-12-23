@@ -543,7 +543,7 @@ static void cascade(void) {
         u32 t[] = {'t', 'a', 'b', 'l', 'e'};
         CHECK(web_hyphens("qq-us", e, 6) == 1 << 2 && web_hyphens("qq", t, 5) == 1 << 2);
         PAGE("<p lang=es style='width:90px;hyphens:auto;background:#22c011'>transportar transportar</p><p style='width:90px;hyphens:auto'>transportar</p>");
-        CHECK(find(&p, 0x22C011).h == 96 && reads(&p, "transportar transportar|transportar|")); /* cut, but still one word to search for */
+        CHECK(find(&p, 0x22C011).h == 72 && reads(&p, "transportar transportar|transportar|")); /* cut, but still one word to search for */
         DONE;
     }
     { /* a sheet that imports itself through another */

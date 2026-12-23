@@ -24,8 +24,4 @@ typedef enum { BD_L, BD_R, BD_EN, BD_AN, BD_WS, BD_ON, BD_NSM } BidiClass;
 BidiClass web_bidi_class(u32 cp);
 u32 web_mirror(u32 cp);
 
-/* Arabic letters to their joined presentation form. 0 = no such form. */
-u32 web_arabic_form(u32 cp, int joins_before, int joins_after);
-int web_arabic_joins(u32 cp, int after); /* can connect to the next / previous letter */
-
 #endif
