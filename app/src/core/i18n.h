@@ -422,6 +422,25 @@
     X(UPDATE_ALL, "Update all") \
     X(UPDATING, "Updating the add-ons") \
     X(UPDATED, "Updated: {0}") \
+    X(PROGRAM_PRESENT, "You have {0}.") \
+    X(PROGRAM_LOOK_NOW, "Look now") \
+    X(PROGRAM_LOOKING_TEXT, "Looking for a new version") \
+    X(PROGRAM_LATEST_TEXT, "You have the latest version") \
+    X(PROGRAM_NO_ANSWER_TEXT, "It could not be found out if there is a new version") \
+    X(PROGRAM_FOUND_TEXT, "R\xC4\xAB" "d\xC4\x81 {0} is out") \
+    X(PROGRAM_GETTING_TEXT, "Downloading R\xC4\xAB" "d\xC4\x81 {0}") \
+    X(PROGRAM_FAILED_TEXT, "R\xC4\xAB" "d\xC4\x81 {0} could not be downloaded") \
+    X(PROGRAM_CLOSED_HINT, "Its folder cannot be written: download it and put it in place of the present one.") \
+    X(PROGRAM_BY_HAND, "Download it") \
+    X(PROGRAM_READY_TEXT, "R\xC4\xAB" "d\xC4\x81 {0} is ready") \
+    X(PROGRAM_READY_HINT, "It will be used the next time you open it.") \
+    X(PROGRAM_RESTART, "Restart now") \
+    X(PROGRAM_NEWS, "What is new") \
+    X(PROGRAM_UPDATED, "R\xC4\xAB" "d\xC4\x81 is now {0}") \
+    X(PROGRAM_LOOK, "Look for new versions of R\xC4\xAB" "d\xC4\x81") \
+    X(PROGRAM_LOOK_HINT, "When it opens, and once a day. Only a public file of its page on GitHub is read; nothing about you is sent.") \
+    X(PROGRAM_AUTO, "Install them by themselves") \
+    X(PROGRAM_AUTO_HINT, "Without interrupting you: the new one is used from the next time. If you turn it off, you are told and you decide.") \
     X(UI_FONT, "Font of the interface") \
     X(UI_FONT_HINT, "For menus, lists and buttons. Documents keep their own.") \
     X(UI_FONT_USUAL, "The usual one") \

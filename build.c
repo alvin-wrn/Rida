@@ -330,6 +330,9 @@ int main(int argc, char **argv) {
                 }
                 strcpy(u->flags, "-Iapp/src");
                 strcat(u->libs, " -lws2_32 -lole32");
+            } else if (!strcmp(name, "program_test")) {
+                add(&u->src, "app/src/program/release.c");
+                strcpy(u->flags, "-Iapp/src");
             }
         }
     }
@@ -349,7 +352,7 @@ int main(int argc, char **argv) {
     if (wanted(&targets, "app", NULL) && mtime("app/res/app.rc")) {
         snprintf(res, sizeof(res), "%s/obj/app.res.o", out_dir);
         unsigned long long t = mtime(res);
-        if (t < mtime("app/res/app.rc") || t < mtime("app/res/logo.ico") || t < mtime("app/res/app.manifest") || t < mtime("docs/ai-mode-reference.md")) {
+        if (t < mtime("app/res/app.rc") || t < mtime("app/src/app_version.h") || t < mtime("app/res/logo.ico") || t < mtime("app/res/app.manifest") || t < mtime("docs/ai-mode-reference.md")) {
             char cmd[1024];
             make_dirs(res);
             snprintf(cmd, sizeof(cmd), "windres -Iapp/res -I. app/res/app.rc -O coff -o %s", res);

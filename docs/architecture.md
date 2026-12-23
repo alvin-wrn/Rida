@@ -71,6 +71,21 @@ chosen (`addons/place.c`), `fonts/`,
 `extensions/` (what each extension writes, kept when it is removed) and `rida.log`. The content of documents is never modified. `Rida.exe --data FOLDER`
 uses another folder, and `--catalog FOLDER` reads the store from disk.
 
+## New versions of the program
+
+Each release has, beside `Rida.exe`, an `app.json` with its version, address and
+SHA-256, written by `.github/workflows/release.yml`. `app/src/program/program.c` reads the
+one of the last release, downloads the program if it is newer and compares the hash.
+`release.c` then renames the file in use, which Windows allows although it is running, and
+gives its name to the new one; if anything fails, the present one is left as it was. The
+renamed one is deleted the next time. The hash protects against a damaged download;
+who can publish in the repository is who can update the program.
+
+To publish: raise the version in `app/src/app_version.h`, the only place where it is
+written, and push the tag with that number (`v` and the version). The workflow refuses if
+they are not the same. To try it without publishing, `Rida.exe --releases FOLDER` reads `app.json`
+from there.
+
 ## Style
 
 C99 with `-pedantic -Wall -Wextra` and no warnings. No dependencies, ever. Each

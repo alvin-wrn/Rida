@@ -32,6 +32,19 @@ Bookmarks, highlights and notes are kept in every case, and come back if the sam
 file does. Notes and quotes have a trash of their own, in their pages, which is
 emptied after 30 days unless you change it in Settings > Extensions.
 
+## New versions of Rīdā
+
+Rīdā looks for a newer one when it opens, and once a day. It is
+downloaded, checked and put in the place of the present one without interrupting
+you: it is used from the next time you open it, or at once with *Restart now*, which
+comes back to the document you were reading. Your library, notes and add-ons stay.
+
+Settings > About says which one you have, looks for another when you ask, and has two
+switches: one to stop looking, and one to be told instead of having it installed.
+
+If the folder of `Rida.exe` cannot be written, as some of Windows, you are told and
+the page to download it opens. Keep it in a folder of yours for it to update by itself.
+
 ## New versions of the add-ons
 
 Rīdā reads the public list of add-ons when it opens, and once a day. What is new is

@@ -146,6 +146,7 @@ void ui_pan_stop(void);
 
 /* Message at the bottom that goes away by itself. */
 void ui_toast(const char *text);
+int ui_toast_shown(void); /* one is still there */
 /* The same with something to do about it, for as long as it is there. */
 void ui_toast_offer(const char *text, const char *label, void (*fn)(void *user), void *user);
 

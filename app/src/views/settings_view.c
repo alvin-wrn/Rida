@@ -207,9 +207,10 @@ static float about(R r, float y) {
     ui_logo(r_make(r.x, y, 72, 72), theme.accent);
     y += 92;
     y += ui_text_wrap(r_make(r.x, y, r.w, 0), tr_fill(s, sizeof(s), T(ABOUT_TEXT), APP_VERSION, NULL), FONT_BODY, theme.text, 0);
-    return y + 20;
+    return settings_program(r, y + 30);
 }
 
+void settings_show_program(void) { tab = TAB_ABOUT, scroll.y = scroll.target = 0; }
 void settings_show_ai(void) { tab = TAB_AI, scroll.y = scroll.target = 0; }
 
 void settings_draw(R r) {

@@ -65,7 +65,7 @@ float settings_delete(R r, float y) {
     return y + 24;
 }
 
-static float option(R r, float y, const char *name, const char *label, const char *hint, int on, void (*set)(int)) {
+float settings_option(R r, float y, const char *name, const char *label, const char *hint, int on, void (*set)(int)) {
     R row = r_make(r.x, y, r.w, 30), text = row;
     if (ui_toggle(ui_id(name, 0), r_right(&text, 48), &on)) set(on);
     ui_text(text, label, FONT_BODY, theme.text, UI_LEFT);
@@ -75,8 +75,8 @@ static float option(R r, float y, const char *name, const char *label, const cha
 
 float settings_updates(R r, float y) {
     y = settings_heading(r, y, T(UPDATES), NULL);
-    y = option(r, y, "set.updates.look", T(UPDATES_LOOK), T(UPDATES_LOOK_HINT), updates_look(), updates_look_set);
-    if (updates_look()) y = option(r, y, "set.updates.auto", T(UPDATES_AUTO), T(UPDATES_AUTO_HINT), updates_by_itself(), updates_by_itself_set);
+    y = settings_option(r, y, "set.updates.look", T(UPDATES_LOOK), T(UPDATES_LOOK_HINT), updates_look(), updates_look_set);
+    if (updates_look()) y = settings_option(r, y, "set.updates.auto", T(UPDATES_AUTO), T(UPDATES_AUTO_HINT), updates_by_itself(), updates_by_itself_set);
     return updates_banner(r, y) + 10;
 }
 

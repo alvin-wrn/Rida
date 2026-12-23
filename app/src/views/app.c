@@ -10,6 +10,7 @@
 #include "library/inspect.h"
 #include "library/library.h"
 #include "platform/window.h"
+#include "program/program.h"
 #include "ui/icon.h"
 #include "ui/titlebar.h"
 #include "views/reader.h"
@@ -163,6 +164,7 @@ void app_frame(void) {
     follow_addons();
     catalog_follow_language();
     updates_step();
+    program_step();
     trash_step();
     inspect_step();
 
@@ -207,7 +209,10 @@ void app_frame(void) {
             }
         }
         if (nav(&in, "nav.addons", ICON_ADDONS, T(ADDONS), view == VIEW_ADDONS, compact, updates_count())) app_go(VIEW_ADDONS);
-        if (nav(&in, "nav.settings", ICON_SETTINGS, T(SETTINGS), view == VIEW_SETTINGS, compact, 0)) app_go(VIEW_SETTINGS);
+        if (nav(&in, "nav.settings", ICON_SETTINGS, T(SETTINGS), view == VIEW_SETTINGS, compact, program_waiting())) {
+            if (program_waiting() && view != VIEW_SETTINGS) settings_show_program(); /* what the number is about */
+            app_go(VIEW_SETTINGS);
+        }
         /* commands of extensions live next to the navigation */
         ExtCommand cmds[6];
         int n = extension_commands(RIDA_PLACE_MENU, cmds, 6), run = -1;

@@ -382,6 +382,8 @@ void ui_toast_offer(const char *text, const char *label, void (*fn)(void *), voi
     toast.fn = fn, toast.user = user;
 }
 
+int ui_toast_shown(void) { return toast.fresh || toast.until > ui.time; }
+
 int toast_over(void) { return toast.fn && toast.until > ui.time && r_has(toast.button, ui.mx, ui.my); }
 
 static void message(void) {

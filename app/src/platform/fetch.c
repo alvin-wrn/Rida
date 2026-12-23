@@ -1,5 +1,6 @@
 #include "platform/fetch.h"
 
+#include "app_version.h"
 #include "core/log.h"
 #include "kit/io.h"
 
@@ -12,7 +13,7 @@ static HINTERNET session(void) {
     static HINTERNET s;
     AcquireSRWLockExclusive(&lock);
     if (!s) {
-        s = WinHttpOpen(L"Rida/0.1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+        s = WinHttpOpen(L"Rida/" APP_VERSION_W, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
         if (s) {
             DWORD gzip = WINHTTP_DECOMPRESSION_FLAG_ALL;
             WinHttpSetTimeouts(s, 8000, 8000, 15000, 20000);

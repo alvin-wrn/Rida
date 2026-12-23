@@ -1,10 +1,12 @@
 /*
- * Rida.exe [document] [--data FOLDER] [--catalog URL|FOLDER] [--render auto|gpu|cpu]
+ * Rida.exe [document] [--data FOLDER] [--catalog URL|FOLDER] [--releases URL|FOLDER]
+ *          [--render auto|gpu|cpu]
  *
  * Rida.exe --mcp [--data FOLDER] is not the reader: see ai/ai.h.
  *
- * --data and --catalog exist for development: a separate profile, and a catalog
- * read from a local folder instead of the repository.
+ * --data, --catalog and --releases exist for development: a separate profile, and
+ * the catalog and the new versions read from a local folder instead of the
+ * repository. --after PROCESS is what an update uses to open the app again.
  */
 #include "addons/addons.h"
 #include "addons/extensions.h"
@@ -24,6 +26,7 @@
 #include "library/library.h"
 #include "platform/watcher.h"
 #include "platform/window.h"
+#include "program/program.h"
 #include "render/gfx.h"
 #include "views/reader.h"
 #include "views/reading_style.h"
@@ -60,7 +63,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
         if (!wcscmp(argv[i], L"--mcp")) bridge = 1;
         else if (!wcscmp(argv[i], L"--data") && i + 1 < argc) data = argv[++i];
         else if (!wcscmp(argv[i], L"--catalog") && i + 1 < argc) catalog = k_wide_to_utf8(argv[++i]);
-        else if (!wcscmp(argv[i], L"--render") && i + 1 < argc) i++, mode = !wcscmp(argv[i], L"cpu") ? GFX_CPU : !wcscmp(argv[i], L"gpu") ? GFX_GPU : GFX_AUTO;
+        else if (!wcscmp(argv[i], L"--after") && i + 1 < argc) program_wait(argv[++i]);
+        else if (!wcscmp(argv[i], L"--releases") && i + 1 < argc) {
+            char *from = k_wide_to_utf8(argv[++i]);
+            program_location(from);
+            k_free(from);
+        } else if (!wcscmp(argv[i], L"--render") && i + 1 < argc) i++, mode = !wcscmp(argv[i], L"cpu") ? GFX_CPU : !wcscmp(argv[i], L"gpu") ? GFX_GPU : GFX_AUTO;
         else document = argv[i];
     }
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -103,5 +111,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
     jobs_shutdown();
     gfx_shutdown();
     settings_save();
+    program_again(argc, argv);
     ExitProcess((UINT)code);
 }

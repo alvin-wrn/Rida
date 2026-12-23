@@ -1,4 +1,5 @@
-# A tag like v0.1.0 publishes the program.
+# A tag like v0.1.0 publishes the program, and app.json, which tells every copy of
+# Rida that there is a new version (app/src/program).
 name: Release
 on:
   push:
@@ -14,7 +15,23 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         shell: cmd
-        run: build.bat app
+        run: build.bat app program_test
+      - name: Check
+        shell: pwsh
+        run: |
+          # with another version inside, every copy would update again and again
+          $inside = (Get-Item build/release/Rida.exe).VersionInfo.FileVersion.Trim()
+          if ("v$inside" -ne $env:GITHUB_REF_NAME) { Write-Error "The tag is $env:GITHUB_REF_NAME, but app/src/app_version.h says $inside"; exit 1 }
+          build/release/tests/program_test.exe
+          exit $LASTEXITCODE
       - name: Upload
         shell: pwsh
-        run: gh release create $env:GITHUB_REF_NAME build/release/Rida.exe --title "Rīdā $env:GITHUB_REF_NAME" --generate-notes
+        run: |
+          [ordered]@{
+            version = $env:GITHUB_REF_NAME.Substring(1)
+            url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/Rida.exe"
+            sha256 = (Get-FileHash build/release/Rida.exe -Algorithm SHA256).Hash.ToLower()
+          } | ConvertTo-Json | Set-Content app.json -Encoding utf8NoBOM
+          Get-Content app.json
+          gh release create $env:GITHUB_REF_NAME build/release/Rida.exe app.json --title "Rīdā $env:GITHUB_REF_NAME" --generate-notes
+          exit $LASTEXITCODE
