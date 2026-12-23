@@ -237,6 +237,8 @@ static int app_anchor_page(void *c, const RidaAnchor *a) { return (void)c, a ? r
 static int app_anchor_find(void *c, RidaAnchor *a, RidaPlace *out) { return (void)c, a && out && reader_anchor_find(a, out); }
 static int app_selection_anchor(void *c, RidaAnchor *a, RidaAnchor *b) { return (void)c, a && reader_anchor_selection(a, b); }
 
+static int app_view_anchor(void *c, RidaAnchor *out) { return (void)c, out && reader_anchor_view(out); }
+
 static int app_place_label(void *c, const RidaAnchor *a, char *buf, int size) {
     char s[32] = "";
     (void)c;
@@ -262,36 +264,34 @@ static int app_document_info(void *c, const char *key, char *buf, int size) {
     return copy_out(k_strdup(s), buf, size);
 }
 
-/* Windows tells timers of a thread apart by their number. */
-typedef struct Later { UINT_PTR id; Ext *e; void (*fn)(void *); void *user; } Later;
-static Later laters[64];
+/* Not a timer of the window: those wait until there is nothing to paint, which
+ * is never while a caret blinks. */
+typedef struct Later { struct Later *next; HANDLE timer; Ext *e; void (*fn)(void *); void *user; } Later;
+static Later *laters;
 
-static VOID CALLBACK later_now(HWND h, UINT m, UINT_PTR id, DWORD t) {
-    (void)h, (void)m, (void)t;
-    KillTimer(NULL, id);
-    for (int i = 0; i < K_COUNT(laters); i++) {
-        if (laters[i].id != id) continue;
-        Later l = laters[i];
-        memset(&laters[i], 0, sizeof(Later));
-        l.fn(l.user);
-        ui_redraw();
-        return;
-    }
+static void later_now(void *arg) {
+    Later *l = arg;
+    for (Later **p = &laters; *p; p = &(*p)->next)
+        if (*p == l) {
+            *p = l->next;
+            break;
+        }
+    (void)DeleteTimerQueueTimer(NULL, l->timer, NULL);
+    if (l->fn) l->fn(l->user);
+    k_free(l);
+    ui_redraw();
 }
+
+static VOID CALLBACK later_fired(PVOID arg, BOOLEAN timeout) { (void)timeout, ui_post(later_now, arg); }
 
 static void app_post_later(void *c, int ms, void (*fn)(void *), void *user) {
     if (!fn) return;
-    for (int i = 0; i < K_COUNT(laters); i++) {
-        if (laters[i].id) continue;
-        UINT_PTR id = SetTimer(NULL, 0, (UINT)K_MAX(ms, 0), later_now);
-        if (!id) break;
-        Later l = {id, c, fn, user};
-        laters[i] = l;
-        return;
-    }
-    ui_post(fn, user); /* better early than never */
+    Later *l = k_alloc(sizeof(*l));
+    l->e = c, l->fn = fn, l->user = user;
+    l->next = laters;
+    laters = l;
+    if (!CreateTimerQueueTimer(&l->timer, NULL, later_fired, l, (DWORD)K_MAX(ms, 0), 0, WT_EXECUTEONLYONCE)) ui_post(later_now, l); /* better early than never */
 }
-
 static const wchar_t *app_data_dir(void *c) {
     Ext *e = c;
     if (!e->data) {
@@ -309,7 +309,7 @@ void ext_api(Ext *e) {
                    app_page_go, app_selection_text, app_page_text, app_language, app_theme_color, app_clipboard,
                    app_setting_get, app_setting_set, app_add_view, app_remove_view, app_show_view, app_redraw,
                    app_command_icon, app_command_state, app_show_floating, app_hide_view, app_add_layer, app_remove_layer,
-                   app_capture, app_anchor_make, app_anchor_page, app_anchor_find, app_selection_anchor, app_place_label,
+                   app_capture, app_anchor_make, app_anchor_page, app_anchor_find, app_selection_anchor, app_view_anchor, app_place_label,
                    app_document_open_at, app_document_info, app_post_later, app_data_dir};
     e->app = app;
 }
@@ -318,6 +318,6 @@ void ext_forget(Ext *e) {
     while (e->ncommands) app_remove_command(e, e->commands[0].id);
     while (e->nviews) app_remove_view(e, e->views[0].id);
     while (e->nlayers) app_remove_layer(e, e->layers[0].id);
-    for (int i = 0; i < K_COUNT(laters); i++)
-        if (laters[i].id && laters[i].e == e) KillTimer(NULL, laters[i].id), memset(&laters[i], 0, sizeof(Later));
+    for (Later *l = laters; l; l = l->next)
+        if (l->e == e) l->fn = NULL;
 }

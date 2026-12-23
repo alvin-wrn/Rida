@@ -1,227 +1,321 @@
 /*
- * Notes: keeps passages of what you read. It is also the example to start from
- * when writing an extension, so it uses a bit of everything: a command over the
- * selection, a shortcut, a side panel tab, a page, settings and events.
+ * Notes: passages of what you read, with a title and a comment of your own.
+ *
+ * It is also the example to start from when writing an extension, so it uses a
+ * bit of everything: commands with an icon, shortcuts, views of the four kinds,
+ * settings, events, files, places that follow the text and a layer on the page.
+ *
+ *     notes.c   commands, the note being edited, events
+ *     store.c   notes.json, and the notes of version 1.0.0
+ *     views.c   the side panel, the page and the settings
+ *     export.c  Markdown
+ *     marks.c   the marks on the pages
  */
-#include "kit/base.h"
-#include "rida/extension.h"
+#include "notes.h"
 
 #include <stdio.h>
-#include <stdlib.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 
-#define MAX_NOTES 2000
+#define I_NOTE "M6.500 4h11A1.500 1.500 0 0 1 19 5.500V15l-5 5H6.500A1.500 1.500 0 0 1 5 18.500v-13A1.500 1.500 0 0 1 6.500 4zM19 15h-5v5M12 8v5M9.500 10.500h5"
 
-typedef struct Note {
-    char *path, *text; /* UTF-8 */
-    int page;
-} Note;
+const RidaApp *app;
+int confirm = 1, marks = 1;
 
-static const RidaApp *app;
-static Note notes[MAX_NOTES];
-static int count;
-static int confirm = 1, newest_first = 1; /* settings */
-static int selected_words, go_to = -1;
+const char *tr(const char *en, const char *es) { return strcmp(app->language(app->ctx), "es") ? en : es; }
 
-static const char *tr(const char *en, const char *es) { return strcmp(app->language(app->ctx), "es") ? en : es; }
-
-/* ---- storage: one value, fields split by control characters ---- */
-
-static void store(void) {
-    KBuf b = {0};
-    char page[16];
-    for (int i = 0; i < count; i++) {
-        snprintf(page, sizeof(page), "\x1f%d\x1f", notes[i].page);
-        k_buf_str(&b, notes[i].path);
-        k_buf_str(&b, page);
-        k_buf_str(&b, notes[i].text);
-        k_buf_str(&b, "\x1e");
-    }
-    char *s = k_buf_cstr(&b);
-    app->setting_set(app->ctx, "notes", s);
-    k_free(s);
+double now(void) {
+    FILETIME f;
+    GetSystemTimeAsFileTime(&f);
+    return (double)(((u64)f.dwHighDateTime << 32 | f.dwLowDateTime) / 10000000 - 11644473600ull);
 }
 
-static void restore(void) {
-    int n = app->setting_get(app->ctx, "notes", NULL, 0);
-    if (n <= 0) return;
-    char *s = k_alloc((size_t)n + 1), *p = s;
-    app->setting_get(app->ctx, "notes", s, n + 1);
-    while (count < MAX_NOTES) {
-        char *end = strchr(p, '\x1e'), *a = strchr(p, '\x1f'), *b = a ? strchr(a + 1, '\x1f') : NULL;
-        if (!end || !b || b > end) break;
-        *end = *a = *b = 0;
-        notes[count].path = k_strdup(p);
-        notes[count].page = atoi(a + 1);
-        notes[count++].text = k_strdup(b + 1);
-        p = end + 1;
-    }
-    k_free(s);
+void set_text(char **field, const char *value) {
+    char *s = k_strdup(value ? value : "");
+    k_free(*field);
+    *field = s;
 }
 
-static void drop(int i) {
-    k_free(notes[i].path);
-    k_free(notes[i].text);
-    memmove(notes + i, notes + i + 1, (size_t)(--count - i) * sizeof(Note));
-}
-
-static char *current_path(void) {
-    const wchar_t *p = app->document_path(app->ctx);
-    return p ? k_wide_to_utf8(p) : NULL;
-}
-
-/* ---- commands ---- */
-
-static void save_selection(void *user) {
-    (void)user;
+/* Runs one of the functions that fill a buffer and say how much they needed. */
+static char *selection(void) {
     int n = app->selection_text(app->ctx, NULL, 0);
-    char *path = current_path();
-    if (n < 1 || !path || count == MAX_NOTES) {
-        k_free(path);
+    char *s = k_alloc((size_t)K_MAX(n, 0) + 1);
+    if (n > 0) app->selection_text(app->ctx, s, n + 1);
+    for (char *c = s; *c; c++)
+        if ((u8)*c < ' ') *c = ' ';
+    return s;
+}
+
+static char *info(const char *key) {
+    char s[600] = "";
+    app->document_info(app->ctx, key, s, sizeof(s));
+    return k_strdup(s);
+}
+
+int here(const Note *n) {
+    const wchar_t *p = app->document_path(app->ctx);
+    if (!p) return 0;
+    char *u = k_wide_to_utf8(p);
+    int same = !strcmp(u, n->path);
+    k_free(u);
+    return same;
+}
+
+/* ---- creating ---- */
+
+Note *note_create(Scope scope) {
+    const wchar_t *p = app->document_path(app->ctx);
+    char where[32] = "", *quote = scope == PASSAGE ? selection() : k_strdup("");
+    if (!p) {
+        k_free(quote);
+        return NULL;
+    }
+    RidaAnchor at = {app->page_current(app->ctx), -1, -1, 0, 0, 0}, a;
+    int exact = 1;
+    if (scope == PASSAGE) exact = app->selection_anchor(app->ctx, &a, NULL);
+    else if (scope == PAGE) exact = app->view_anchor(app->ctx, &a);
+    else at.page = 0;
+    if (exact && scope != WHOLE) at = a;
+    if (scope != WHOLE) app->place_label(app->ctx, &at, where, sizeof(where));
+    Note *n = note_new();
+    n->scope = scope;
+    n->path = k_wide_to_utf8(p);
+    n->doc = info("title");
+    n->author = info("author");
+    n->where = k_strdup(where);
+    n->title = k_strdup("");
+    n->comment = k_strdup("");
+    n->quote = quote;
+    n->at = at;
+    n->rough = !exact && scope == PASSAGE;
+    n->made = n->changed = now();
+    store_changed();
+    app->redraw(app->ctx);
+    return n;
+}
+
+static int selected(void) { return app->selection_text(app->ctx, NULL, 0) > 0; }
+
+/* From the bar over the text: it is saved, and there is where to write. */
+static void write_note(void *user) {
+    (void)user;
+    Note *n = note_create(selected() ? PASSAGE : PAGE);
+    if (n) edit_open(n, 1);
+}
+
+/* The shortcut only saves, without getting in the way of reading. */
+static void save(void *user) {
+    if (!selected()) {
+        write_note(user);
         return;
     }
-    char *s = k_alloc((size_t)n + 1);
-    app->selection_text(app->ctx, s, n + 1);
-    for (char *c = s; *c; c++)
-        if ((unsigned char)*c < ' ') *c = ' ';
-    notes[count].path = path;
-    notes[count].text = s;
-    notes[count++].page = app->page_current(app->ctx);
-    store();
-    if (confirm) app->notify(app->ctx, tr("Saved to your notes", "Guardado en tus notas"));
+    if (note_create(PASSAGE) && confirm) app->notify(app->ctx, tr("Saved to your notes", "Guardado en tus notas"));
+}
+
+static void show(void *user) { (void)user, app->show_view(app->ctx, "panel"); }
+
+/* ---- going to the place ---- */
+
+static size_t squeeze(char *s) { /* without blanks, as anchors count */
+    char *o = s;
+    for (const char *p = s; *p; p++)
+        if ((u8)*p > ' ' && !((u8)p[0] == 0xC2 && (u8)p[1] == 0xA0)) *o++ = *p;
+        else if ((u8)*p == 0xC2) p++;
+    *o = 0;
+    return (size_t)(o - s);
+}
+
+void note_refine(Note *n) {
+    if (!n->rough || !here(n) || n->at.page >= app->page_count(app->ctx)) return;
+    int size = app->page_text(app->ctx, n->at.page, NULL, 0);
+    n->rough = 0; /* once is enough: if it is not there, it is not there */
+    if (size < 1 || !*n->quote) return;
+    char *page = k_alloc((size_t)size + 1), *quote = k_strdup(n->quote), *at;
+    app->page_text(app->ctx, n->at.page, page, size + 1);
+    squeeze(page);
+    if (squeeze(quote) && (at = strstr(page, quote)) != NULL) {
+        RidaAnchor a = {n->at.page, 0, -1, 0, 0, 0};
+        for (const char *p = page; p < at; p++) a.index += ((u8)*p & 0xC0) != 0x80;
+        n->at = a;
+        char where[32];
+        app->place_label(app->ctx, &a, where, sizeof(where));
+        set_text(&n->where, where);
+    }
+    k_free(page);
+    k_free(quote);
+    store_changed();
+}
+
+static u32 going; /* a rough one, in a document that is being opened */
+
+void note_go(Note *n) {
+    wchar_t *w = k_utf8_to_wide(n->path);
+    if (n->scope == WHOLE) {
+        if (here(n)) app->page_go(app->ctx, 0);
+        else app->document_open(app->ctx, w);
+    } else {
+        note_refine(n);
+        going = n->rough ? n->id : 0;
+        app->document_open_at(app->ctx, w, &n->at);
+    }
+    k_free(w);
+}
+
+/* ---- deleting ---- */
+
+static u32 removed[100];
+static int nremoved;
+
+void note_remove(u32 id) {
+    Note *n = note_find(id);
+    if (!n) return;
+    edit_close();
+    n->gone = 1;
+    if (nremoved == K_COUNT(removed)) memmove(removed, removed + 1, sizeof(u32) * (size_t)--nremoved);
+    removed[nremoved++] = id;
+    store_changed();
     app->redraw(app->ctx);
 }
 
-static void show_panel(void *user) {
+int removed_count(void) { return nremoved; }
+
+void removed_undo(void) {
+    Note *n = nremoved ? note_find(removed[--nremoved]) : NULL;
+    if (n) n->gone = 0;
+    store_changed();
+}
+
+/* ---- the note being edited ---- */
+
+static struct { u32 id; int floating, fresh; char title[TITLE_SIZE], comment[COMMENT_SIZE]; } ed;
+
+void edit_open(Note *n, int floating) {
+    const RidaFloating f = {sizeof(f), RIDA_FLOAT_SELECTION, 0, 0, 0, 360, 0};
+    edit_close();
+    ed.id = n->id;
+    ed.floating = floating;
+    ed.fresh = 1;
+    k_strlcpy(ed.title, n->title, sizeof(ed.title));
+    k_strlcpy(ed.comment, n->comment, sizeof(ed.comment));
+    if (floating == 1) app->show_floating(app->ctx, "editor", &f);
+    app->redraw(app->ctx);
+}
+
+void edit_close(void) {
+    if (ed.id && ed.floating) app->hide_view(app->ctx, "editor");
+    ed.id = 0;
+}
+
+int edit_is(const Note *n, int floating) { return n && ed.id == n->id && !ed.floating == !floating; }
+
+static void editor(void *user, const RidaUi *ui) {
     (void)user;
-    app->show_view(app->ctx, "panel");
+    Note *n = note_find(ed.id);
+    if (n && ed.floating) edit_fields(ui, n, 1);
 }
 
-/* ---- views ---- */
-
-static const char *file_name(const char *path) {
-    const char *a = strrchr(path, '\\');
-    return a ? a + 1 : path;
-}
-
-static void list(const RidaUi *ui, const char *only) {
-    int shown = 0, remove = -1;
-    char s[300], label[64];
-    for (int k = 0; k < count; k++) {
-        int i = newest_first ? count - 1 - k : k;
-        const Note *n = &notes[i];
-        if (only && strcmp(n->path, only)) continue;
-        if (++shown > 200) break;
-        ui->group_begin(ui->ctx);
-        snprintf(s, sizeof(s), only ? "%s %d" : "%s %d  \xC2\xB7  %s", tr("Page", "P\xC3\xA1gina"), n->page + 1, only ? "" : file_name(n->path));
-        snprintf(label, sizeof(label), "##open%d", i);
-        KBuf b = {0};
-        k_buf_str(&b, s);
-        k_buf_str(&b, label);
-        char *title = k_buf_cstr(&b);
-        if (ui->list_item(ui->ctx, title, NULL, 0)) {
-            if (only) {
-                app->page_go(app->ctx, n->page);
-            } else {
-                wchar_t *w = k_utf8_to_wide(n->path);
-                go_to = n->page;
-                app->document_open(app->ctx, w);
-                k_free(w);
-            }
-        }
-        k_free(title);
-        ui->text(ui->ctx, n->text);
-        snprintf(label, sizeof(label), "%s##del%d", tr("Delete", "Eliminar"), i);
-        if (ui->button(ui->ctx, label)) remove = i;
-        ui->group_end(ui->ctx);
-        ui->space(ui->ctx, 8);
+void edit_fields(const RidaUi *ui, Note *n, int floating) {
+    static const char trash[] = "M5 7h14M10 7V4.500h4V7M7 7l.8 11.500a1.500 1.500 0 0 0 1.500 1.400h5.400a1.500 1.500 0 0 0 1.500-1.400L17 7";
+    static const char copy[] = "M9.500 8.500h8A1.500 1.500 0 0 1 19 10v8a1.500 1.500 0 0 1-1.500 1.500h-8A1.500 1.500 0 0 1 8 18v-8a1.500 1.500 0 0 1 1.500-1.500zM5 15.500V6a1.500 1.500 0 0 1 1.500-1.500H14";
+    static const char done[] = "M5 12.500l4.500 4.500L19 7.500";
+    const char *comment = tr("Write here", "Escribe aqu\xC3\xAD");
+    void *c = ui->ctx;
+    int changed = 0;
+    u32 id = n->id;
+    ui->row_begin(c, NULL, 0);
+    changed |= ui->color(c, "##color", palette, COLORS, &n->color);
+    if (ui->icon_button(c, "copy", copy, tr("Copy as Markdown", "Copiar como Markdown"), 0)) export_copy(n);
+    if (ui->icon_button(c, "remove", trash, tr("Delete", "Eliminar"), 0)) {
+        ui->row_end(c);
+        note_remove(id);
+        app->notify(app->ctx, tr("Note deleted. The list of notes can bring it back", "Nota eliminada. La lista de notas puede recuperarla"));
+        return;
     }
-    if (!shown) ui->muted(ui->ctx, tr("Select text while reading and press Save note.", "Selecciona texto al leer y pulsa Guardar nota."));
-    if (remove >= 0) {
-        drop(remove);
-        store();
+    if (ui->icon_button(c, "done", done, tr("Done", "Hecho"), 0)) {
+        ui->row_end(c);
+        edit_close();
+        return;
     }
-}
-
-static void panel(void *user, const RidaUi *ui) {
-    (void)user;
-    char s[80], *path = current_path();
-    ui->heading(ui->ctx, tr("Notes", "Notas"));
-    if (selected_words) {
-        snprintf(s, sizeof(s), tr("%d words selected", "%d palabras seleccionadas"), selected_words);
-        ui->muted(ui->ctx, s);
-        if (ui->button(ui->ctx, tr("Save note", "Guardar nota"))) save_selection(NULL);
-        ui->space(ui->ctx, 8);
-    }
-    list(ui, path ? path : "");
-    k_free(path);
-}
-
-static void page(void *user, const RidaUi *ui) {
-    (void)user;
-    ui->heading(ui->ctx, tr("All your notes", "Todas tus notas"));
-    list(ui, NULL);
-}
-
-static void settings(void *user, const RidaUi *ui) {
-    (void)user;
-    if (ui->toggle(ui->ctx, tr("Show a message when saving", "Mostrar un mensaje al guardar"), &confirm))
-        app->setting_set(app->ctx, "confirm", confirm ? "1" : "0");
-    if (ui->toggle(ui->ctx, tr("Newest first", "Primero las m\xC3\xA1s recientes"), &newest_first))
-        app->setting_set(app->ctx, "newest", newest_first ? "1" : "0");
+    ui->row_end(c);
+    if (ed.fresh) ui->focus(c, comment), ed.fresh = 0;
+    if (ui->text_field(c, tr("Title", "T\xC3\xADtulo"), ed.title, sizeof(ed.title))) set_text(&n->title, ed.title), changed = 1;
+    if (ui->text_area(c, comment, ed.comment, sizeof(ed.comment), floating ? 4 : 5)) set_text(&n->comment, ed.comment), changed = 1;
+    if (!changed) return;
+    n->changed = now();
+    store_changed();
 }
 
 /* ---- life ---- */
 
 static void add_everything(void) {
-    static const char icon[] = "M6.500 4h11A1.500 1.500 0 0 1 19 5.500V15l-5 5H6.500A1.500 1.500 0 0 1 5 18.500v-13A1.500 1.500 0 0 1 6.500 4zM19 15h-5v5M8.500 8.500h7M8.500 12h4.500";
-    const RidaCommand save = {"save", tr("Save note", "Guardar nota"), RIDA_PLACE_SELECTION, 'M', RIDA_MOD_CTRL, save_selection, NULL};
-    const RidaCommand show = {"show", "", 0, 'N', RIDA_MOD_CTRL | RIDA_MOD_SHIFT, show_panel, NULL};
-    const RidaView v[] = {
-        {"panel", tr("Notes", "Notas"), RIDA_VIEW_SIDEBAR, icon, panel, NULL},
-        {"page", tr("Notes", "Notas"), RIDA_VIEW_PAGE, icon, page, NULL},
-        {"settings", tr("Notes", "Notas"), RIDA_VIEW_SETTINGS, icon, settings, NULL},
+    const RidaCommand c[] = {
+        {"write", tr("Write a note", "Escribir una nota"), RIDA_PLACE_SELECTION, 0, 0, write_note, NULL},
+        {"save", tr("Save note", "Guardar nota"), 0, 'M', RIDA_MOD_CTRL, save, NULL},
+        {"show", "", 0, 'N', RIDA_MOD_CTRL | RIDA_MOD_SHIFT, show, NULL},
     };
-    app->add_command(app->ctx, &save);
-    app->add_command(app->ctx, &show);
-    for (int i = 0; i < K_COUNT(v); i++) app->add_view(app->ctx, &v[i]);
+    const RidaView v = {"editor", "", RIDA_VIEW_FLOATING, NULL, editor, NULL};
+    for (int i = 0; i < K_COUNT(c); i++) app->add_command(app->ctx, &c[i]);
+    app->set_command_icon(app->ctx, "write", I_NOTE);
+    app->add_view(app->ctx, &v);
+    views_add();
 }
 
 static int load(const RidaApp *a) {
     char s[8];
+    if (!RIDA_HAS(a, data_dir)) {
+        a->notify(a->ctx, "Notes 1.1.0 needs a newer version of the reader");
+        return 0;
+    }
     app = a;
     if (app->setting_get(app->ctx, "confirm", s, sizeof(s)) > 0) confirm = s[0] == '1';
-    if (app->setting_get(app->ctx, "newest", s, sizeof(s)) > 0) newest_first = s[0] == '1';
-    restore();
+    if (app->setting_get(app->ctx, "marks", s, sizeof(s)) > 0) marks = s[0] == '1';
+    store_load();
     add_everything();
+    marks_start();
     return 1;
 }
 
 static void unload(void) {
-    while (count) drop(count - 1);
+    edit_close();
+    store_flush();
+    for (int i = 0; i < count; i++) note_free(&notes[i]);
+    count = nremoved = 0;
+}
+
+/* What the document is called may have been put right since. */
+static void refresh(void) {
+    char *doc = info("title"), *author = info("author");
+    for (int i = 0; i < count; i++) {
+        Note *n = &notes[i];
+        if (!here(n)) continue;
+        if (*doc && strcmp(n->doc, doc)) set_text(&n->doc, doc), store_changed();
+        if (*author && strcmp(n->author, author)) set_text(&n->author, author), store_changed();
+    }
+    k_free(doc);
+    k_free(author);
 }
 
 static int event(const RidaEvent *e) {
     switch (e->type) {
-    case RIDA_EVENT_SELECTION_CHANGED:
-        selected_words = 0;
-        for (const char *s = e->text ? e->text : ""; *s; s++)
-            selected_words += (unsigned char)*s > ' ' && (!s[1] || (unsigned char)s[1] <= ' ');
-        break;
-    case RIDA_EVENT_DOCUMENT_OPENED:
-        if (go_to >= 0) app->page_go(app->ctx, go_to);
-        go_to = -1;
-        break;
-    case RIDA_EVENT_DOCUMENT_MOVED: { /* its notes go with it */
-        int moved = 0;
-        for (int i = 0; i < count; i++) {
-            if (strcmp(notes[i].path, e->text)) continue;
-            k_free(notes[i].path);
-            notes[i].path = k_wide_to_utf8(e->path);
-            moved = 1;
-        }
-        if (moved) store();
+    case RIDA_EVENT_DOCUMENT_OPENED: {
+        Note *n = note_find(going);
+        if (n && here(n)) note_refine(n), note_go(n);
+        going = 0;
         break;
     }
+    case RIDA_EVENT_DOCUMENT_CLOSED:
+        refresh();
+        if (ed.floating) edit_close();
+        break;
+    case RIDA_EVENT_DOCUMENT_MOVED: { /* its notes go with it */
+        char *to = k_wide_to_utf8(e->path);
+        for (int i = 0; i < count; i++)
+            if (!strcmp(notes[i].path, e->text)) set_text(&notes[i].path, to), store_changed();
+        k_free(to);
+        break;
+    }
+    case RIDA_EVENT_VIEW_CLOSED: ed.id = 0; break;
+    case RIDA_EVENT_APP_CLOSING: store_flush(); break;
     case RIDA_EVENT_LANGUAGE_CHANGED: add_everything(); break; /* same ids: they are replaced */
     default: break;
     }
@@ -229,6 +323,6 @@ static int event(const RidaEvent *e) {
 }
 
 const RidaExtension *rida_extension_entry(uint32_t host_abi) {
-    static const RidaExtension x = {RIDA_EXTENSION_ABI, sizeof(RidaExtension), "notes", "1.0.0", load, unload, event};
+    static const RidaExtension x = {RIDA_EXTENSION_ABI, sizeof(RidaExtension), "notes", "1.1.0", load, unload, event};
     return host_abi == RIDA_EXTENSION_ABI ? &x : NULL;
 }

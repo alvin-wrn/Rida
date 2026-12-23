@@ -21,6 +21,7 @@ int reader_anchor_make(int page, float x, float y, RidaAnchor *out);
 int reader_anchor_page(const RidaAnchor *a);
 int reader_anchor_find(RidaAnchor *a, RidaPlace *out);
 int reader_anchor_selection(RidaAnchor *start, RidaAnchor *end);
+int reader_anchor_view(RidaAnchor *out);
 void reader_anchor_label(const RidaAnchor *a, char *out, size_t size);
 /* Goes there once the document with that path is open and laid out. */
 void reader_anchor_visit(const wchar_t *path, const RidaAnchor *a);

@@ -362,6 +362,7 @@ typedef struct RidaApp {
     /* Also brings the anchor up to date with the present layout. */
     int (*anchor_find)(void *ctx, RidaAnchor *a, RidaPlace *out);
     int (*selection_anchor)(void *ctx, RidaAnchor *start, RidaAnchor *end); /* end may be NULL */
+    int (*view_anchor)(void *ctx, RidaAnchor *out); /* the top of what is on the screen */
     /* What to call a place when talking to the reader: "12" for page 12, or
      * "34%" in books that adapt, which have no numbered pages. */
     int (*place_label)(void *ctx, const RidaAnchor *a, char *buf, int size);

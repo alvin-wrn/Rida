@@ -106,6 +106,14 @@ int reader_anchor_selection(RidaAnchor *start, RidaAnchor *end) {
     return 1;
 }
 
+int reader_anchor_view(RidaAnchor *out) {
+    if (!rd.doc || !rd.nrows) return 0;
+    const Leaf *l = &rd.leaves[rd.rows[reader_row_at(rd.scroll + (rd.paged ? 0 : (double)rd.view.h * 0.1))].first];
+    float y = K_CLAMP((float)((rd.scroll - l->y) / (double)rd.zoom) + l->y0, l->y0, l->y1);
+    if (!rd.reflow && !rd.paged && l->page != rd.page) y = 0; /* the page that counts as being read */
+    return reader_anchor_make(rd.reflow || rd.paged ? l->page : rd.page, 0, y, out);
+}
+
 /* ---- finding them ---- */
 
 static int page_of(const int *starts, int n, int at) {
