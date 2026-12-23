@@ -41,7 +41,7 @@ const char web_ua_css[] =
     "tr{display:table-row;vertical-align:inherit}td,th{display:table-cell;padding:1px;vertical-align:inherit}"
     "th{text-align:center}"
     "ruby{display:ruby}rt{display:ruby-text}rb{display:ruby-base}rtc{display:ruby-text-container}"
-    "rt{font-size:50%;text-align:start;line-height:1;text-emphasis:none;letter-spacing:0}"
+    "rt,rtc{font-size:50%;text-align:start;line-height:1;text-emphasis:none;letter-spacing:0}rtc rt{font-size:100%}"
     "fieldset{margin:0 2px;border:2px groove silver;padding:.35em .75em .6em}legend{padding:0 2px}"
     "input,select,textarea,button{display:inline-block;font:13px sans-serif;border:1px solid gray;padding:2px 6px;"
     "text-indent:0;line-height:normal;text-align:start;white-space:pre-wrap;vertical-align:baseline}"

@@ -410,7 +410,7 @@ static void cascade(void) {
         {"p:has(#none){background:red}p{%}", "<p id=t><b>x</b>", 1},
         /* nesting */
         {"div{color:red;p{%}}", "<div><p id=t></div>", 1},
-        {"div{& > p{%}}", "<div><b><p id=t></b></div>", 0},
+        {"div{& > p{%}}", "<div><b><p id=t></p></b></div>", 0},
         {"div{> p{%}}", "<div><p id=t></div>", 1},
         {".a{&.b{%}}", "<p class='a b' id=t>", 1},
         {".a{.b &{%}}", "<div class=b><p class=a id=t></div>", 1},
@@ -742,9 +742,32 @@ static u32 rnd(u32 n) {
     return seed % n;
 }
 
+static void repaired(void) {
+    static const struct { const char *in, *bold; } v[] = { /* what is inside <b>, in order */
+        {"<p><b>x</p><p>y</b>z</p>", "xy"}, {"<b>1<p>2</b>3</p>4", "12"}, {"<b>1<i>2</b>3</i>4", "12"},
+        {"<table><tr><td><b>x<td>y</table>z", "x"}, {"<b><table><tr><td>x</b>y</table>z</b>w", "xyz"}, {"<b><b><b><b>1<p>2</p>3", "123"},
+        {"<div><b>1</div>2</b>3", "12"}, {"<b>1<i><u><p>2</b>3</p>", "12"}};
+    for (int i = 0; i < K_COUNT(v); i++) {
+        KArena a = {0};
+        KBuf got = {0};
+        WebNode *root = web_parse_html(&a, v[i].in, strlen(v[i].in));
+        for (WebNode *n = root; n; n = web_next_node(n, root))
+            for (const WebNode *q = n; q && !n->name; q = q->parent)
+                if (q->name && !strcmp(q->name, "b")) {
+                    k_buf_append(&got, n->text, n->text_len);
+                    break;
+                }
+        checks++;
+        if (strcmp(k_buf_cstr(&got), v[i].bold)) bad++, printf("FAIL %s: bold is \"%s\"\n", v[i].in, k_buf_cstr(&got));
+        k_buf_free(&got);
+        k_arena_free(&a);
+    }
+}
+
 static void nesting(void) {
     static const char *const units[] = {"<div>", "<b>", "<table><tr><td>", "<ul><li>", "<ruby>", "<div style='display:flex'>", "<div style='float:left'>",
-                                        "<div style='columns:2'>", "<svg><g>", "<span style='display:inline-block'>", "<div style='position:absolute'>", "<div style='display:grid'>", "<div style='display:flex;flex-direction:column'>a", "<div style='display:grid'>a"};
+                                        "<div style='columns:2'>", "<svg><g>", "<span style='display:inline-block'>", "<div style='position:absolute'>", "<div style='display:grid'>", "<div style='display:flex;flex-direction:column'>a", "<div style='display:grid'>a",
+                                        "<div style='display:grid;grid:subgrid/subgrid'>", "<div style='display:grid;grid-template-columns:subgrid'>", "<b><p>", "<a><i></a>", "<ruby>a<rtc>b"};
     for (int i = 0; i < K_COUNT(units); i++) {
         KBuf b = {0};
         for (int k = 0; k < 20000; k++) k_buf_str(&b, units[i]);
@@ -855,6 +878,8 @@ int main(int argc, char **argv) {
     shapes();
     painted_effects();
     drawings();
+    repaired();
+    subgrids();
     nesting();
     fuzz(argc > 1 ? atoi(argv[1]) : 1500);
     printf("%d checks, %d failed\n", checks, bad);

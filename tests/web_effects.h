@@ -240,7 +240,49 @@ static void drawings(void) {
     }
 }
 
+static void subgrids(void) {
+    {
+        PAGE("<div style='display:grid;grid-template-columns:auto auto;justify-content:start;column-gap:10px'>"
+             "<div style='display:grid;grid-column:1/3;grid-template-columns:subgrid'><i style='width:50px;height:10px;background:#010101'></i><i style='width:20px;height:10px;background:#020202'></i></div>"
+             "<div style='display:grid;grid-column:1/3;grid-template-columns:subgrid'><i style='width:20px;height:10px;background:#030303'></i><i style='width:70px;height:10px;background:#040404'></i></div></div>");
+        CHECK(is(&p, 0x010101, 0, 0, 50, 10) && is(&p, 0x020202, 60, 0, 20, 10) && is(&p, 0x030303, 0, 10, 20, 10) && is(&p, 0x040404, 60, 10, 70, 10));
+        DONE;
+    }
+    {
+        PAGE("<div style='display:grid;grid-template-columns:100px 100px;grid-template-rows:auto auto'>"
+             "<div style='display:grid;grid-row:1/3;grid-template-rows:subgrid;padding-top:5px'><i style='height:30px;background:#010101'></i><i style='background:#020202'></i></div>"
+             "<div style='display:grid;grid-row:1/3;grid-template-rows:subgrid'><i style='background:#030303'></i><i style='height:20px;background:#040404'></i></div></div>");
+        CHECK(is(&p, 0x010101, 0, 5, 100, 30) && is(&p, 0x020202, 0, 35, 100, 20) && is(&p, 0x030303, 100, 0, 100, 35) && is(&p, 0x040404, 100, 35, 100, 20));
+        DONE;
+    }
+    {
+        PAGE("<div style='display:grid;grid-template-columns:[a] 40px [b] 40px [c] 40px'><div style='display:grid;grid-column:b/span 2;grid-template-columns:subgrid [x] [y]'>"
+             "<i style='grid-column:y;height:10px;background:#010101'></i></div></div>");
+        CHECK(is(&p, 0x010101, 80, 0, 40, 10));
+        DONE;
+    }
+    {
+        PAGE("<div style='display:grid;grid-template-columns:auto auto auto;align-items:baseline;justify-content:start'><b style='font-size:40px;line-height:50px'>big</b><i>low</i><u style='align-self:start'>top</u></div>");
+        Text a = word(&p, "big"), b = word(&p, "low");
+        CHECK(fabsf(a.y + a.h * 0.8f - b.y - b.h * 0.8f) < 5 && word(&p, "top").y < b.y - 8);
+        DONE;
+    }
+    {
+        PAGE("<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(50px,1fr))'><i style='height:10px;background:#010101'></i></div>");
+        CHECK(is(&p, 0x010101, 0, 0, 400, 10));
+        DONE;
+    }
+    {
+        PAGE("<p style='margin:40px 0 0'>a <ruby>base<rt>up<rtc>low</ruby>");
+        Text up = word(&p, "up"), base = word(&p, "base"), low = word(&p, "low");
+        CHECK(base.found && up.y + up.h <= base.y + 5 && low.y >= base.y + base.h - 5);
+        DONE;
+    }
+}
+
 static const char *const effect_bits[] = {
+    "<div style='display:grid;grid:auto auto/repeat(3,auto);align-items:baseline'><div style='display:grid;grid:subgrid/subgrid [a] [b];grid-area:1/2/3/4'><i style='grid-column:a/b;margin:3px'>s</i>t<b>u</b></div>v</div>",
+    "<p><b>a<i>b</p><p>c</b>d<a href=x>e<table><tr><td>f</a>g<a href=y>h</table>i</i><ruby>r<rt>s<rtc>t<rt>u</ruby>",
     "<p style='clip-path:polygon(0 0,50% 99px,9px 9px) margin-box;filter:blur(2px) drop-shadow(1px 1px 3px red) url(#f) hue-rotate(1turn)'>fx</p>",
     "<div style='float:right;width:50px;height:60px;shape-outside:ellipse(farthest-side 9px at 1px 2px);shape-margin:5px'>s</div><p>some words around it</p>",
     "<b style='mask:url(dot.svg) 1px 2px/3px space,radial-gradient(#000,#0000) intersect;background:red;background-clip:text;color:#0000'>masked <i style='opacity:.3'>x</i></b>",

@@ -119,8 +119,9 @@ enum { REPEAT, NO_REPEAT, REPEAT_SPACE, REPEAT_ROUND };
 typedef struct CssTrack {
     CssLen min, max;
     const char *names; /* line names before this track, separated by spaces; may be NULL */
-    u8 autos;          /* 1 auto-fill, 2 auto-fit: this track repeats */
+    u8 autos;          /* 1 auto-fill, 2 auto-fit: this track repeats; SUBGRID: only the names count */
 } CssTrack;
+enum { SUBGRID = 3 };
 
 typedef struct CssGridLine { const char *name; int n; u8 span, set; } CssGridLine;
 

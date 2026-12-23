@@ -150,7 +150,7 @@ void web_layout_ruby(Layout *L, Box *b) {
     float asc, desc, gap;
     web_font_extent(L->d, base->style, &asc, &desc, &gap);
     float top = web_box_baseline(base, 0) - base->style->font_size * 0.88f;
-    if (b->style->ruby_under) note->y = web_box_baseline(base, 0) + base->style->font_size * 0.14f;
+    if (b->style->ruby_under != b->flip) note->y = web_box_baseline(base, 0) + base->style->font_size * 0.14f;
     else note->y = top - note->h;
     /* spread a short annotation over its base, as is usual in Japanese */
     if (note->lines && note->inl && note->inl->nlines == 1 && w[0] > w[1] && note->inl->natoms > 1) {

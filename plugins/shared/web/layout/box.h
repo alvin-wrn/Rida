@@ -162,6 +162,7 @@ struct Box {
     u8 intrinsic_ok, center_blocks;
     u8 forced;         /* must start a new page */
     u8 settled;        /* laid out with the conditions in `asked` */
+    u8 flip;           /* ruby: annotated on the other side */
     Style *style;
     const Style *first_line;
     WebNode *node;     /* element, or the parent element for text */
@@ -183,6 +184,7 @@ struct Box {
     Cell *cell;
     Slices *slices;
     struct Outline *outline; /* of a float with a shape */
+    struct SubGrid *sub; /* tracks lent by the grid it is in */
     Box *marker_box;   /* list marker outside the text */
     Box *abs_list, *abs_next; /* out-of-flow boxes that this one contains */
     Box **layers;      /* stacking context: positioned descendants by z-index */

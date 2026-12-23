@@ -540,16 +540,53 @@ static void stray_table_part(Build *b, Flow *f, WebNode *n) {
 
 /* ---- ruby --------------------------------------------------------------------------------------- */
 
-static void ruby_pair(Build *b, Flow *f, WebNode *ruby, Box *base, Box *note) {
+static Box *ruby_pair(Build *b, Flow *f, WebNode *ruby, Box *base, Box *note) {
     Box *r = new_box(b, BOX_RUBY, anon_style(b, base->style, DISP_INLINE), ruby);
     r->atomic = r->bfc = 1;
     append(r, base);
     if (note) append(r, note);
     add_inline(b, f, r);
     f->line->has_content = 1;
+    return r;
+}
+
+static void ruby(Build *b, Flow *f, WebNode *n);
+
+/* With <rtc>: all that comes before it is the base of a second annotation, on
+ * the side that the first ones leave free. */
+static int double_ruby(Build *b, Flow *f, WebNode *n) {
+    WebNode *rtc = n->first;
+    int first = 0;
+    while (rtc && !(rtc->name && rtc->style && rtc->style->display == DISP_RUBY_TEXT_CONTAINER)) {
+        first |= rtc->name && rtc->style && rtc->style->display == DISP_RUBY_TEXT;
+        rtc = rtc->next;
+    }
+    if (!rtc || rtc == n->first) return 0;
+    Box *box[2];
+    WebNode *end = rtc->prev, *cut = end->next, *before = k_arena_alloc(&b->d->arena, sizeof(*before));
+    *before = *n;
+    for (int i = 0; i < 2; i++) {
+        Flow in = {0};
+        int size = b->d->text_size;
+        in.block = box[i] = i ? new_box(b, BOX_BLOCK, rtc->style, rtc) : new_box(b, BOX_BLOCK, anon_style(b, n->style, DISP_BLOCK), n);
+        box[i]->bfc = 1;
+        box[0]->anon = 1;
+        if (i) {
+            children(b, &in, rtc);
+            b->d->text_size = size;
+        } else {
+            end->next = NULL; /* just for a moment: the list ends before it */
+            ruby(b, &in, before);
+            end->next = cut;
+        }
+        finish_flow(&in);
+    }
+    ruby_pair(b, f, n, box[0], box[1])->flip = (u8)first;
+    return 1;
 }
 
 static void ruby(Build *b, Flow *f, WebNode *n) {
+    if (double_ruby(b, f, n)) return;
     Box *bases[16];
     Flow flow[16];
     int nb = 0, open = 0, used = 0;
@@ -557,7 +594,7 @@ static void ruby(Build *b, Flow *f, WebNode *n) {
     for (WebNode *c = n->first; c; c = c->next) {
         int d = c->name && c->style ? c->style->display : DISP_INLINE;
         if (c->name && (!c->style || d == DISP_NONE)) continue;
-        if (d == DISP_RUBY_TEXT_CONTAINER) continue; /* a second level of annotations is not shown */
+        if (d == DISP_RUBY_TEXT_CONTAINER) continue;
         if (d == DISP_RUBY_TEXT) {
             Flow nf = {0};
             int before = b->d->text_size;

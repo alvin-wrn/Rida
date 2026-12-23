@@ -860,10 +860,25 @@ static int track_list(Tracks *k, const CssTok *t, int n, int depth, u8 autos) {
 P(p_tracks) {
     CssList *l = out;
     (void)arg;
-    if (css_is(t, "none") || css_is(t, "auto")) return 1;
+    if (n == 1 && (css_is(t, "none") || css_is(t, "auto"))) return 1;
     Tracks *k = k_alloc(sizeof(*k));
     k->cx = cx;
-    int ok = track_list(k, t, n, 0, 0);
+    int ok = 1;
+    if (css_is(t, "subgrid")) { /* only names follow, one group per line */
+        for (int i = 1, e; (i < n || i == 1) && ok && k->n < K_COUNT(k->v); i = e) {
+            CssTrack *r = &k->v[k->n++];
+            memset(r, 0, sizeof(*r));
+            r->autos = SUBGRID;
+            e = i < n ? css_skip(t, n, i) : i + 1;
+            if (i >= n) break;
+            ok = t[i].type == T_LBRACK;
+            for (int j = i + 1; j < e - 1; j++) k_buf_byte(&k->names, ' '), k_buf_str(&k->names, t[j].s);
+            r->names = k_arena_strdup(cx->arena, k_buf_cstr(&k->names));
+            k->names.len = 0;
+        }
+    } else {
+        ok = track_list(k, t, n, 0, 0);
+    }
     if (ok && k->n) {
         l->v = memcpy(k_arena_alloc(cx->arena, (size_t)k->n * sizeof(CssTrack)), k->v, (size_t)k->n * sizeof(CssTrack));
         l->n = k->n;
