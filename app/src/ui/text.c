@@ -1,13 +1,14 @@
 /* Text of the interface: measuring, one-line and wrapped drawing. */
+#include "formula/formula.h"
 #include "render/atlas.h"
 #include "ui/ui.h"
 
 #include <math.h>
 
-const UiFont FONT_TITLE = {24, 600, 0}, FONT_HEADING = {17, 600, 0}, FONT_BODY = {14, 400, 0}, FONT_STRONG = {14, 600, 0},
-             FONT_SMALL = {12.5f, 400, 0}, FONT_MONO = {13, 400, 1};
+const UiFont FONT_TITLE = {24, 600, 0, 0}, FONT_HEADING = {17, 600, 0, 0}, FONT_BODY = {14, 400, 0, 0}, FONT_STRONG = {14, 600, 0, 0},
+             FONT_SMALL = {12.5f, 400, 0, 0}, FONT_MONO = {13, 400, 1, 0};
 
-static const KFont *cache[3];
+static const KFont *cache[5]; /* usual, bold, monospaced, and the two first in italics */
 static char family[80];
 
 /* Letters are what makes a font fit for this: many only have symbols. */
@@ -16,16 +17,16 @@ int ui_font(const char *name) {
     int good = k != NULL;
     for (const char *s = "aeinorstEALR0123456789"; good && *s; s++) good = k_font_glyph(k, (u32)*s) > 0;
     k_strlcpy(family, good ? name : "", sizeof(family));
-    cache[0] = cache[1] = NULL;
+    cache[0] = cache[1] = cache[3] = cache[4] = NULL;
     ui_redraw();
     return good;
 }
 
 static const KFont *face(UiFont f) {
-    int i = f.mono ? 2 : f.weight >= 600;
-    if (!cache[i] && !f.mono && *family) cache[i] = k_sysfont(family, f.weight, 0);
-    if (!cache[i]) cache[i] = k_sysfont(f.mono ? "Consolas" : "Segoe UI", f.weight, 0);
-    if (!cache[i]) cache[i] = k_sysfont("Arial", f.weight, 0);
+    int i = f.mono ? 2 : (f.weight >= 600) + 3 * (f.italic != 0), lean = i > 2;
+    if (!cache[i] && !f.mono && *family) cache[i] = k_sysfont(family, f.weight, lean);
+    if (!cache[i]) cache[i] = k_sysfont(f.mono ? "Consolas" : "Segoe UI", f.weight, lean);
+    if (!cache[i]) cache[i] = k_sysfont("Arial", f.weight, lean);
     if (!cache[i]) cache[i] = k_sysfont_for_char('a', 400, 0);
     return cache[i];
 }
@@ -78,13 +79,8 @@ float ui_text_width_n(const char *s, size_t n, UiFont f) {
 float ui_text_width(const char *s, UiFont f) { return ui_text_width_n(s, strlen(s), f); }
 float ui_line_height(UiFont f) { return floorf(f.size * 1.45f + 0.5f); }
 
-static void draw(float x, float baseline, const char *s, size_t n, UiFont f, u32 color) {
-    Cursor c = {face(f), NULL, 0, 0};
-    const char *end = s + n;
-    GfxTexture *t = atlas_texture();
+static GfxQuad glyphs(u32 color) {
     R clip = ui_clip();
-    float size = f.size * ui.scale, by = floorf(baseline * ui.scale + 0.5f);
-    if (!t) return;
     GfxQuad q;
     memset(&q, 0, sizeof(q));
     q.clip[0] = floorf(clip.x * ui.scale + 0.5f);
@@ -93,24 +89,51 @@ static void draw(float x, float baseline, const char *s, size_t n, UiFont f, u32
     q.clip[3] = floorf((clip.y + clip.h) * ui.scale + 0.5f);
     q.color = color;
     q.kind = QUAD_GLYPH;
+    return q;
+}
+
+/* All in physical pixels. */
+static void put(GfxQuad *q, GfxTexture *t, const KFont *k, int g, float size, float at, float by) {
+    float px = floorf(at * 4 + 0.5f) / 4, whole = floorf(px);
+    const AtlasItem *it = atlas_glyph(k, g, size, (int)((px - whole) * 4 + 0.5f));
+    if (!it->w || !it->h) return;
+    q->x = whole + (float)it->ox;
+    q->y = floorf(by + 0.5f) + (float)it->oy;
+    q->w = (float)it->w;
+    q->h = (float)it->h;
+    q->u0 = (float)it->x / (float)t->w;
+    q->v0 = (float)it->y / (float)t->h;
+    q->u1 = (float)(it->x + it->w) / (float)t->w;
+    q->v1 = (float)(it->y + it->h) / (float)t->h;
+    gfx_push(&ui.frame, q, t);
+}
+
+static void draw(float x, float baseline, const char *s, size_t n, UiFont f, u32 color) {
+    Cursor c = {face(f), NULL, 0, 0};
+    const char *end = s + n;
+    GfxTexture *t = atlas_texture();
+    if (!t) return;
+    GfxQuad q = glyphs(color);
     while (s < end && *s) {
         const KFont *k;
         int g;
         float at = (x + step(&c, k_utf8_next(&s, end), f, &k, &g)) * ui.scale;
         if (!k) continue;
         if (at > q.clip[2]) break;
-        float px = floorf(at * 4 + 0.5f) / 4, whole = floorf(px);
-        const AtlasItem *it = atlas_glyph(k, g, size, (int)((px - whole) * 4 + 0.5f));
-        if (!it->w || !it->h) continue;
-        q.x = whole + (float)it->ox;
-        q.y = by + (float)it->oy;
-        q.w = (float)it->w;
-        q.h = (float)it->h;
-        q.u0 = (float)it->x / (float)t->w;
-        q.v0 = (float)it->y / (float)t->h;
-        q.u1 = (float)(it->x + it->w) / (float)t->w;
-        q.v1 = (float)(it->y + it->h) / (float)t->h;
-        gfx_push(&ui.frame, &q, t);
+        put(&q, t, k, g, f.size * ui.scale, at, baseline * ui.scale);
+    }
+}
+
+void ui_formula(const Formula *f, float x, float y, u32 color) {
+    GfxTexture *t = atlas_texture();
+    R clip = ui_clip();
+    if (!t || !ui_visible(r_make(x, y - f->asc - 1, f->w + 1, f->asc + f->desc + 2))) return;
+    GfxQuad q = glyphs(color);
+    y = floorf(y * ui.scale + 0.5f) / ui.scale; /* so that the parts keep their distances */
+    for (int i = 0; i < f->n; i++) {
+        const FormulaMark *m = &f->v[i];
+        if (m->font && x + m->x < clip.x + clip.w && x + m->x + m->size * 3 > clip.x) put(&q, t, m->font, m->glyph, m->size * ui.scale, (x + m->x) * ui.scale, (y + m->y) * ui.scale);
+        else if (!m->font) ui_fill(r_make(x + m->x, y + m->y, K_MAX(m->w, 1 / ui.scale), K_MAX(m->h, 1 / ui.scale)), color, 0);
     }
 }
 

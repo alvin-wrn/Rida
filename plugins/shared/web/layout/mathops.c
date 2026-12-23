@@ -89,27 +89,4 @@ int web_math_variant(const char *name) {
     return name ? 0 : -1;
 }
 
-u32 web_math_letter(u32 cp, int variant) {
-    /* those that had their place before the rest came */
-    static const struct { u8 variant, letter; u16 cp; } old[] = {
-        {2, 'h', 0x210E}, {5, 'B', 0x212C}, {5, 'E', 0x2130}, {5, 'F', 0x2131}, {5, 'H', 0x210B}, {5, 'I', 0x2110}, {5, 'L', 0x2112}, {5, 'M', 0x2133},
-        {5, 'R', 0x211B}, {5, 'e', 0x212F}, {5, 'g', 0x210A}, {5, 'o', 0x2134}, {7, 'C', 0x212D}, {7, 'H', 0x210C}, {7, 'I', 0x2111}, {7, 'R', 0x211C},
-        {7, 'Z', 0x2128}, {4, 'C', 0x2102}, {4, 'H', 0x210D}, {4, 'N', 0x2115}, {4, 'P', 0x2119}, {4, 'Q', 0x211A}, {4, 'R', 0x211D}, {4, 'Z', 0x2124}};
-    static const u16 latin[] = {0, 0x000, 0x034, 0x068, 0x138, 0x09C, 0x0D0, 0x104, 0x16C, 0x1A0, 0x1D4, 0x208, 0x23C, 0x270};
-    static const u16 greek[] = {0, 0x2A8, 0x2E2, 0x31C, 0, 0, 0, 0, 0, 0, 0x356, 0, 0x390, 0};
-    static const u16 digits[] = {0, 0x3CE, 0, 0, 0x3D8, 0, 0, 0, 0, 0x3E2, 0x3EC, 0, 0, 0x3F6};
-    static const u16 tail[] = {0x2202, 0x3F5, 0x3D1, 0x3F0, 0x3D5, 0x3F1, 0x3D6};
-    if (variant <= 0 || variant >= K_COUNT(latin)) return cp;
-    for (int i = 0; i < K_COUNT(old); i++)
-        if (old[i].variant == variant && old[i].letter == cp) return old[i].cp;
-    if (cp >= 'A' && cp <= 'Z') return 0x1D400u + latin[variant] + cp - 'A';
-    if (cp >= 'a' && cp <= 'z') return 0x1D400u + latin[variant] + 26 + cp - 'a';
-    if (cp >= '0' && cp <= '9') return digits[variant] ? 0x1D400u + digits[variant] + cp - '0' : cp;
-    if (!greek[variant]) return cp;
-    if (cp >= 0x391 && cp <= 0x3A9) return 0x1D400u + greek[variant] + cp - 0x391;
-    if (cp == 0x2207) return 0x1D400u + greek[variant] + 25;
-    if (cp >= 0x3B1 && cp <= 0x3C9) return 0x1D400u + greek[variant] + 26 + cp - 0x3B1;
-    for (int i = 0; i < K_COUNT(tail); i++)
-        if (tail[i] == cp) return 0x1D400u + greek[variant] + 51 + (u32)i;
-    return cp;
-}
+u32 web_math_letter(u32 cp, int variant) { return k_math_letter(cp, variant); }

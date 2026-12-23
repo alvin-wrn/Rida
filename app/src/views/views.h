@@ -50,5 +50,11 @@ void theme_preview(R r, const u32 colors[5]);
 const char *kind_name(AddonKind k);
 /* Renders Markdown from r's corner; returns its height. */
 float markdown_draw(R r, const char *text, const char *base_url);
+/* What somebody says: no images, and the ends of line are kept. PLAIN: as it is
+ * written, but for the formulas. `id` is another one for each text. */
+enum { MD_CHAT = 1, MD_PLAIN = 2 };
+float markdown_say(R r, const char *text, int how, u32 id);
+float markdown_measure(float width, const char *text, int how);
+char *markdown_flat(const char *text); /* without its marks; free with k_free */
 
 #endif

@@ -103,9 +103,9 @@ lo borres.
 ![AI Mode](images/reader-ai.png)
 
 Con el **AI Mode**, el agente de IA que ya usas ve lo que lees. Selecciona un pasaje o
-enmarca una parte de la página, pregunta, y te responde ahí mismo. Sus marcas van aparte de
-las tuyas y se pueden quitar. Está desactivado hasta que lo actives:
-[cómo se hace](ai-mode.es.md).
+enmarca una parte de la página, pregunta, y te responde ahí mismo, con fórmulas y tablas si
+ayudan. Sus marcas van aparte de las tuyas y se pueden quitar. Está desactivado hasta que
+lo actives: [cómo se hace](ai-mode.es.md).
 
 ## Complementos
 

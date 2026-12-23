@@ -73,6 +73,10 @@ its chat to go on listening.
 
 - **Marks** in its own colours. The bubble opens the conversation, and a dot says that
   there is something you have not read.
+- **Answers with their format**: lists, tables, code and formulas, such as a derivation step
+  by step. A formula that is too wide can be moved sideways, and copying gives its LaTeX.
+  You can write formulas too, between `$`. Images are not loaded, and a link shows its
+  address before you press it.
 - **Answers to choose from**, when it offers them, with a click.
 - **Passages** under an answer: press one to go there. The arrow of the lower bar
   brings you back.

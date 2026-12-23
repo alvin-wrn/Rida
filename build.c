@@ -330,6 +330,9 @@ int main(int argc, char **argv) {
                 }
                 strcpy(u->flags, "-Iapp/src");
                 strcat(u->libs, " -lws2_32 -lole32");
+            } else if (!strcmp(name, "formula_test")) {
+                find_sources(&u->src, "app/src/formula", ".c");
+                strcpy(u->flags, "-Iapp/src");
             } else if (!strcmp(name, "program_test")) {
                 add(&u->src, "app/src/program/release.c");
                 strcpy(u->flags, "-Iapp/src");

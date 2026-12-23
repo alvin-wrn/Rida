@@ -7,6 +7,7 @@
 #include "views/reader_layers.h"
 #include "views/reader_state.h"
 #include "views/reader_talk.h"
+#include "views/views.h"
 
 #include <stdio.h>
 
@@ -171,7 +172,9 @@ static char *options(const Share *s) {
 
 static int aloud(Share *s, const char *what) {
     if (!share_yes(s->args, "aloud", 0) || !setting_num("ai.voice", 1) || !speech_available()) return 0;
-    reader_say(what, k_json_str(s->args, "language", ""), NULL, 0);
+    char *flat = markdown_flat(what);
+    reader_say(flat, k_json_str(s->args, "language", ""), NULL, 0);
+    k_free(flat);
     return 1;
 }
 

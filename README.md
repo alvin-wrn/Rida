@@ -36,7 +36,8 @@ you can also [build it yourself](#building).
 - **In company.** With [AI Mode](docs/ai-mode.md), which is off until you turn it on, your AI
   agent sees the page, the text you select and what you point at, scanned pages
   included. Let it only look, or also take part: ask about a passage or a part of the
-  page, and it answers beside it, highlights and leaves notes.
+  page, and it answers beside it, with formulas, tables and code if needed, highlights
+  and leaves notes.
 - **Remembers.** Position, bookmarks, highlights, notes, reading time. All of it
   stays on your computer.
 - **Extensible.** Themes, languages, formats and extensions are found, installed,

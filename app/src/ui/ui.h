@@ -88,7 +88,7 @@ u32 ui_mix(u32 a, u32 b, float t);
 u32 ui_alpha(u32 color, float a);
 
 typedef enum { UI_LEFT, UI_CENTER, UI_RIGHT } UiAlign;
-typedef struct UiFont { float size; int weight; int mono; } UiFont;
+typedef struct UiFont { float size; int weight, mono, italic; } UiFont;
 extern const UiFont FONT_TITLE, FONT_HEADING, FONT_BODY, FONT_STRONG, FONT_SMALL, FONT_MONO;
 
 /* Family for all of the text but the monospaced one; "" = the usual. 0 if it
@@ -105,6 +105,8 @@ float ui_text_measure(float width, const char *s, UiFont f, int max_lines);
 /* First line of s when it wraps at w: its length, and where the next starts. */
 size_t ui_text_break(const char *s, UiFont f, float w, const char **rest);
 void ui_text_n(R r, const char *s, size_t n, UiFont f, u32 color);
+struct Formula;
+void ui_formula(const struct Formula *f, float x, float baseline, u32 color);
 
 /* ---- widgets ---- */
 

@@ -72,6 +72,10 @@ dile en su chat que siga escuchando.
 
 - **Marcas** en sus propios colores. El globo abre la conversación, y un punto indica
   que hay algo que no has leído.
+- **Respuestas con su formato**: listas, tablas, código y fórmulas, como una derivación paso
+  a paso. Una fórmula demasiado ancha se puede desplazar de lado, y al copiar obtienes su
+  LaTeX. Tú también puedes escribir fórmulas, entre `$`. Las imágenes no se cargan, y un
+  enlace enseña su dirección antes de pulsarlo.
 - **Respuestas para elegir**, cuando las ofrece, con un clic.
 - **Pasajes** debajo de una respuesta: pulsa uno para ir allí. La flecha de la barra
   inferior te trae de vuelta.

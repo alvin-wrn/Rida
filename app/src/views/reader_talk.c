@@ -236,7 +236,9 @@ int reader_talk_mouse(const Leaf *l, int inside) {
             Talk *t = talk_find(badges[i].id);
             char s[240];
             if (t && t->n && box.id != t->id) {
-                k_strlcpy(s, t->v[t->n - 1].text, sizeof(s)); /* the start of it */
+                char *flat = markdown_flat(t->v[t->n - 1].text);
+                k_strlcpy(s, flat, sizeof(s)); /* the start of it */
+                k_free(flat);
                 ui_tooltip(badges[i].r, s);
             }
             if (t && ui.pressed) open_box(t->id);
@@ -399,7 +401,9 @@ static float chips(R r, char v[4][140], int n, int draw, int *chosen) {
     return n ? y + 28 + 10 : 0;
 }
 
-static float message_height(const TalkMessage *m, float w) { return 20 + ui_text_measure(w - 20, m->text, FONT_BODY, 0) + 18 + (m->source ? 34 : 0); }
+/* An agent writes in Markdown; the reader, as they please, but formulas are for both. */
+static int manner(const TalkMessage *m) { return m->who ? MD_CHAT : MD_PLAIN; }
+static float message_height(const TalkMessage *m, float w) { return 20 + markdown_measure(w - 20, m->text, manner(m)) + 18 + (m->source ? 34 : 0); }
 
 /* The passage that a message leads to. */
 static void source(const TalkMessage *m, R b) {
@@ -427,7 +431,7 @@ static void messages(const Talk *t, R r, float y) {
         if (!ui_visible(b)) continue;
         if (!m->who) ui_fill(b, theme.accent_soft, 9);
         ui_text(r_make(b.x + 10, b.y + 5, b.w - 20, 18), m->who ? m->who : T(AI_YOU), FONT_SMALL, m->who ? theme.accent : theme.muted, UI_LEFT);
-        ui_text_wrap(r_make(b.x + 10, b.y + 24, b.w - 20, 0), m->text, FONT_BODY, theme.text, 0);
+        markdown_say(r_make(b.x + 10, b.y + 24, b.w - 20, 0), m->text, manner(m), (u32)m->id);
         if (m->source) source(m, r_make(b.x + 8, b.y + b.h - 36, b.w - 16, 28));
     }
 }
@@ -455,7 +459,7 @@ static void keep(const Talk *t) {
     h.color = K_MAX(t->color - 1, 0);
     h.text = k_strdup(t->quote ? t->quote : "");
     for (int i = 0; i < t->n && !h.note; i++)
-        if (t->v[i].who) h.note = k_strdup(t->v[i].text);
+        if (t->v[i].who) h.note = markdown_flat(t->v[i].text);
     reader_highlight_keep(&h);
     ui_toast(T(AI_KEPT));
 }
@@ -487,6 +491,7 @@ static void content(Talk *t, R p, float middle, float quote, float field, float 
         R m = r_top(&in, middle);
         if (box.count != t->n) { /* the last one, from its start */
             float last = message_height(&t->v[t->n - 1], m.w - (content_h > m.h + 1 ? 12 : 0));
+            box.scroll.content = content_h; /* already: the target is kept inside it */
             box.scroll.target = K_MAX(content_h - K_MAX(m.h, last), 0);
             box.count = t->n;
         }

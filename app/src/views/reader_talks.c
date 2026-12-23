@@ -4,6 +4,7 @@
 #include "platform/shell.h"
 #include "ui/icon.h"
 #include "views/reader_talk.h"
+#include "views/views.h"
 
 #include <stdio.h>
 
@@ -43,16 +44,22 @@ static void clear(const char *none, void *user) {
 static float row(R r, float y, int i) {
     const Talk *t = talk_at(i);
     const TalkMessage *m = t->n ? &t->v[t->n - 1] : NULL;
-    char s[60], flat[400];
+    char s[60], flat[400], *said = m ? markdown_flat(m->text) : NULL;
+    for (char *p = said; p && *p; p++)
+        if ((u8)*p < 32) *p = ' ';
     const char *title = t->quote ? reader_talk_flat(t->quote, flat, sizeof(flat)) : t->kind == TALK_REGION ? T(AI_REGION) : T(AI_PAGE), *who = m ? m->who ? m->who : T(AI_YOU) : t->who;
-    float w = r.w - 24 - 34, th = ui_text_measure(w, title, FONT_SMALL, 2), mh = m ? ui_text_measure(w, m->text, FONT_BODY, 3) + 4 : 0, over;
+    float w = r.w - 24 - 34, th = ui_text_measure(w, title, FONT_SMALL, 2), mh = m ? ui_text_measure(w, said, FONT_BODY, 3) + 4 : 0, over;
     R b = r_make(r.x + 8, y, r.w - 24, th + mh + 38);
-    if (!ui_visible(b)) return b.h + 6;
+    if (!ui_visible(b)) {
+        k_free(said);
+        return b.h + 6;
+    }
     if (ui_click(ui_id("talks.row", t->id), b, &over)) reader_talk_go(t->id);
     ui_fill(b, ui_alpha(theme.hover, over), 9);
     ui_fill(r_make(b.x + 8, b.y + 10, 4, b.h - 20), talk_colors[t->color], 2);
     ui_text_wrap(r_make(b.x + 22, b.y + 8, w, 0), title, FONT_SMALL, theme.muted, 2);
-    if (m) ui_text_wrap(r_make(b.x + 22, b.y + 10 + th, w, 0), m->text, FONT_BODY, theme.text, 3);
+    if (m) ui_text_wrap(r_make(b.x + 22, b.y + 10 + th, w, 0), said, FONT_BODY, theme.text, 3);
+    k_free(said);
     if (rd.reflow) snprintf(s, sizeof(s), "%.50s", who ? who : "");
     else snprintf(s, sizeof(s), "%.40s, %d", who ? who : "", t->page_a + 1);
     ui_text(r_make(b.x + 22, b.y + b.h - 26, w, 20), s, FONT_SMALL, theme.accent, UI_LEFT);

@@ -99,8 +99,9 @@ until they tell you to stop
 
 - **Short.** It is a small box beside the text. Two or three sentences; if there is
   more to tell, say the essential and offer it with `options`: `["Tell me more"]`.
-- **Plain text**, in the language in which they write to you. Markdown is shown as
-  it is written, with its asterisks.
+- **In the language in which they write to you.**
+- **With Markdown and formulas where they help,** not as decoration: see
+  [below](#markdown-and-formulas).
 - **Say where it is.** If your answer rests on another passage, give its words in
   `quote` of `reply`: they appear under your message, and take the person there with a
   click, when they want. `go_to` moves them now: only if they ask for it.
@@ -113,6 +114,49 @@ until they tell you to stop
 - **Check what you marked.** `mark` returns the exact text in `quote` and how many
   times it is in the page. If it is not the one, `remove` it and mark again with
   `which`.
+
+### Markdown and formulas
+
+The `text` of `reply` and of `mark` is shown with its format. What the person writes is
+shown as they wrote it, but for the formulas. Copying gives the text as you wrote it.
+
+| You write | They see |
+|---|---|
+| `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` | That |
+| `# Title`, up to six `#` | A title, all of about the same size |
+| `- item`, `1. item`, with two more spaces for each level inside | A list |
+| `> words` | A quote |
+| A table with `\|`, and `\|---\|:-:\|--:\|` under its first row | A table. Two or three columns: there is no room for more |
+| ` ``` ` before and after | Code. Long lines are folded |
+| `[words](https://...)` | A link that opens in their browser. They see the address first |
+| `![words](https://...)` | Only the words, as a link: **images are not loaded** |
+| `$...$` or `\(...\)` | A formula inside the line |
+| `$$...$$` or `\[...\]` | A formula apart, in the middle |
+
+An end of line is kept as it is. HTML is shown as it is written.
+
+**The formulas are the mathematics of LaTeX,** not whole documents: there are no
+packages, `\newcommand`, `\label` or drawings. There are fractions, roots, powers and
+indices, sums, integrals and limits, Greek letters, `\mathbf`, `\mathbb`, `\mathcal`,
+`\text`, accents and vectors, `\left` and `\right`, `matrix`, `pmatrix`, `bmatrix`,
+`vmatrix`, `cases`, `aligned`, `array`, `\underbrace`, `\boxed`, `\cancel` and the usual
+symbols. A command that is not known is shown by its name, and a formula that is not
+closed, as it is written: nothing gives an error, so write with care.
+
+- **In JSON each `\` is written twice.** `$\frac{a}{b}$` is sent as `"$\\frac{a}{b}$"`, and
+  a new row, `\\`, as `"\\\\"`.
+- **A derivation** goes in `aligned`, one step in each row, with `&` before the sign that
+  has to be under the one above:
+
+  ```json
+  {"conversation": 14, "text": "Since energy is conserved:\n$$\\begin{aligned} 0 &= \\frac{dE}{dt} \\\\ &= m\\dot{x}\\ddot{x} + kx\\dot{x} \\end{aligned}$$\nDivide by $\\dot{x}$."}
+  ```
+
+- **Narrow is better.** The box holds about thirty signs. A wider formula is made a little
+  smaller, and then has to be moved sideways: break it in rows.
+- **Money:** "$5 and $10" is understood as money. If in doubt, write `\$`.
+- **With `aloud`, no formulas:** the marks of Markdown are left out, but a formula would be
+  read as it is written. Say it in words.
 
 ### Which tool for what
 
@@ -690,7 +734,7 @@ the person sees a notice.
 | Argument | Type | Without it | Meaning |
 |---|---|---|---|
 | `conversation` | integer | needed | Its number |
-| `text` | text | needed | What you say. 4000 bytes at most |
+| `text` | text | needed | What you say, with [Markdown and formulas](#markdown-and-formulas). 4000 bytes at most, marks included |
 | `options` | list of texts | none | From 1 to 4 short answers, up to 120 bytes each and without the character `\|`, that they can choose with a click. What they choose comes to you as a message of theirs. They can always write another |
 | `quote`, `until`, `which`, `page` | | none | A passage on which your answer rests: it appears under it, and takes them there with a click |
 | `aloud` | boolean | false | Also read `text` aloud, if they allow it. To read a passage of the document, `speak` |
@@ -739,7 +783,7 @@ Opens a conversation, or makes a mark. What it is about depends on what you give
 | `quote`, `until`, `which` | | none | The passage |
 | `area` | list of 4 numbers | none | `[left, top, width, height]`, in percent of the page (from 0 to 100) and inside it. Not together with `quote` |
 | `page` | integer, from 1 | with `quote`, the nearest that has it; if not, the current one | Which page |
-| `text` | text | none | Your note, 4000 bytes at most. They can answer it, and it comes to you by `listen` |
+| `text` | text | none | Your note, 4000 bytes at most, as in `reply`. They can answer it, and it comes to you by `listen` |
 | `color` | word | `violet` | `violet`, `yellow`, `green`, `blue` or `pink` |
 | `options`, `aloud`, `language` | | | As in `reply`. Only with `text` |
 

@@ -100,8 +100,9 @@ on the same words when the font or the window changes, and until you delete it.
 ![AI Mode](images/reader-ai.png)
 
 With **AI Mode**, the AI agent that you already use sees what you are reading. Select a
-passage or frame a part of the page, ask, and it answers there. Its marks are apart from
-yours and can be removed. It is off until you turn it on: [how to](ai-mode.md).
+passage or frame a part of the page, ask, and it answers there, with formulas and tables if
+they help. Its marks are apart from yours and can be removed. It is off until you turn it
+on: [how to](ai-mode.md).
 
 ## Add-ons
 

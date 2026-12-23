@@ -92,6 +92,9 @@ typedef struct KMathPart { int glyph; float at; } KMathPart;  /* `at`: of its lo
  * parts it is made of, 0 = no other forms. */
 int k_font_math_size(const KFont *f, int glyph, int vertical, float want, KMathPart *out, int cap, float *size);
 int k_font_bounds(const KFont *f, int glyph, float box[4]);   /* x0 y0 x1 y1 of its outline; 0 if empty */
+/* A letter or a digit in one of the alphabets of mathematics: 0 as it is, 1 bold, 2 italic, 3 both, 4 double-struck,
+ * 5 script, 6 bold script, 7 fraktur, 8 bold fraktur, 9 sans-serif, 10 bold, 11 italic, 12 both, 13 monospace. */
+u32 k_math_letter(u32 cp, int alphabet);
 
 typedef struct KFontMetrics {
     float ascent, descent, line_gap; /* descent is positive, below the baseline */

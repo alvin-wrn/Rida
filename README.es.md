@@ -36,7 +36,8 @@ código que ves aquí; también puedes [compilarlo tú](#compilar).
 - **En compañía.** Con el [AI Mode](docs/ai-mode.es.md), desactivado hasta que tú lo activas,
   tu agente de IA ve la página, el texto que seleccionas y lo que señalas, también en
   libros escaneados. Déjale solo mirar, o también participar: pregunta sobre un pasaje o
-  una parte de la página, y te responde al lado, subraya y deja notas.
+  una parte de la página, y te responde al lado, con fórmulas, tablas y código si hace
+  falta, subraya y deja notas.
 - **Recuerda.** Posición, marcadores, subrayados, notas y tiempo de lectura. Todo
   se queda en tu equipo.
 - **Ampliable.** Temas, idiomas, formatos y extensiones se buscan, instalan,

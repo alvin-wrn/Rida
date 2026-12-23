@@ -49,7 +49,8 @@ const char welcome_part[] =
     "WHAT IS EXPECTED OF YOU\n"
     "1. ACTIVE LISTENING. The person writes to you from the page, not from your chat, and waits in front of it. So call `listen` now, and again every time it returns, "
     "until they tell you to stop or it gives the error unavailable. An empty answer is normal: call it again at once and say nothing. If you stop, they see that you are not listening, and their questions wait.\n"
-    "2. Answer each question of `listen` with `reply` in its conversation, not in your chat: they are not looking there. Short, in their language, in plain text without Markdown.\n"
+    "2. Answer each question of `listen` with `reply` in its conversation, not in your chat: they are not looking there. Short, in their language. "
+    "Markdown and formulas in LaTeX ($...$, or $$...$$ on a line of their own) are shown as they should be: use them when they help. In JSON each backslash of LaTeX is written twice.\n"
     "3. Use `seconds` up to the longest that your tool can wait (up to 600): each call that returns with nothing costs you something. If you can leave a command running and be told when it ends, do it that way.\n"
     "4. If `person_allows.speak_first` is true you may also start: `mark` a passage with a brief note where it really helps. Few and good. If it is false, mark only when they ask.\n"
     "5. You can only remove what is yours. Their files and their own notes cannot be changed from here.\n"
@@ -75,7 +76,7 @@ const char welcome_part[] =
     "\"until\":{\"type\":\"string\",\"description\":\"With quote: the last words of the passage, in the same page. Everything between both is included\"}," \
     "\"which\":{\"type\":\"integer\",\"minimum\":1,\"default\":1,\"description\":\"With quote: which one, if the page has it several times\"}"
 #define A_CONVERSATION "\"conversation\":{\"type\":\"integer\",\"minimum\":1,\"description\":\"Its number, as `listen`, `conversations` or `mark` gave it\"}"
-#define A_ALOUD "\"aloud\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Also read `text` aloud\"}," A_LANGUAGE
+#define A_ALOUD "\"aloud\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Also read `text` aloud, without the marks of Markdown. Formulas would be read as they are written: avoid them then\"}," A_LANGUAGE
 #define A_LANGUAGE "\"language\":{\"type\":\"string\",\"description\":\"Of what is read aloud, such as en, es or fr, to choose a voice that speaks it. Without it: the usual voice of Windows\"}"
 #define A_OPTIONS "\"options\":{\"type\":\"array\",\"maxItems\":4,\"items\":{\"type\":\"string\",\"maxLength\":120},\"description\":\"Up to 4 short answers for the person to choose with a click, without the character |. They can always write another\"}"
 
@@ -146,7 +147,8 @@ const char *const tools[] = {
          "\"changes\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Return also when they move, select or point at something else\"},"
          "\"since\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"With changes: the moment of your last answer\"}"),
     KIND("reply", "Answer in a conversation",
-         "Writes in a conversation, in the box beside the page. It is how questions of `listen` are answered. Plain text: Markdown is shown as it is written.\\n"
+         "Writes in a conversation, in the box beside the page. It is how questions of `listen` are answered. The box is narrow.\\n"
+         "`text` may have Markdown (bold, italic, lists, tables, code, links; images are not loaded) and mathematics in LaTeX: $...$ in a line, $$...$$ apart; for a derivation, \\\\begin{aligned} inside $$, with & before each = . Only mathematics, not whole documents. In JSON each backslash is written twice.\\n"
          "If your answer rests on a passage, give its words in `quote`: they appear under your message and take the person there with a click, when they want. It is better than `go_to`, which moves them.",
          NEEDS("\"conversation\",\"text\""), A_CONVERSATION ",\"text\":{\"type\":\"string\",\"description\":\"What you say. Short; at most 4000 bytes. Needed\"}," A_QUOTE "," A_PAGE("With quote: where to look for it") "," A_OPTIONS "," A_ALOUD ","
          "\"replace\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Instead of your last message, to correct it, if they have not written after it\"}", "false"),
@@ -158,7 +160,7 @@ const char *const tools[] = {
          "Returns the number of the conversation and `quote`: exactly what was marked; check it. If times_in_page is more than 1, make sure that it is the right one, with `which`.",
          A_QUOTE "," A_PAGE("Without it: with quote, the nearest page that has it; otherwise, the current one") ","
          "\"area\":{\"type\":\"array\",\"minItems\":4,\"maxItems\":4,\"items\":{\"type\":\"number\"},\"description\":\"[left, top, width, height] in percent of the page. For figures and scanned pages\"},"
-         "\"text\":{\"type\":\"string\",\"description\":\"Your note, at most 4000 bytes. Without it, only the highlight\"},"
+         "\"text\":{\"type\":\"string\",\"description\":\"Your note, at most 4000 bytes, with Markdown and formulas as in `reply`. Without it, only the highlight\"},"
          "\"color\":{\"type\":\"string\",\"enum\":[\"violet\",\"yellow\",\"green\",\"blue\",\"pink\"],\"default\":\"violet\",\"description\":\"To tell kinds apart, if it helps\"}," A_OPTIONS "," A_ALOUD),
     KIND("remove", "Remove a mark of yours",
          "Removes a mark or note that an agent made, if the person has not written in it. Theirs cannot be removed.", NEEDS("\"conversation\""), A_CONVERSATION, "false"),

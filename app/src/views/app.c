@@ -108,7 +108,7 @@ static void badge(R icon, int n) {
     snprintf(s, sizeof(s), n > 9 ? "9+" : "%d", n);
     R b = r_make(icon.x + icon.w - 9, icon.y + 3, 14, 14);
     ui_fill(b, theme.accent, 7.5f);
-    UiFont f = {9.5f, 600, 0};
+    UiFont f = {9.5f, 600, 0, 0};
     ui_text(b, s, f, theme.on_accent, UI_CENTER);
 }
 
