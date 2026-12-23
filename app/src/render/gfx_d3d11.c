@@ -8,10 +8,14 @@
 
 #include "render/ui_shader.h"
 
+#include <stdio.h>
+
 #include <d3d11.h>
-#include <dxgi1_2.h>
+#include <dxgi1_6.h>
 
 static HMODULE lib;
+static LUID wanted;
+static int particular;
 static ID3D11Device *dev;
 static ID3D11DeviceContext *ctx;
 static IDXGISwapChain1 *chain;
@@ -126,14 +130,108 @@ done:
     return ok;
 }
 
+/* ---- choosing the card ---- */
+
+static IDXGIFactory1 *factory_new(void) {
+    typedef HRESULT(WINAPI *Create)(REFIID, void **);
+    static HMODULE dxgi;
+    IDXGIFactory1 *f = NULL;
+    if (!dxgi) dxgi = LoadLibraryExW(L"dxgi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    Create create = dxgi ? (Create)(void (*)(void))GetProcAddress(dxgi, "CreateDXGIFactory1") : NULL;
+    return create && SUCCEEDED(create(&IID_IDXGIFactory1, (void **)&f)) ? f : NULL;
+}
+
+static int same(LUID a, LUID b) { return a.LowPart == b.LowPart && a.HighPart == b.HighPart; }
+
+/* Asking does not wake up a card that is asleep. */
+int gfx_d3d11_list(GfxAdapter *v, int max) {
+    IDXGIFactory1 *f = factory_new();
+    IDXGIFactory6 *f6 = NULL;
+    IDXGIAdapter1 *a;
+    int n = 0;
+    if (!f) return 0;
+    for (UINT i = 0; n < max && SUCCEEDED(IDXGIFactory1_EnumAdapters1(f, i, &a)); i++) {
+        DXGI_ADAPTER_DESC1 d;
+        if (SUCCEEDED(IDXGIAdapter1_GetDesc1(a, &d)) && !(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) {
+            GfxAdapter *g = &v[n++];
+            memset(g, 0, sizeof(*g));
+            char *name = k_wide_to_utf8(d.Description);
+            k_strlcpy(g->name, name, sizeof(g->name));
+            k_free(name);
+            snprintf(g->key, sizeof(g->key), "%04x:%04x", d.VendorId, d.DeviceId);
+            g->luid = d.AdapterLuid;
+            g->memory = d.DedicatedVideoMemory;
+        }
+        RELEASE(a);
+    }
+    if (SUCCEEDED(IDXGIFactory1_QueryInterface(f, &IID_IDXGIFactory6, (void **)&f6))) {
+        for (int fast = 0; fast < 2; fast++) {
+            DXGI_ADAPTER_DESC1 d;
+            DXGI_GPU_PREFERENCE p = fast ? DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE : DXGI_GPU_PREFERENCE_MINIMUM_POWER;
+            if (FAILED(IDXGIFactory6_EnumAdapterByGpuPreference(f6, 0, p, &IID_IDXGIAdapter1, (void **)&a))) continue;
+            if (SUCCEEDED(IDXGIAdapter1_GetDesc1(a, &d)))
+                for (int i = 0; i < n; i++)
+                    if (same(v[i].luid, d.AdapterLuid)) *(fast ? &v[i].fast : &v[i].saver) = 1;
+            RELEASE(a);
+        }
+        RELEASE(f6);
+    } else if (n) { /* before Windows 10 1803: the first one is the one of the screen */
+        v[0].saver = 1;
+        int best = 0;
+        for (int i = 1; i < n; i++)
+            if (v[i].memory > v[best].memory) best = i;
+        v[best].fast = 1;
+    }
+    RELEASE(f);
+    return n;
+}
+
+int gfx_d3d11_of_screen(HMONITOR m, LUID *luid) {
+    IDXGIFactory1 *f = factory_new();
+    IDXGIAdapter1 *a;
+    int found = 0;
+    for (UINT i = 0; f && !found && SUCCEEDED(IDXGIFactory1_EnumAdapters1(f, i, &a)); i++) {
+        IDXGIOutput *o;
+        DXGI_ADAPTER_DESC1 d;
+        for (UINT k = 0; !found && SUCCEEDED(IDXGIAdapter1_EnumOutputs(a, k, &o)); k++) {
+            DXGI_OUTPUT_DESC od;
+            found = SUCCEEDED(IDXGIOutput_GetDesc(o, &od)) && od.Monitor == m && SUCCEEDED(IDXGIAdapter1_GetDesc1(a, &d));
+            if (found) *luid = d.AdapterLuid;
+            RELEASE(o);
+        }
+        RELEASE(a);
+    }
+    RELEASE(f);
+    return found;
+}
+
+void gfx_d3d11_use(const LUID *luid) {
+    particular = luid != NULL;
+    if (luid) wanted = *luid;
+}
+
+static IDXGIAdapter1 *find_wanted(void) {
+    IDXGIFactory1 *f = particular ? factory_new() : NULL;
+    IDXGIAdapter1 *a = NULL;
+    for (UINT i = 0; f && SUCCEEDED(IDXGIFactory1_EnumAdapters1(f, i, &a)); i++) {
+        DXGI_ADAPTER_DESC1 d;
+        if (SUCCEEDED(IDXGIAdapter1_GetDesc1(a, &d)) && same(d.AdapterLuid, wanted)) break;
+        RELEASE(a);
+    }
+    RELEASE(f);
+    return a;
+}
+
 static int init(HWND window) {
     if (!lib) lib = LoadLibraryExW(L"d3d11.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     PFN_D3D11_CREATE_DEVICE create = lib ? (PFN_D3D11_CREATE_DEVICE)(void (*)(void))GetProcAddress(lib, "D3D11CreateDevice") : NULL;
     if (!create) return 0;
     static const D3D_FEATURE_LEVEL want[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
-    if (FAILED(create(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, D3D11_CREATE_DEVICE_BGRA_SUPPORT, want, 3, D3D11_SDK_VERSION, &dev,
-                      NULL, &ctx)))
-        return 0;
+    IDXGIAdapter1 *card = find_wanted();
+    HRESULT made = create((IDXGIAdapter *)card, card ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, NULL,
+                          D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED, want, 3, D3D11_SDK_VERSION, &dev, NULL, &ctx);
+    RELEASE(card);
+    if (FAILED(made)) return 0;
     static const D3D11_INPUT_ELEMENT_DESC el[] = {
         {"DST", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
         {"UV", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1},
@@ -297,6 +395,7 @@ static int draw(const GfxFrame *f, const KRect *dirty, int n, int vsync) {
                 if (!t) t = f->textures[i];
                 i++;
             }
+            if (t && !t->impl) continue; /* of a card that is no longer used */
             if (t && t != bound) {
                 Tex *x = t->impl;
                 ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &x->v);

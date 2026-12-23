@@ -2,6 +2,7 @@
 #include "addons/extensions.h"
 #include "core/i18n.h"
 #include "core/jobs.h"
+#include "core/websearch.h"
 #include "platform/shell.h"
 #include "platform/speech.h"
 #include "ui/icon.h"
@@ -37,6 +38,8 @@ char *reader_selection(void) {
     return k_buf_cstr(&b);
 }
 
+static int web_menu; /* the ways of searching the web are open */
+
 static void selection_event(void) {
     char *s = reader_selection();
     RidaEvent e;
@@ -54,7 +57,7 @@ void reader_selected(void) { selection_event(); }
 
 void reader_select_none(void) {
     int had = rd.has_selection;
-    rd.has_selection = rd.selecting = 0;
+    rd.has_selection = rd.selecting = web_menu = 0;
     memset(&rd.sel_bar, 0, sizeof(rd.sel_bar));
     if (had) selection_event();
 }
@@ -257,11 +260,49 @@ static void edit_highlight(R last) {
     if (rd.editing < 0) loaded = -1;
 }
 
+/* The ways of searching the web that suit this text, under the bar. */
+static void web_choices(const char *text) {
+    int n, shown = 1;
+    const WebRule *v = web_rules(&n), *pick = NULL;
+    char *q[WEB_RULES + 1], site[80];
+    q[0] = web_question(NULL, text);
+    for (int i = 0; i < n; i++) shown += (q[i + 1] = web_question(&v[i], text)) != NULL;
+    float h = (float)shown * 46 + 12;
+    R bar = rd.sel_bar, box = r_make(bar.x, bar.y + bar.h + 6, 340, h);
+    if (box.y + h > rd.view.y + rd.view.h - 8) box.y = bar.y - h - 6;
+    box.x = K_CLAMP(box.x, rd.view.x + 8, K_MAX(rd.view.x + rd.view.w - box.w - 20, rd.view.x + 8));
+    ui_shadow(box, 11, 16, 0.4f);
+    ui_fill(box, theme.raised, 11);
+    R in = r_inset(box, 6, 6);
+    int chosen = -1;
+    for (int i = 0; i <= n; i++) {
+        float over;
+        if (!q[i]) continue;
+        R row = r_top(&in, 46);
+        if (ui_click(ui_id("sel.rule", i), row, &over)) chosen = i;
+        ui_fill(row, ui_alpha(theme.hover, over), 8);
+        row = r_inset(row, 10, 5);
+        web_site_name(i && web_address_valid(v[i - 1].site) ? v[i - 1].site : web_engine(), site, sizeof(site));
+        R top = r_top(&row, row.h / 2);
+        ui_text(r_right(&top, K_MIN(ui_text_width(site, FONT_SMALL) + 6, 130)), site, FONT_SMALL, theme.muted, UI_RIGHT);
+        ui_text(top, !i ? T(WEB_AS_IS) : v[i - 1].name[0] ? v[i - 1].name : v[i - 1].query, FONT_STRONG, theme.text, UI_LEFT);
+        ui_text(row, q[i], FONT_SMALL, theme.muted, UI_LEFT);
+    }
+    if (chosen > 0) pick = &v[chosen - 1];
+    if (chosen >= 0) web_open(pick, text), web_menu = 0;
+    for (int i = 0; i <= n; i++) k_free(q[i]);
+    /* the page must not take the clicks meant for either of them */
+    float y0 = K_MIN(bar.y, box.y), y1 = K_MAX(bar.y + bar.h, box.y + box.h), x0 = K_MIN(bar.x, box.x), x1 = K_MAX(bar.x + bar.w, box.x + box.w);
+    rd.sel_bar = r_make(x0, y0, x1 - x0, y1 - y0);
+}
+
 static void selection_bar(R last) {
+    int rules;
+    web_rules(&rules);
     ExtCommand c[8];
     int n = extension_commands(RIDA_PLACE_SELECTION, c, 8), run = -1;
     int voice = speech_available();
-    float w = 8 + 36 * 3 + 8 + 30 * 4 + (voice ? 36 : 0);
+    float w = 8 + 36 * 3 + 8 + 30 * 4 + (voice ? 36 : 0) + (rules ? 20 : 0);
     for (int i = 0; i < n; i++) w += ui_button_width(c[i].title);
     R in = bar_at(last, w, 44);
     if (ui_icon_button(ui_id("sel.copy", 0), r_left(&in, 36), ICON_COPY, T(COPY), 0)) reader_copy();
@@ -276,17 +317,10 @@ static void selection_bar(R last) {
     }
     if (ui_icon_button(ui_id("sel.web", 0), r_left(&in, 36), ICON_LANGUAGE, T(SEARCH_WEB), 0)) {
         char *s = reader_selection();
-        KBuf u = {0};
-        k_buf_str(&u, "https://duckduckgo.com/?q=");
-        for (const char *p = s; *p && u.len < 900; p++) {
-            if ((*p >= '0' && *p <= '9') || ((*p | 32) >= 'a' && (*p | 32) <= 'z')) k_buf_byte(&u, (u8)*p);
-            else k_buf_fmt(&u, "%%%02X", (u8)*p);
-        }
-        char *url = k_buf_cstr(&u);
-        open_external(url);
-        k_free(url);
+        web_open(web_rule_for(s), s);
         k_free(s);
     }
+    if (rules && ui_icon_button(ui_id("sel.rules", 0), r_left(&in, 20), web_menu ? ICON_UP : ICON_DOWN, T(WEB_CHOOSE), web_menu)) web_menu = !web_menu;
     if (voice && ui_icon_button(ui_id("sel.speak", 0), r_left(&in, 36), ICON_SPEAK, T(READ_ALOUD), 0)) {
         char *s = reader_selection();
         speech_say(s);
@@ -298,6 +332,11 @@ static void selection_bar(R last) {
         if (ui_button(ui_id("sel.ext", i), r_left(&in, ui_button_width(c[i].title)), c[i].title, BTN_QUIET, 1)) run = i;
     if (color >= 0) highlight_add(color);
     if (run >= 0) extension_run(c[run]);
+    if (web_menu && rules) {
+        char *s = reader_selection();
+        web_choices(s);
+        k_free(s);
+    }
 }
 
 void reader_selection_draw(void) {

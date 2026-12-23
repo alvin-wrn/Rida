@@ -9,15 +9,16 @@
 #include "ui/icon.h"
 #include "views/reader.h"
 #include "views/reading_style.h"
+#include "views/settings_parts.h"
 #include "views/views.h"
 
 #include <stdio.h>
 
-typedef enum { TAB_APPEARANCE, TAB_READING, TAB_LANGUAGE, TAB_LIBRARY, TAB_EXTENSIONS, TAB_ABOUT, TABS } Tab;
+typedef enum { TAB_APPEARANCE, TAB_READING, TAB_LANGUAGE, TAB_LIBRARY, TAB_WEB, TAB_PERFORMANCE, TAB_EXTENSIONS, TAB_ABOUT, TABS } Tab;
 static Tab tab;
 static UiScroll scroll;
 
-static float heading(R r, float y, const char *title, const char *hint) {
+float settings_heading(R r, float y, const char *title, const char *hint) {
     ui_text(r_make(r.x, y, r.w, 34), title, FONT_TITLE, theme.text, UI_LEFT);
     y += 34;
     if (hint) y += ui_text_wrap(r_make(r.x, y + 2, r.w, 0), hint, FONT_BODY, theme.muted, 0) + 2;
@@ -47,11 +48,11 @@ static float choices(R r, float y, AddonKind kind, const char *more) {
 }
 
 static float appearance(R r, float y) {
-    y = heading(r, y, T(THEMES), T(THEMES_HINT));
+    y = settings_heading(r, y, T(THEMES), T(THEMES_HINT));
     y = choices(r, y, ADDON_THEME, T(MORE_THEMES)) + 14;
 
     char s[200];
-    y = heading(r, y, T(TRANSLUCENCY), T(TRANSLUCENCY_HINT));
+    y = settings_heading(r, y, T(TRANSLUCENCY), T(TRANSLUCENCY_HINT));
     float opacity = (float)setting_num("opacity", 1);
     int blur = setting_num("blur", 0) != 0;
     R row = r_make(r.x, y, r.w, 36);
@@ -72,13 +73,7 @@ static float appearance(R r, float y) {
     }
     y += 62;
 
-    const char *labels[3] = {T(RENDER_AUTO), T(RENDER_GPU), T(RENDER_CPU)};
-    char what[180];
-    snprintf(what, sizeof(what), "%s%s%s", gfx_name(), gfx_adapter()[0] ? ", " : "", gfx_adapter());
-    y = heading(r, y, T(RENDERING), tr_fill(s, sizeof(s), T(RENDERING_HINT), what, NULL));
-    int mode = (int)setting_num("renderer", 0);
-    if (ui_segments(ui_id("set.render", 0), r_make(r.x, y, K_MIN(r.w, 380), 38), labels, 3, &mode)) setting_set_num("renderer", mode);
-    return y + 60;
+    return y;
 }
 
 static float option(R r, float y, const char *name, const char *label, const char *hint, int *on, int *changed) {
@@ -92,13 +87,13 @@ static float option(R r, float y, const char *name, const char *label, const cha
 
 static float reading(R r, float y) {
     int changed = 0, titles = setting_num("file_titles", 1) != 0, was = titles;
-    y = heading(r, y, T(READING), NULL);
+    y = settings_heading(r, y, T(READING), NULL);
     y = option(r, y, "set.remember", T(REMEMBER), T(REMEMBER_HINT), &style.remember, &changed);
     y = option(r, y, "set.stats", T(STATISTICS), T(STATISTICS_HINT), &style.stats, &changed);
     y = option(r, y, "set.titles", T(FILE_TITLES), T(FILE_TITLES_HINT), &titles, &changed);
     if (titles != was) setting_set_num("file_titles", titles), books_changed();
     if (changed) style_save();
-    y = heading(r, y + 14, T(READING_STYLE), T(READING_STYLE_HINT));
+    y = settings_heading(r, y + 14, T(READING_STYLE), T(READING_STYLE_HINT));
     return style_controls(r_make(r.x, y, K_MIN(r.w, 420), r.h), y, 1);
 }
 
@@ -127,7 +122,7 @@ static float root_list(R r, float y, RootKind k) {
 }
 
 static float folders(R r, float y) {
-    y = heading(r, y, T(FOLDERS_IN), T(FOLDERS_HINT));
+    y = settings_heading(r, y, T(FOLDERS_IN), T(FOLDERS_HINT));
     int whole = roots_whole();
     R row = r_make(r.x, y, r.w, 36);
     if (ui_toggle(ui_id("set.whole", 0), r_right(&row, 48), &whole)) {
@@ -139,14 +134,14 @@ static float folders(R r, float y) {
     y += ui_text_wrap(r_make(r.x, y, r.w - 60, 0), T(WHOLE_PC_HINT), FONT_SMALL, theme.muted, 0) + 12;
     y = root_list(r, y, ROOT_IN);
     if (ui_button(ui_id("set.addfolder", 0), r_make(r.x, y + 6, ui_button_width(T(ADD_FOLDER)), 36), T(ADD_FOLDER), BTN_NORMAL, 1)) app_browse(BROWSE_LIBRARY);
-    y = heading(r, y + 66, T(FOLDERS_OUT), T(FOLDERS_OUT_HINT));
+    y = settings_heading(r, y + 66, T(FOLDERS_OUT), T(FOLDERS_OUT_HINT));
     y = root_list(r, y, ROOT_OUT);
     if (ui_button(ui_id("set.outfolder", 0), r_make(r.x, y + 6, ui_button_width(T(FOLDER_EXCLUDE)), 36), T(FOLDER_EXCLUDE), BTN_NORMAL, 1)) app_browse(BROWSE_LIBRARY);
     return y + 60;
 }
 static float extensions(R r, float y) {
     int n = 0;
-    y = heading(r, y, T(EXTENSIONS), T(EXTENSIONS_HINT));
+    y = settings_heading(r, y, T(EXTENSIONS), T(EXTENSIONS_HINT));
     for (int i = 0; i < addons_count(); i++) {
         const Addon *a = addons_at(i);
         if (a->kind != ADDON_EXTENSION) continue;
@@ -176,15 +171,12 @@ static float about(R r, float y) {
     ui_logo(r_make(r.x, y, 72, 72), theme.accent);
     y += 92;
     y += ui_text_wrap(r_make(r.x, y, r.w, 0), tr_fill(s, sizeof(s), T(ABOUT_TEXT), APP_VERSION, NULL), FONT_BODY, theme.text, 0);
-    const GfxStats *g = gfx_stats();
-    snprintf(s, sizeof(s), "%s  %s   %u / %u", gfx_name(), gfx_adapter(), g->frames, g->frames + g->skipped);
-    ui_text(r_make(r.x, y + 6, r.w, 24), s, FONT_SMALL, theme.muted, UI_LEFT);
-    return y + 40;
+    return y + 20;
 }
 
 void settings_draw(R r) {
-    const char *names[TABS] = {T(APPEARANCE), T(READING), T(LANGUAGES), T(LIBRARY), T(EXTENSIONS), T(ABOUT)};
-    static const char *const icons[TABS] = {ICON_THEME, ICON_TEXT, ICON_LANGUAGE, ICON_LIBRARY, ICON_EXTENSION, ICON_INFO};
+    const char *names[TABS] = {T(APPEARANCE), T(READING), T(LANGUAGES), T(LIBRARY), T(WEB_TAB), T(PERFORMANCE), T(EXTENSIONS), T(ABOUT)};
+    static const char *const icons[TABS] = {ICON_THEME, ICON_TEXT, ICON_LANGUAGE, ICON_LIBRARY, ICON_SEARCH, ICON_GAUGE, ICON_EXTENSION, ICON_INFO};
     R side = r_inset(r_left(&r, 214), 14, 18);
     for (int k = 0; k < TABS; k++) {
         float h;
@@ -203,8 +195,10 @@ void settings_draw(R r) {
     switch (tab) {
     case TAB_APPEARANCE: y = appearance(in, y); break;
     case TAB_READING: y = reading(in, y); break;
-    case TAB_LANGUAGE: y = choices(in, heading(in, y, T(LANGUAGES), T(LANGUAGES_HINT)), ADDON_LANGUAGE, T(MORE_LANGUAGES)); break;
+    case TAB_LANGUAGE: y = choices(in, settings_heading(in, y, T(LANGUAGES), T(LANGUAGES_HINT)), ADDON_LANGUAGE, T(MORE_LANGUAGES)); break;
     case TAB_LIBRARY: y = folders(in, y); break;
+    case TAB_WEB: y = settings_web(in, y); break;
+    case TAB_PERFORMANCE: y = settings_performance(in, y); break;
     case TAB_EXTENSIONS: y = extensions(in, y); break;
     default: y = about(in, y);
     }

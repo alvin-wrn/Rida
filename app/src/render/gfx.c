@@ -10,26 +10,107 @@ static u32 generation = 1, next_id;
 static char adapter[128];
 static GfxStats stats;
 
+/* Every texture there is: when the card changes, all of them go at once. */
+static GfxTexture **live;
+static int nlive, clive;
+
+static GfxMode mode;
+static char gpu[24];
+static int choose_again;
+
 static int start(const GfxBackend *b) {
+    LARGE_INTEGER t0, t1, f;
+    QueryPerformanceCounter(&t0);
     if (!b->init(window)) return 0;
+    QueryPerformanceCounter(&t1);
+    QueryPerformanceFrequency(&f);
     backend = b;
     everything = 1;
-    app_log("render: %s %s", b->name, adapter);
+    app_log("render: %s %s, ready in %.0f ms", b->name, adapter, (double)(t1.QuadPart - t0.QuadPart) * 1000 / (double)f.QuadPart);
     return 1;
 }
 
-int gfx_init(HWND w, GfxMode mode) {
-    window = w;
-    if (mode != GFX_CPU && start(&gfx_d3d11)) return 1;
+int gfx_adapters(const GfxAdapter **v) {
+    static GfxAdapter list[8];
+    static int n = -1;
+    if (n < 0) n = gfx_d3d11_list(list, K_COUNT(list));
+    *v = list;
+    return n;
+}
+
+int gfx_on_battery(void) {
+    SYSTEM_POWER_STATUS s;
+    return GetSystemPowerStatus(&s) && (s.ACLineStatus == 0 || s.SystemStatusFlag == 1);
+}
+
+const GfxAdapter *gfx_automatic(void) {
+    const GfxAdapter *v;
+    LUID id;
+    int n = gfx_adapters(&v);
+    if (n > 1 && !gfx_on_battery() && gfx_d3d11_of_screen(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &id))
+        for (int i = 0; i < n; i++)
+            if (v[i].luid.LowPart == id.LowPart && v[i].luid.HighPart == id.HighPart) return &v[i];
+    for (int i = 0; i < n; i++)
+        if (v[i].saver) return &v[i];
+    return n ? v : NULL;
+}
+
+static const GfxAdapter *pick(void) {
+    const GfxAdapter *v;
+    int n = gfx_adapters(&v);
+    for (int i = 0; i < n && mode == GFX_GPU; i++)
+        if (!strcmp(v[i].key, gpu)) return &v[i];
+    return gfx_automatic();
+}
+
+static int start_best(void) {
     adapter[0] = 0;
+    if (mode != GFX_CPU) {
+        const GfxAdapter *a = pick();
+        gfx_d3d11_use(a ? &a->luid : NULL);
+        if (start(&gfx_d3d11)) return 1;
+        gfx_d3d11_use(NULL);
+        if (a && start(&gfx_d3d11)) return 1;
+        adapter[0] = 0;
+    }
     return start(&gfx_cpu);
 }
 
-void gfx_shutdown(void) {
+int gfx_init(HWND w, GfxMode m, const char *key) {
+    window = w;
+    mode = m;
+    k_strlcpy(gpu, key ? key : "", sizeof(gpu));
+    return start_best();
+}
+
+static void stop(void) {
+    for (int i = 0; i < nlive; i++) live[i]->owner->texture_destroy(live[i]);
+    nlive = 0;
     if (backend) backend->shutdown();
     backend = NULL;
 }
 
+void gfx_shutdown(void) { stop(); }
+
+void gfx_choose(GfxMode m, const char *key) {
+    mode = m;
+    k_strlcpy(gpu, key ? key : "", sizeof(gpu));
+    choose_again = 1;
+}
+
+void gfx_power_changed(void) {
+    if (mode == GFX_AUTO) choose_again = 1;
+}
+
+static void change(void) {
+    const GfxAdapter *a = mode == GFX_CPU ? NULL : pick();
+    choose_again = 0;
+    if (a ? backend == &gfx_d3d11 && !strcmp(a->name, adapter) : backend == &gfx_cpu) return;
+    stop();
+    generation++;
+    start_best();
+    if (width) backend->resize(width, height);
+}
 const char *gfx_name(void) { return backend ? backend->name : ""; }
 const char *gfx_adapter(void) { return adapter; }
 void gfx_set_adapter(const char *name) { k_strlcpy(adapter, name, sizeof(adapter)); }
@@ -41,9 +122,9 @@ void gfx_invalidate(void) { everything = 1; }
  * and otherwise carry on without a GPU. */
 static void recover(void) {
     app_log("render: device lost");
-    backend->shutdown();
+    stop();
     generation++;
-    if (backend != &gfx_d3d11 || !start(&gfx_d3d11)) start(&gfx_cpu);
+    start_best();
     if (width) backend->resize(width, height);
 }
 
@@ -62,10 +143,13 @@ GfxTexture *gfx_texture_new(int w, int h, int alpha_only, int opaque, const void
     t->alpha_only = alpha_only;
     t->opaque = opaque;
     t->id = ++next_id;
+    t->owner = backend;
     if (!backend->texture_create(t)) {
         k_free(t);
         return NULL;
     }
+    t->place = nlive;
+    K_PUSH(live, nlive, clive, t);
     if (px) {
         KRect r = {0, 0, w, h};
         gfx_texture_update(t, r, px, stride);
@@ -76,6 +160,7 @@ GfxTexture *gfx_texture_new(int w, int h, int alpha_only, int opaque, const void
 void gfx_texture_update(GfxTexture *t, KRect r, const void *px, int stride) {
     if (r.x1 <= r.x0 || r.y1 <= r.y0) return;
     t->version++;
+    if (!t->impl) return;
     backend->texture_update(t, r, px, stride);
 }
 
@@ -90,8 +175,13 @@ void gfx_texture_free(GfxTexture *t) {
 
 static void bury(void) {
     for (int i = 0; i < ndoomed; i++) {
-        backend->texture_destroy(doomed[i]);
-        k_free(doomed[i]);
+        GfxTexture *t = doomed[i];
+        if (t->impl) {
+            t->owner->texture_destroy(t);
+            live[t->place] = live[--nlive];
+            live[t->place]->place = t->place;
+        }
+        k_free(t);
     }
     ndoomed = 0;
 }
@@ -135,4 +225,5 @@ static void present(GfxFrame *f, int vsync) {
 void gfx_present(GfxFrame *f, int vsync) {
     present(f, vsync);
     if (backend) bury();
+    if (choose_again && backend) change();
 }

@@ -1,0 +1,12 @@
+/* Sections of the settings that have a file of their own. Each draws from y and
+ * returns where it ends. */
+#ifndef APP_SETTINGS_PARTS_H
+#define APP_SETTINGS_PARTS_H
+
+#include "ui/ui.h"
+
+float settings_heading(R r, float y, const char *title, const char *hint);
+float settings_performance(R r, float y);
+float settings_web(R r, float y);
+
+#endif

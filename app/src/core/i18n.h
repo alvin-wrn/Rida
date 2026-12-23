@@ -152,11 +152,48 @@
     X(TRANSLUCENCY_HINT, "Let what is behind show through the background. Text always stays solid.") \
     X(OPACITY, "Opacity")                                                               \
     X(BLUR, "Blur what is behind")                                                      \
-    X(RENDERING, "Rendering")                                                           \
-    X(RENDERING_HINT, "Drawing with {0}. Changes apply the next time you open R\xC4\xAB" "d\xC4\x81.") \
+    X(PERFORMANCE, "Performance") \
+    X(PERFORMANCE_HINT, "What draws the interface. The change is immediate.") \
+    X(RENDER_AUTO_HINT, "By your screen and power supply. Now: {0}") \
+    X(GPU_SAVER, "The one that uses least power") \
+    X(GPU_FAST, "The most powerful") \
+    X(GPU_ONLY, "Your graphics card") \
+    X(GPU_OTHER, "Another graphics card") \
+    X(PROCESSOR, "Processor only") \
+    X(PROCESSOR_HINT, "Without any graphics card. For drivers that give trouble.") \
+    X(RIGHT_NOW, "Right now") \
+    X(DRAWN_BY, "Drawn by") \
+    X(POWER, "Power") \
+    X(POWER_SAVING, "Battery, or saving energy") \
+    X(POWER_PLUGGED, "Plugged in") \
+    X(BACKGROUND_THREADS, "Threads in the background") \
+    X(FRAMES, "Frames drawn / asked for") \
+    X(WEB_TAB, "Web search") \
+    X(WEB_ENGINE, "Search engine") \
+    X(WEB_ENGINE_HINT, "Where the text you select is searched.") \
+    X(WEB_OTHER, "Another") \
+    X(WEB_OTHER_HINT, "A full address, with %s where the text goes") \
+    X(WEB_RULES_TITLE, "Your own searches") \
+    X(WEB_RULES_HINT, "Turn the selected text into a question. They appear beside the web button when you select something.") \
+    X(WEB_NAME, "Name") \
+    X(WEB_QUERY, "Search for") \
+    X(WEB_PATTERN, "Only if it matches") \
+    X(WEB_PATTERN_ANY, "Regular expression; empty, any text") \
+    X(WEB_SITE, "Search engine") \
+    X(WEB_SITE_USUAL, "The usual one") \
+    X(WEB_AUTOMATIC, "Use it by itself when it matches") \
+    X(WEB_FIRST, "Move up: the first that matches wins") \
+    X(WEB_PATTERN_BAD, "That regular expression is not valid") \
+    X(WEB_NO_MATCH, "Does not match") \
+    X(WEB_ADD, "Add a search") \
+    X(WEB_EXAMPLE_NAME, "Meaning") \
+    X(WEB_EXAMPLE, "what does $1 mean?") \
+    X(WEB_TRY, "Try them") \
+    X(WEB_TRY_HINT, "Write a text as if you had selected it") \
+    X(WEB_SYNTAX, "$1 to $9 are what the parentheses of the expression catch, and $0 is the whole text. Without an expression, $1 is the text too. For example, ^(\\w+)$ is for a single word.") \
+    X(WEB_AS_IS, "As it is") \
+    X(WEB_CHOOSE, "Choose how to search") \
     X(RENDER_AUTO, "Automatic")                                                         \
-    X(RENDER_GPU, "GPU")                                                                \
-    X(RENDER_CPU, "CPU")                                                                \
     X(TEXT_SIZE, "Text size")                                                           \
     X(NOTHING_TO_COPY, "There is no text to copy")                                      \
     X(NOTE_HINT, "Add a note")                                                          \

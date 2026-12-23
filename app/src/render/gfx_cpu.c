@@ -162,7 +162,8 @@ static int draw(const GfxFrame *f, const KRect *dirty, int n, int vsync) {
         u32 c = ground ? k_premul(f->quads[0].color) : 0;
         for (int y = dirty[d].y0; ground && y < dirty[d].y1; y++)
             for (int x = dirty[d].x0; x < dirty[d].x1; x++) pixels[(size_t)y * (size_t)cw + (size_t)x] = c;
-        for (int i = ground; i < f->n; i++) quad(&f->quads[i], f->textures[i], &dirty[d]);
+        for (int i = ground; i < f->n; i++)
+            if (!f->textures[i] || f->textures[i]->impl) quad(&f->quads[i], f->textures[i], &dirty[d]);
         BitBlt(dc, dirty[d].x0, dirty[d].y0, dirty[d].x1 - dirty[d].x0, dirty[d].y1 - dirty[d].y0, mem, dirty[d].x0, dirty[d].y0, SRCCOPY);
     }
     ReleaseDC(window, dc);

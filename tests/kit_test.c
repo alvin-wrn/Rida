@@ -2,6 +2,7 @@
 #include "kit/draw.h"
 #include "kit/font.h"
 #include "kit/io.h"
+#include "kit/regex.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -35,6 +36,52 @@ static void json(void) {
     CHECK(!k_json_parse(&a, "{\"a\":1,}", 8));
     CHECK(!k_json_parse(&a, "[1 2]", 5));
     k_arena_free(&a);
+}
+
+/* "expression", "text", what it should find: groups joined by '|', NULL if nothing */
+static int regex_gives(const char *re, const char *s, const char *want) {
+    int at[2 * K_REGEX_GROUPS], ok;
+    KRegex *r = k_regex_new(re, 1);
+    KBuf b = {0};
+    if (!r) return 0;
+    ok = k_regex_find(r, s, at);
+    for (int g = 0; ok && g < K_REGEX_GROUPS; g++)
+        if (at[2 * g] >= 0) {
+            k_buf_str(&b, g ? "|" : "");
+            k_buf_append(&b, s + at[2 * g], (size_t)(at[2 * g + 1] - at[2 * g]));
+        }
+    char *got = k_buf_cstr(&b);
+    int same = want ? ok && !strcmp(got, want) : !ok;
+    if (!same) printf("  /%s/ in \"%s\": \"%s\"\n", re, s, got);
+    k_free(got);
+    k_regex_free(r);
+    return same;
+}
+
+static void regex(void) {
+    static const char *const good[][3] = {
+        {"abc", "xxABCx", "ABC"}, {"a.c", "abd aXc", "aXc"}, {"^b", "ab", NULL}, {"b$", "bab", "b"}, {"^$", "", ""},
+        {"(\\w+) (\\w+)", "hello big world", "hello big|hello|big"}, {"a|ab", "ab", "a"}, {"ab|a", "ab", "ab"},
+        {"a*", "aaab", "aaa"}, {"a*?b", "aab", "aab"}, {"<(.+?)>", "<a><b>", "<a>|a"}, {"<(.+)>", "<a><b>", "<a><b>|a><b"},
+        {"a{2,3}", "aaaa", "aaa"}, {"a{2}$", "aaa", "aa"}, {"a{,2}", "xa{,2}", "a{,2}"}, {"[a-c]+", "xxBCAd", "BCA"},
+        {"[^a-c]+", "abxyc", "xy"}, {"[]a]+", "x]a]", "]a]"}, {"[\\d-]+", "tel 12-34", "12-34"}, {"\\bcat\\b", "concat cat", "cat"},
+        {"\\Bcat", "cat concat", "cat"}, {"(a)|(b)", "b", "b|b"}, {"(?:a|b)+c", "ababc", "ababc"}, {"(?<year>\\d{4})", "in 1984", "1984|1984"},
+        {"\xC3\xB1" "and\xC3\xBA", "un \xC3\x91" "AND\xC3\x9A", "\xC3\x91" "AND\xC3\x9A"}, {"^\\w+$", "canci\xC3\xB3n", "canci\xC3\xB3n"},
+        {"[\xC3\xA0-\xC3\xBC]", "x\xC3\x89", "\xC3\x89"}, {"(a*)*", "b", ""}, {"(a*)+b", "aaab", "aaab|aaa"}, {"x\\.y", "xay x.y", "x.y"}, {"\\u00e9", "\xC3\xA9", "\xC3\xA9"},
+        {"(a|b)*c", "abac", "abac|a"}, {"\\S+$", "one two", "two"}};
+    static const char *const wrong[] = {"(", ")", "a)", "[a", "*a", "a**b(", "\\", "[z-a]", "(?=a)", "a{3,2}", "\\1", "a{900}", "((((a{200}){200}))"};
+    for (int i = 0; i < K_COUNT(good); i++) CHECK(regex_gives(good[i][0], good[i][1], good[i][2]));
+    for (int i = 0; i < K_COUNT(wrong); i++) {
+        KRegex *r = k_regex_new(wrong[i], 0);
+        if (r) printf("  accepted: %s\n", wrong[i]);
+        CHECK(!r);
+        k_regex_free(r);
+    }
+    /* the ones that hang other engines */
+    char a[4001];
+    memset(a, 'a', 4000), a[4000] = 0;
+    CHECK(regex_gives("(a+)+b", a, NULL));
+    CHECK(regex_gives("(a|a)*c", a, NULL));
 }
 
 static void xml(void) {
@@ -153,6 +200,7 @@ static void garbage(void) {
 int main(void) {
     hashes();
     json();
+    regex();
     xml();
     inflate();
     raster();

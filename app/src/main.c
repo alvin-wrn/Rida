@@ -76,7 +76,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
     window_claim(id);
     jobs_init();
     app_log("%d workers", jobs_workers());
-    if (!gfx_init(window_handle(), mode >= 0 ? (GfxMode)mode : (GfxMode)(int)setting_num("renderer", GFX_AUTO))) return 1;
+    if (!gfx_init(window_handle(), mode >= 0 ? (GfxMode)mode : (GfxMode)(int)setting_num("renderer", GFX_AUTO), setting("renderer.gpu", NULL))) return 1;
     window_translucency((float)setting_num("opacity", 1), setting_num("blur", 0) != 0);
     if (!setup) {
         formats_update();

@@ -215,6 +215,13 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             paint(); /* right away: the resize loop does not wait for WM_PAINT */
         }
         return 0;
+    case WM_POWERBROADCAST:
+        if (wp == PBT_APMPOWERSTATUSCHANGE) gfx_power_changed(), InvalidateRect(hwnd, NULL, FALSE);
+        return TRUE;
+    case WM_DISPLAYCHANGE:
+        gfx_power_changed();
+        InvalidateRect(hwnd, NULL, FALSE);
+        break;
     case WM_DPICHANGED: {
         const RECT *r = (const RECT *)lp;
         SetWindowPos(h, NULL, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);

@@ -20,6 +20,8 @@ struct GfxTexture {
     int w, h;
     int alpha_only; /* 8-bit coverage instead of premultiplied BGRA */
     int opaque;
+    const struct GfxBackend *owner; /* who made impl, and so who destroys it */
+    int place;                      /* in the list of gfx.c */
     u32 id, version; /* version changes with every update, for damage.c */
     void *impl;
 };
@@ -56,12 +58,32 @@ extern const GfxBackend gfx_d3d11, gfx_cpu;
 
 typedef enum { GFX_AUTO, GFX_GPU, GFX_CPU } GfxMode;
 
-int gfx_init(HWND window, GfxMode mode);
+/* A graphics card, as Windows ranks them. */
+typedef struct GfxAdapter {
+    char name[128], key[24]; /* key: what the setting keeps, "10de:25a2" */
+    LUID luid;
+    u64 memory;              /* its own, in bytes */
+    int saver, fast;         /* the one that uses least power; the most powerful */
+} GfxAdapter;
+int gfx_adapters(const GfxAdapter **v);
+
+/* `gpu` is the key of a card, for GFX_GPU; NULL or unknown = as automatic. */
+int gfx_init(HWND window, GfxMode mode, const char *gpu);
+/* The same while running: it takes effect after the frame being drawn. */
+void gfx_choose(GfxMode mode, const char *gpu);
+void gfx_power_changed(void); /* or the screens did: automatic decides again */
+/* What automatic chooses now: plugged in, the card the screen hangs from, which
+ * need not copy every frame to another one; on battery, the one that uses least. */
+const GfxAdapter *gfx_automatic(void);
+int gfx_on_battery(void);     /* or saving energy */
 void gfx_shutdown(void);
 void gfx_resize(int w, int h);
 const char *gfx_name(void);       /* "Direct3D 11" or "CPU" */
 const char *gfx_adapter(void);    /* graphics card, "" on the CPU */
 void gfx_set_adapter(const char *name);
+int gfx_d3d11_list(GfxAdapter *v, int max); /* gfx_d3d11.c */
+int gfx_d3d11_of_screen(HMONITOR m, LUID *luid);
+void gfx_d3d11_use(const LUID *luid);       /* card for the next init; NULL = any */
 /* Goes up when the device is recreated: textures from before are gone. */
 u32 gfx_generation(void);
 
