@@ -5,7 +5,7 @@
  * the ink.
  */
 #include "formula/formula.h"
-#include "formula/tex.h"
+#include "kit/tex.h"
 
 #include <math.h>
 
@@ -568,7 +568,7 @@ Formula *formula_make(const char *tex, size_t n, float size, int display) {
     Formula *f = k_alloc(sizeof(*f));
     memset(f, 0, sizeof(*f));
     Out o = {f, face(), size};
-    const TexNode *t = tex_read(&arena, tex, n, &f->unknown);
+    const TexNode *t = k_tex_read(&arena, tex, n, &f->unknown);
     if (o.font) {
         Box b = layout(&o, t, display ? ST_DISPLAY : ST_TEXT);
         f->w = K_MAX(b.w, 0), f->asc = b.asc, f->desc = b.desc;
@@ -608,65 +608,4 @@ const Formula *formula_get(const char *tex, size_t n, float size, int display) {
     formula_free(memo[old].f);
     memo[old].key = key, memo[old].used = now;
     return memo[old].f = formula_make(tex, n, size, display);
-}
-
-/* ---- inside a text ---- */
-
-static int blank(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
-
-static const char *seek(const char *s, const char *end, const char *what) {
-    size_t n = strlen(what);
-    for (; s + n <= end; s++) {
-        if (!strncmp(s, what, n)) return s;
-        if (*s == '\\' && s + 1 < end) s++;
-    }
-    return NULL;
-}
-
-const char *formula_find(const char *s, const char *end, const char **a, const char **b, int *display) {
-    if (end - s < 3) return NULL;
-    *display = 0;
-    *a = s + 2;
-    if (*s == '\\') {
-        if (s[1] == '(' || s[1] == '[') {
-            *display = s[1] == '[';
-            *b = seek(s + 2, end, s[1] == '(' ? "\\)" : "\\]");
-            return *b ? *b + 2 : NULL;
-        }
-        if (end - s < 14 || strncmp(s, "\\begin{", 7)) return NULL;
-        const char *z = memchr(s, '}', (size_t)(end - s));
-        size_t n = z ? (size_t)(z - s) - 7 : 0;
-        if (!n || n > 20) return NULL;
-        int deep = 0;
-        *a = s;
-        *display = 1;
-        for (const char *p = s; p + n + 5 < end; p++) {
-            if (*p != '\\') continue;
-            if ((size_t)(end - p) > n + 7 && !strncmp(p, "\\begin{", 7) && !strncmp(p + 7, s + 7, n + 1)) deep++;
-            else if (!strncmp(p, "\\end{", 5) && !strncmp(p + 5, s + 7, n + 1) && !--deep) return *b = p + n + 6;
-            else if (p[1] == '\\') p++;
-        }
-        return NULL;
-    }
-    if (*s != '$') return NULL;
-    if (s[1] == '$') {
-        *display = 1;
-        *b = seek(s + 2, end, "$$");
-        return *b && *b > *a ? *b + 2 : NULL;
-    }
-    if (blank(s[1])) return NULL;
-    *a = s + 1;
-    int deep = 0;
-    for (const char *p = s + 1; p < end; p++) {
-        if (*p == '\\' && p + 1 < end) p++;
-        else if (*p == '{') deep++;
-        else if (*p == '}') deep -= deep > 0;
-        else if (*p == '\n' && p + 1 < end && p[1] == '\n') return NULL;
-        else if (*p == '$' && !deep) {
-            if (blank(p[-1]) || (p + 1 < end && p[1] >= '0' && p[1] <= '9')) return NULL; /* it was money */
-            *b = p;
-            return p + 1;
-        }
-    }
-    return NULL;
 }

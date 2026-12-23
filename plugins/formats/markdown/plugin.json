@@ -2,12 +2,12 @@
   "id": "markdown",
   "type": "format",
   "api": 1,
-  "version": "1.0.1",
+  "version": "1.1.0",
   "name": "Markdown",
   "author": "Rīdā",
   "description": {
-    "en": "Markdown documents, with tables, tasks and footnotes.",
-    "es": "Documentos Markdown, con tablas, tareas y notas al pie."
+    "en": "Markdown documents, with tables, tasks, footnotes and LaTeX formulas.",
+    "es": "Documentos Markdown, con tablas, tareas, notas al pie y fórmulas en LaTeX."
   },
   "entry": "markdown.dll",
   "extensions": ["md", "markdown"],

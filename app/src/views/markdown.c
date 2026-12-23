@@ -7,6 +7,7 @@
  */
 #include "core/jobs.h"
 #include "formula/formula.h"
+#include "kit/tex.h"
 #include "platform/fetch.h"
 #include "platform/shell.h"
 #include "ui/ui.h"
@@ -300,7 +301,7 @@ static float inline_text(Doc *d, R r, const char *s, const char *end, UiFont fon
         p.link = link, p.link_n = link_n;
         const char *a, *b, *z;
         int alone;
-        if ((*s == '$' || *s == '\\') && (z = formula_find(s, end, &a, &b, &alone)) != NULL) {
+        if ((*s == '$' || *s == '\\') && (z = k_tex_find(s, end, &a, &b, &alone)) != NULL) {
             if (!alone) {
                 p.f = formula_get(a, (size_t)(b - a), font.size * FORMULA_SCALE, 0);
                 p.w = p.f->w + 1;
@@ -446,7 +447,7 @@ static int table(const char *s) {
 static const char *formula_block(const char *s, const char **a, const char **b) {
     int alone;
     if (strncmp(s, "$$", 2) && strncmp(s, "\\[", 2) && strncmp(s, "\\begin{", 7)) return NULL;
-    const char *z = formula_find(s, s + strlen(s), a, b, &alone);
+    const char *z = k_tex_find(s, s + strlen(s), a, b, &alone);
     return z && alone ? z : NULL;
 }
 
@@ -486,7 +487,7 @@ static const char *cell(const char *s, const char *end, const char **a, const ch
     int alone;
     while (p < end && *p != '|') {
         if (*p == '`' && (z = memchr(p + 1, '`', (size_t)(end - p - 1))) != NULL) p = z;
-        else if ((*p == '$' || *p == '\\') && (z = formula_find(p, end, &x, &y, &alone)) != NULL) p = z - 1;
+        else if ((*p == '$' || *p == '\\') && (z = k_tex_find(p, end, &x, &y, &alone)) != NULL) p = z - 1;
         else if (*p == '\\' && p + 1 < end) p++;
         p++;
     }
@@ -596,7 +597,7 @@ static float blocks(Doc *d, R r, const char *s) {
                 while (b > a && blank(b[-1])) b--;
                 const char *x, *w;
                 int alone;
-                if (a < b && formula_find(a, b, &x, &w, &alone) == b) a = x, b = w; /* with its own $$ */
+                if (a < b && k_tex_find(a, b, &x, &w, &alone) == b) a = x, b = w; /* with its own $$ */
                 y += display(d, r_make(r.x, y, r.w, 0), a, b, FONT_BODY, theme.text, NULL) + 4;
             } else {
                 y += code_block(d, r_make(r.x, y, r.w, 0), from, z) + gap;
@@ -734,7 +735,7 @@ char *markdown_flat(const char *s) {
             start = 0;
             continue;
         }
-        if ((*s == '$' || *s == '\\') && (z = formula_find(s, end, &a, &c, &alone)) != NULL) {
+        if ((*s == '$' || *s == '\\') && (z = k_tex_find(s, end, &a, &c, &alone)) != NULL) {
             k_buf_append(&b, s, (size_t)(z - s));
             s = z;
         } else if ((*s == '[' || (*s == '!' && s[1] == '[')) && (a = strchr(s, ']')) != NULL && a[1] == '(' && (c = strchr(a, ')')) != NULL && a < line_end(s)) { /* the words of a link */

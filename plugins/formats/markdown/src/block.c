@@ -1,4 +1,4 @@
-/* The structure of the document: headings, lists, quotes, tables, code. Each
+/* The structure of the document: headings, lists, quotes, tables, code, formulas. Each
  * container takes its own lines, without what marks them, and is read again. */
 #include "markdown.h"
 
@@ -202,14 +202,38 @@ static void write_heading(Md *m, KBuf *o, int level, const char *s, int n) {
 
 /* ---- tables ---- */
 
-/* The cells of a row: `|` cuts, unless a backslash is before it. */
+/* The cells of a row: `|` cuts, unless a backslash is before it or it is in a
+ * formula, as in $|x|$. */
 static int cells(Md *m, Line l, Line *out) {
     int n = 0;
     l = trim(l);
     if (l.n && l.s[0] == '|') l = cut(l, 1);
     if (l.n && l.s[l.n - 1] == '|' && !(l.n > 1 && l.s[l.n - 2] == '\\')) l.n--;
     KBuf b = {0};
+    int in = 0, formulas = 100, e, apart; /* in: up to where it is a formula, or code, which has none */
+    const char *x, *y;
     for (int i = 0; i <= l.n && n < COLUMNS; i++) {
+        if (i >= in && i < l.n && l.s[i] == '`') {
+            int w = 1;
+            while (i + w < l.n && l.s[i + w] == '`') w++;
+            for (e = in = i + w; e < l.n; e++) {
+                int k = 0;
+                while (e + k < l.n && l.s[e + k] == '`') k++;
+                if (k == w) {
+                    in = e + w;
+                    break;
+                }
+                e += k;
+            }
+        } else if (i >= in && i < l.n && l.s[i] == '$' && formulas) {
+            if ((e = md_find_math(l.s, l.n, i, &x, &y, &apart)) != 0) {
+                for (; i < e; i++)
+                    if (i + 1 >= e || l.s[i] != '\\' || l.s[i + 1] != '|') k_buf_byte(&b, (u8)l.s[i]);
+                i--;
+                continue;
+            }
+            formulas--;
+        }
         if (i + 1 < l.n && l.s[i] == '\\' && l.s[i + 1] == '|') {
             k_buf_byte(&b, '|');
             i++;
@@ -402,18 +426,57 @@ static void code_line(KBuf *o, Line l) {
     k_buf_byte(o, '\n');
 }
 
+/* A formula that takes whole lines. In the middle of it they may start as those of
+ * a list or a heading do: that is why it is looked for before. Returns how many. */
+static int formula(Md *m, KBuf *o, const Line *l, int n) {
+    Line t = trim(l[0]);
+    const char *a, *b;
+    int apart, e, lines = 0;
+    if (t.n < 2 || !((t.s[0] == '$' && t.s[1] == '$') || (t.s[0] == '\\' && (t.s[1] == '[' || t.s[1] == 'b'))) || m->budget < 0) return 0;
+    KBuf all = {0};
+    for (int i = 0; i < n && i < 200 && !blank(l[i]); i++) {
+        t = trim(l[i]);
+        k_buf_append(&all, t.s, (size_t)t.n);
+        k_buf_byte(&all, '\n');
+    }
+    const char *s = k_buf_cstr(&all);
+    e = md_find_math(s, (int)all.len, 0, &a, &b, &apart);
+    if (e && apart && s[e] == '\n') {
+        for (int i = 0; i <= e; i++) lines += s[i] == '\n';
+        if (o) {
+            md_math(o, a, (size_t)(b - a), 1);
+            k_buf_byte(o, '\n');
+        }
+    } else {
+        m->budget -= 10;
+    }
+    k_buf_free(&all);
+    return lines;
+}
+
 static int fenced(KBuf *o, const Line *l, int n) {
     int ch = 0, c2 = 0, width = fence(l[0], &ch), in = indent(l[0]), i = 1;
-    k_buf_str(o, "<pre><code>");
+    Line info = trim(cut(l[0], in + width));
+    int math = info.n == 4 && !memcmp(info.s, "math", 4);
+    KBuf tex = {0};
+    if (!math) k_buf_str(o, "<pre><code>");
     for (; i < n; i++) {
         int w = indent(l[i]) < 4 ? fence(l[i], &c2) : 0;
         if (w >= width && c2 == ch && trim(l[i]).n == w) {
             i++;
             break;
         }
-        code_line(o, cut(l[i], K_MIN(in, indent(l[i]))));
+        Line x = cut(l[i], K_MIN(in, indent(l[i])));
+        if (!math) {
+            code_line(o, x);
+            continue;
+        }
+        k_buf_append(&tex, x.s, (size_t)x.n);
+        k_buf_byte(&tex, '\n');
     }
-    k_buf_str(o, "</code></pre>\n");
+    if (math) md_math(o, k_buf_cstr(&tex), tex.len, 1);
+    k_buf_free(&tex);
+    k_buf_str(o, math ? "\n" : "</code></pre>\n");
     return i;
 }
 
@@ -453,7 +516,7 @@ static int paragraph(Md *m, KBuf *o, const Line *l, int n, int tight) {
                 level = u.s[0] == '=' ? 1 : 2;
                 continue;
             }
-            if (interrupts(l[i]) || table_starts(m, l + i, n - i, align)) break;
+            if (interrupts(l[i]) || table_starts(m, l + i, n - i, align) || formula(m, NULL, l + i, n - i)) break;
             k_buf_byte(&b, '\n');
         }
         Line x = cut(l[i], indent(l[i]));
@@ -483,6 +546,8 @@ static void blocks(Md *m, KBuf *o, const Line *l, int n, int tight, int depth) {
             i++;
         } else if (indent(l[i]) > 3) {
             i += indented(o, l + i, n - i);
+        } else if ((k = formula(m, o, l + i, n - i)) != 0) {
+            i += k;
         } else if (rule(l[i])) {
             k_buf_str(o, "<hr>\n");
             i++;

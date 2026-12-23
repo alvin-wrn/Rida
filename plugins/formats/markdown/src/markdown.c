@@ -12,6 +12,7 @@ const FlowKind flow_kind = {
     "blockquote{margin-left:0;margin-right:0;padding:.1em 1.1em;border-radius:8px;background:#80808018}blockquote.alert{background:#C37B5228}"
     "table{border-collapse:collapse;max-width:100%}th,td{padding:.4em .8em;vertical-align:top}"
     "th{text-align:left;background:#80808028}tbody tr:nth-child(even){background:#80808012}"
+    "math[display=block]{margin:1em 0}"
     "hr{border:none;height:1.5em}li.task{list-style:none}li.task>.box{margin-left:-1.4em}"
     "sup.note{font-size:.75em}sup.note a{text-decoration:none}.notes{font-size:.9em}",
     1, md_convert};

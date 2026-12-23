@@ -1,7 +1,7 @@
 /*
  * Formulas written in LaTeX, only the mathematics of it. The source is read into
- * a tree (tex.c, with the names of symbols.c), and the tree is laid out with the
- * distances of the mathematical font of Windows (layout.c). It never fails: what
+ * a tree (kit/tex.h), and the tree is laid out with the distances of the
+ * mathematical font of Windows (layout.c). It never fails: what
  * is not known is shown by its name, and what is left open is closed.
  *
  * Nothing in here draws: a formula is a list of glyphs and bars around a baseline.
@@ -30,10 +30,5 @@ Formula *formula_make(const char *tex, size_t n, float size, int display);
 void formula_free(Formula *f);
 /* The same, remembered. Good until the next frame. UI thread only. */
 const Formula *formula_get(const char *tex, size_t n, float size, int display);
-
-/* A formula inside a text: $..$, $$..$$, \(..\), \[..\] or \begin{x}..\end{x} at s.
- * Returns where it ends, NULL if there is none; `a` and `b` are its limits. A sum
- * of money is not one. */
-const char *formula_find(const char *s, const char *end, const char **a, const char **b, int *display);
 
 #endif

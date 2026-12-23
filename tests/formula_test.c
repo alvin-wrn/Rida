@@ -2,6 +2,7 @@
  *   formula_test                    the checks
  *   formula_test --picture FILE.bmp one sheet with samples, to look at */
 #include "formula/formula.h"
+#include "kit/tex.h"
 #include "kit/draw.h"
 
 #include <math.h>
@@ -98,7 +99,7 @@ static void layouts(void) {
 static int found(const char *s, const char *want, int display) {
     const char *a, *b, *end = s + strlen(s), *z;
     int d = 0;
-    z = formula_find(s, end, &a, &b, &d);
+    z = k_tex_find(s, end, &a, &b, &d);
     if (!z) return want == NULL;
     return want && z <= end && (size_t)(b - a) == strlen(want) && !strncmp(a, want, strlen(want)) && d == display;
 }

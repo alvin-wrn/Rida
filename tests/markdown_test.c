@@ -4,6 +4,7 @@
  */
 #include "plugins/formats/markdown/src/block.c"
 #include "plugins/formats/markdown/src/inline.c"
+#include "plugins/formats/markdown/src/math.c"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -87,6 +88,34 @@ static void lists(void) {
     is("in 1986. No\n1986. list", "<p>in 1986. No\n1986. list</p>");
 }
 
+#define M(in) "<p><math><mrow>" in "</mrow></math></p>"
+static void formulas(void) {
+    is("$x_1$", M("<msub><mi>x</mi><mrow><mn>1</mn></mrow></msub>"));
+    is("$3.14+a$", M("<mn>3.14</mn><mo>+</mo><mi>a</mi>"));
+    is("$`a`$ and \\(b\\)", "<p><math><mrow><mi>a</mi></mrow></math> and <math><mrow><mi>b</mi></mrow></math></p>");
+    is("*a $b*c$ d*", "<p><em>a <math><mrow><mi>b</mi><mo>\xE2\x88\x97</mo><mi>c</mi></mrow></math> d</em></p>");
+    is("$a<b$", M("<mi>a</mi><mo>&lt;</mo><mi>b</mi>"));
+    is("$3{,}1$", M("<mn>3</mn><mo stretchy=\"false\" lspace=\"0em\" rspace=\"0em\">,</mo><mn>1</mn>"));
+    is("$f'$", M("<mrow><mi>f</mi><mo lspace=\"0em\" rspace=\"0em\">\xE2\x80\xB2</mo></mrow>"));
+    is("$\\mathbf{v}$ $\\text{a b}$", "<p><math><mrow><mrow><mi mathvariant=\"bold\">v</mi></mrow></mrow></math> <math><mrow><mrow><mtext>a\xC2\xA0" "b</mtext></mrow></mrow></math></p>");
+    is("$\\foo$", M("<mtext>\\foo</mtext>"));
+    /* on lines of their own, whatever these start with */
+    is("$$\na\n= b\n- c\n$$\nafter", "<math display=\"block\"><mrow><mi>a</mi><mo>=</mo><mi>b</mi><mo>\xE2\x88\x92</mo><mi>c</mi></mrow></math>\n<p>after</p>");
+    is("so\n$$x$$", "<p>so</p>\n<math display=\"block\"><mrow><mi>x</mi></mrow></math>");
+    is("- a\n\n  \\[y=1\\]", "<ul>\n<li><p>a</p>\n<math display=\"block\"><mrow><mi>y</mi><mo>=</mo><mn>1</mn></mrow></math>\n</li>\n</ul>");
+    is("```math\nx\n```", "<math display=\"block\"><mrow><mi>x</mi></mrow></math>");
+    is("|a|b|\n|-|-|\n|$|x|$|`$`|", "<table><thead>\n<tr><th>a</th><th>b</th></tr>\n</thead><tbody>\n<tr><td><math><mrow><mo stretchy=\"false\">|</mo><mi>x</mi>"
+       "<mo stretchy=\"false\">|</mo></mrow></math></td><td><code>$</code></td></tr>\n</tbody></table>");
+    /* and what is not one */
+    is("$5 and $10, US$6, 7$ or 8$", "<p>$5 and $10, US$6, 7$ or 8$</p>");
+    is("$HOME/$USER \\$x\\$ $a", "<p>$HOME/$USER $x$ $a</p>");
+    is("`$x$` and $a `b$ c`", "<p><code>$x$</code> and $a <code>b$ c</code></p>");
+    is("```\n$x$\n```", "<pre><code>$x$\n</code></pre>");
+    is("see \\[1\\] and \\(note\\)", "<p>see [1] and (note)</p>");
+    is("$$\nnever\n\nclosed", "<p>$$\nnever</p>\n<p>closed</p>");
+    is("\\begin{itemize}\n\\end{itemize}", "<p>\\begin{itemize}\n\\end{itemize}</p>");
+}
+
 static void rest(void) {
     is("a[^n] b[^n] [^no]\n\n[^n]: The *note*.\n\nend",
        "<p>a<sup class=\"note\"><a href=\"#note-1\" id=\"mention-1\">1</a></sup> b<sup class=\"note\"><a href=\"#note-1\">1</a></sup> [^no]</p>\n<p>end</p>\n"
@@ -107,7 +136,8 @@ static void rest(void) {
 /* Random signs, and long rows of the same one: it must end, and soon. */
 static void fuzz(int rounds) {
     static const char *const bits[] = {"*", "_", "~", "`", "[", "]", "(", ")", "!", "<", ">", "#", "-", "+", "1.", "|", "\n", "\n\n", "  ", "    ", "\t", "a", "b ",
-                                       "\\", "&", ":", "\"", "=", "```", "[^a]", "[a]:", "<!--", "http://", "\xC3\xA9", "\xFF", "---\n", "*a_ ", "[a](", "> ", "- "};
+                                       "\\", "&", ":", "\"", "=", "```", "[^a]", "[a]:", "<!--", "http://", "\xC3\xA9", "\xFF", "---\n", "*a_ ", "[a](", "> ", "- ",
+                                       "$", "", "\\(", "\\)", "\\[", "\\]", "^{", "}", "\\frac", "\\begin{align}", "\\end{align}", "&", "\\\\", "$\\$", "\n", "\\[\n", "|"};
     u32 seed = 7;
     for (int i = 0; i < rounds; i++) {
         KBuf b = {0};
@@ -143,6 +173,7 @@ int main(int argc, char **argv) {
     links();
     structure();
     lists();
+    formulas();
     rest();
     fuzz(argc > 1 ? atoi(argv[1]) : 20000);
     printf("%d checks, %d failed\n", checks, bad);

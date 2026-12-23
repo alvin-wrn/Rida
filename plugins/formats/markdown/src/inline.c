@@ -445,9 +445,18 @@ void md_inline(Md *m, KBuf *o, const char *s, int n) {
     memset(&in, 0, sizeof(in));
     in.m = m;
     /* what never closes would each time read all that follows */
-    int open = 0, codes = 1000, tags = 1000;
+    int open = 0, codes = 1000, tags = 1000, formulas = 200, apart;
+    const char *a, *b;
     for (int i = 0; i < n;) {
         int c = s[i], k;
+        if ((c == '$' || c == '\\') && formulas && (c == '$' || (i + 1 < n && strchr("([b", s[i + 1])))) {
+            if ((k = md_find_math(s, n, i, &a, &b, &apart)) != 0) {
+                md_math(&in.text, a, (size_t)(b - a), apart);
+                i = k;
+                continue;
+            }
+            formulas--;
+        }
         if (c == '\\' && i + 1 < n && (punct(s[i + 1]) || s[i + 1] == '\n')) {
             if (s[i + 1] == '\n') k_buf_str(&in.text, "<br>\n");
             else flow_escape(&in.text, s + i + 1, 1);

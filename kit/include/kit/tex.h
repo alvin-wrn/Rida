@@ -1,6 +1,9 @@
-/* The tree of a formula. */
-#ifndef APP_TEX_H
-#define APP_TEX_H
+/*
+ * Formulas written in LaTeX, only the mathematics of it, read into a tree. The
+ * program draws it (app/src/formula) and the Markdown plugin writes it as MathML.
+ */
+#ifndef KIT_TEX_H
+#define KIT_TEX_H
 
 #include "kit/base.h"
 
@@ -45,10 +48,15 @@ struct TexNode {
 
 /* What a name stands for. NULL if it is not a symbol. */
 typedef struct TexSymbol { const char *name; u16 cp; u8 cls, large; } TexSymbol;
-const TexSymbol *tex_symbol(const char *name);
-TexClass tex_class(u32 cp, int *large); /* of a character written as it is */
+const TexSymbol *k_tex_symbol(const char *name);
+TexClass k_tex_class(u32 cp, int *large); /* of a character written as it is */
 
 /* Reads all of it. *unknown counts the commands that it does not know. */
-TexNode *tex_read(KArena *a, const char *s, size_t n, int *unknown);
+TexNode *k_tex_read(KArena *a, const char *s, size_t n, int *unknown);
+
+/* A formula inside a text: $..$, $$..$$, \(..\), \[..\] or \begin{x}..\end{x} at s.
+ * Returns where it ends, NULL if there is none; `a` and `b` are its limits. A sum
+ * of money is not one. */
+const char *k_tex_find(const char *s, const char *end, const char **a, const char **b, int *display);
 
 #endif

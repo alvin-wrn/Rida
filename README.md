@@ -96,6 +96,12 @@ install and the new versions. A web search opens in your
 browser, only when you press it. If you turn on [AI Mode](docs/ai-mode.md#privacy), programs of
 yours in this computer can see what you read, and what they do with it is up to them.
 
+## How it is made
+
+The development of Rīdā is directed by a human programmer with real experience in both web
+development and native development in C, who decides what is built, how it should work and
+what is good enough. The writing of the code is delegated to artificial intelligence agents.
+
 ## Building
 
 You need [WinLibs](https://winlibs.com) or any other MinGW-w64 GCC in the PATH.

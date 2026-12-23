@@ -1,5 +1,5 @@
 /* Markdown as CommonMark describes it, with what GitHub adds: tables, tasks,
- * strikethrough, bare addresses, footnotes and headings one can link to. */
+ * strikethrough, bare addresses, footnotes, formulas and headings one can link to. */
 #ifndef MARKDOWN_H
 #define MARKDOWN_H
 
@@ -46,5 +46,10 @@ int md_destination(Md *m, const char *s, int n, int i, const char **out);
 int md_title(Md *m, const char *s, int n, int i, const char **out);
 /* The length of the tag, comment or declaration at s, 0 if it is not one. */
 int md_tag(const char *s, int n);
+
+/* math.c */
+/* A formula at `i`: returns the index past it, 0 if there is none. */
+int md_find_math(const char *s, int n, int i, const char **a, const char **b, int *display);
+void md_math(KBuf *o, const char *tex, size_t n, int display);
 
 #endif

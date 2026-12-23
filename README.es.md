@@ -100,6 +100,13 @@ se abren en tu navegador, y solo cuando pulsas el botón. Si activas el
 [AI Mode](docs/ai-mode.es.md#privacidad), programas tuyos en este equipo pueden ver lo que
 lees, y lo que hagan con ello depende de ellos.
 
+## Cómo se hace
+
+El desarrollo de Rīdā lo dirige un programador humano con experiencia real tanto en
+desarrollo web como en desarrollo nativo con C, que decide qué se hace, cómo debe funcionar
+y qué está a la altura. La escritura del código se delega en agentes de inteligencia
+artificial.
+
 ## Compilar
 
 Hace falta [WinLibs](https://winlibs.com) o cualquier otro GCC de MinGW-w64 en el

@@ -1,5 +1,5 @@
 /* From LaTeX to a tree. Whatever is wrong in the source is put up with. */
-#include "formula/tex.h"
+#include "kit/tex.h"
 
 /* in the tables, what is not said is 0 */
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
@@ -203,7 +203,7 @@ static u32 delimiter(Parser *p) {
     const char *at = p->s;
     int kind = next(p, &cp);
     if (kind == T_COMMAND) {
-        const TexSymbol *y = tex_symbol(p->name);
+        const TexSymbol *y = k_tex_symbol(p->name);
         if (y) return y->cp;
         p->s = at;
         return 0;
@@ -457,7 +457,7 @@ static TexNode *command(Parser *p, int until) {
     }
     if (is(p, "left")) return fence(p);
     if (is(p, "begin")) return environment(p);
-    const TexSymbol *y = tex_symbol(name);
+    const TexSymbol *y = k_tex_symbol(name);
     if (y && y->name[0] == '|') return glyph(p, y->cp, C_ORD, 0);
     if (y) return glyph(p, y->cp, (TexClass)y->cls, y->large);
     for (i = 0; i < K_COUNT(spaces); i++)
@@ -605,7 +605,7 @@ static TexNode *atom(Parser *p, int kind, u32 cp, int until) {
         n = space(p, 0.25f);
     } else if (cp != '}' && cp != '$' && cp != '&' && cp != '^' && cp != '_' && cp >= 32) {
         const char *before = p->s - 2, *after = p->s; /* 3,14 */
-        TexClass cls = tex_class(cp, &large);
+        TexClass cls = k_tex_class(cp, &large);
         if (cp == ',' && after < p->end && *after >= '0' && *after <= '9' && *before >= '0' && *before <= '9') cls = C_ORD;
         n = glyph(p, cp, cls, large);
     }
@@ -680,7 +680,7 @@ static TexNode *row(Parser *p, int until) {
     return r;
 }
 
-TexNode *tex_read(KArena *a, const char *s, size_t n, int *unknown) {
+TexNode *k_tex_read(KArena *a, const char *s, size_t n, int *unknown) {
     /* \f, \t, \b and \r that somebody took for those of JSON: \frac, \text, \beta, \right */
     KBuf b = {0};
     k_buf_byte(&b, ' '); /* so that there is always something before */

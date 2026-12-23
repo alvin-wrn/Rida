@@ -1,5 +1,5 @@
 /* The names of LaTeX that stand for one character. */
-#include "formula/tex.h"
+#include "kit/tex.h"
 
 /* in the tables, what is not said is 0 */
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
@@ -57,13 +57,13 @@ static const TexSymbol symbols[] = {
     {"lVert", 0x2016, C_OPEN}, {"rVert", 0x2016, C_CLOSE}, {"llbracket", 0x27E6, C_OPEN}, {"rrbracket", 0x27E7, C_CLOSE}, {"lgroup", '(', C_OPEN}, {"rgroup", ')', C_CLOSE},
     {"$", '$'}, {"%", '%'}, {"&", '&'}, {"#", '#'}, {"_", '_'}};
 
-const TexSymbol *tex_symbol(const char *name) {
+const TexSymbol *k_tex_symbol(const char *name) {
     for (int i = 0; i < K_COUNT(symbols); i++)
         if (!strcmp(symbols[i].name, name)) return &symbols[i];
     return NULL;
 }
 
-TexClass tex_class(u32 cp, int *large) {
+TexClass k_tex_class(u32 cp, int *large) {
     *large = 0;
     if (cp < 0x80) {
         if (strchr("+-*", (int)cp)) return C_BIN;
