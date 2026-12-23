@@ -5,9 +5,19 @@
 <p align="center">Un lector de documentos ligero para Windows, escrito desde cero en C99.<br>
 EPUB, PDF, DjVu, Word, Markdown y HTML. Sin librerías, sin frameworks, sin entorno de ejecución.</p>
 
-<p align="center"><a href="docs/tour.es.md">Recorrido</a> · <a href="#compilar">Compilar</a> · <a href="#crear-complementos">Crear complementos</a> · <a href="README.md">English</a></p>
+<p align="center"><a href="#descargar">Descargar</a> · <a href="docs/tour.es.md">Recorrido</a> · <a href="#compilar">Compilar</a> · <a href="#crear-complementos">Crear complementos</a> · <a href="README.md">English</a></p>
 
 ![Biblioteca](docs/images/library.png)
+
+## Descargar
+
+**[Descargar Rīdā](https://github.com/alvin-wrn/Rida/releases/latest/download/Rida.exe)**: un
+solo archivo de 1,4 MB para Windows de 64 bits, sin nada que instalar. Todas las
+versiones están en [Releases](https://github.com/alvin-wrn/Rida/releases).
+
+Windows puede avisar de que «protegió su PC», porque el programa no está firmado. Se
+abre con *Más información > Ejecutar de todas formas*. Lo compila GitHub a partir del
+código que ves aquí; también puedes [compilarlo tú](#compilar).
 
 ## Qué hace
 

@@ -5,9 +5,19 @@
 <p align="center">A light document reader for Windows, written from scratch in C99.<br>
 EPUB, PDF, DjVu, Word, Markdown and HTML. No libraries, no frameworks, no runtime.</p>
 
-<p align="center"><a href="docs/tour.md">Tour</a> · <a href="docs/using.md">Using it</a> · <a href="#building">Building</a> · <a href="#making-add-ons">Making add-ons</a> · <a href="README.es.md">Español</a></p>
+<p align="center"><a href="#download">Download</a> · <a href="docs/tour.md">Tour</a> · <a href="docs/using.md">Using it</a> · <a href="#building">Building</a> · <a href="#making-add-ons">Making add-ons</a> · <a href="README.es.md">Español</a></p>
 
 ![Library](docs/images/library.png)
+
+## Download
+
+**[Download Rīdā](https://github.com/alvin-wrn/Rida/releases/latest/download/Rida.exe)**: one
+file of 1.4 MB for 64-bit Windows, with nothing to install. All versions are in
+[Releases](https://github.com/alvin-wrn/Rida/releases).
+
+Windows may say that it "protected your PC", because the program is not signed.
+*More info > Run anyway* opens it. GitHub builds it from the source you see here;
+you can also [build it yourself](#building).
 
 ## What it does
 
