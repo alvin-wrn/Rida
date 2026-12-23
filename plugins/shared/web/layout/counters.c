@@ -1,4 +1,4 @@
-/* Numbers written in the predefined counter styles. */
+/* Numbers written in the predefined counter styles and those of the book. */
 #include "web/layout/counters.h"
 
 static void roman(KBuf *b, int v, int upper) {
@@ -108,7 +108,119 @@ void web_counter_text(KBuf *b, int v, int style) {
     if (!ok) k_buf_fmt(b, "%d", v);
 }
 
-void web_marker_text(KBuf *b, int v, const CssListType *t) {
+/* ---- @counter-style --------------------------------------------------------------- */
+
+static const CssCounterStyle *find_style(const CssCounterStyles *all, const char *name) {
+    for (int i = all->n; i-- > 0;)
+        if (!strcmp(all->v[i]->name, name)) return all->v[i];
+    return NULL;
+}
+
+/* Digits of v, most significant first; the bijective kind has no zero. */
+static int positions(int v, int base, int bijective, int out[40]) {
+    int k = 0, tmp[40];
+    if (base < 2) base = 2;
+    do {
+        if (bijective) v--;
+        tmp[k++] = v % base;
+        v /= base;
+    } while (v > 0 && k < 40);
+    for (int i = 0; i < k; i++) out[i] = tmp[k - 1 - i];
+    return k;
+}
+
+static int in_range(const CssCounterStyle *c, int system, int v) {
+    for (int i = 0; i < c->nranges; i++)
+        if (v >= c->range[i].lo && v <= c->range[i].hi) return 1;
+    if (c->nranges) return 0;
+    return system == CS_ALPHABETIC || system == CS_SYMBOLIC ? v >= 1 : system == CS_ADDITIVE ? v >= 0 : 1;
+}
+
+/* The number alone; 0 if the style cannot write it. */
+static int write_number(KBuf *b, int v, const CssCounterStyle *c) {
+    const CssSymbol *s = c->symbols;
+    int n = c->nsymbols, at[40], k;
+    switch (c->system) {
+    case CS_CYCLIC: k_buf_str(b, s[((v - 1) % n + n) % n].s); return 1;
+    case CS_FIXED:
+        if (v < c->first || (i64)v - c->first >= n) return 0;
+        k_buf_str(b, s[v - c->first].s);
+        return 1;
+    case CS_SYMBOLIC:
+        if (v < 1 || (v - 1) / n >= 60) return 0;
+        for (k = (v - 1) / n; k >= 0; k--) k_buf_str(b, s[(v - 1) % n].s);
+        return 1;
+    case CS_NUMERIC: case CS_ALPHABETIC:
+        if (n < 2 || (c->system == CS_ALPHABETIC && v < 1)) return 0;
+        k = positions(v, n, c->system == CS_ALPHABETIC, at);
+        for (int i = 0; i < k; i++) k_buf_str(b, s[at[i]].s);
+        return 1;
+    case CS_ADDITIVE:
+        for (int i = 0; i < n; i++) {
+            if (!s[i].weight && !v && !b->len) k_buf_str(b, s[i].s);
+            for (k = 0; s[i].weight && v >= s[i].weight; v -= s[i].weight) {
+                if (++k > 100) return 0;
+                k_buf_str(b, s[i].s);
+            }
+        }
+        return !v && b->len;
+    }
+    return 0;
+}
+
+static int utf8_length(const char *s, size_t n) {
+    int k = 0;
+    for (size_t i = 0; i < n; i++) k += (s[i] & 0xC0) != 0x80;
+    return k;
+}
+
+static void named_text(KBuf *out, int v, const char *name, const CssCounterStyle *c, const CssCounterStyles *all, int depth) {
+    int own = name ? css_list_type(name) : -1;
+    if (!c && name && own < 0 && depth < 8) c = find_style(all, name);
+    if (!c) {
+        web_counter_text(out, v, own < 0 ? LS_DECIMAL : own);
+        return;
+    }
+    const CssCounterStyle *base = c;
+    for (int i = 0; base && base->system == CS_EXTENDS && i < 8; i++) {
+        const CssCounterStyle *next = css_list_type(base->extends) < 0 ? find_style(all, base->extends) : NULL;
+        if (!next) break;
+        base = next;
+    }
+    int system = base->system, minus = v < 0 && system != CS_CYCLIC && system != CS_FIXED, abs = minus ? -v : v;
+    KBuf t = {0};
+    int ok = in_range(c->nranges ? c : base, system, v);
+    if (ok && system == CS_EXTENDS) web_counter_text(&t, abs, K_MAX(css_list_type(base->extends), (int)LS_DECIMAL));
+    else if (ok) ok = write_number(&t, abs, base);
+    if (!ok) {
+        k_buf_free(&t);
+        named_text(out, v, c->fallback ? c->fallback : "decimal", NULL, all, depth + 1);
+        return;
+    }
+    const char *const *neg = c->negative[0] ? c->negative : base->negative;
+    const char *pad = c->pad ? c->pad : base->pad;
+    if (minus) k_buf_str(out, neg[0] ? neg[0] : "-");
+    if (pad)
+        for (int k = (c->pad ? c->pad_n : base->pad_n) - utf8_length((char *)t.data, t.len) - minus; k > 0; k--) k_buf_str(out, pad);
+    k_buf_append(out, t.data, t.len);
+    if (minus && neg[1]) k_buf_str(out, neg[1]);
+    k_buf_free(&t);
+}
+
+void web_counter_typed(KBuf *b, int v, const CssListType *t, const CssCounterStyles *all) {
+    if (t->type == LS_NAMED || t->type == LS_SYMBOLS) named_text(b, v, t->type == LS_NAMED ? t->string : NULL, t->symbols, all, 0);
+    else if (t->type >= LS_DISC && t->type <= LS_SQUARE) k_buf_utf8(b, t->type == LS_DISC ? 0x2022 : t->type == LS_CIRCLE ? 0x25E6 : 0x25AA);
+    else if (t->type != LS_NONE) web_counter_text(b, v, t->type);
+}
+
+void web_marker_text(KBuf *b, int v, const CssListType *t, const CssCounterStyles *all) {
+    if (t->type == LS_NAMED || t->type == LS_SYMBOLS) {
+        const CssCounterStyle *c = t->symbols ? t->symbols : find_style(all, t->string);
+        if (c && c->prefix) k_buf_str(b, c->prefix);
+        web_counter_typed(b, v, t, all);
+        k_buf_str(b, c && c->suffix ? c->suffix : ". ");
+        return;
+    }
     switch (t->type) {
     case LS_NONE: return;
     case LS_DISC: k_buf_utf8(b, 0x2022); break;

@@ -281,14 +281,14 @@ static void generated(Build *b, Flow *f, WebNode *n, Style *s) {
         case CONTENT_ATTR: if ((v = web_attr(n, c[i].s)) != NULL) k_buf_str(&t, v); break;
         case CONTENT_COUNTER: {
             Counter *k = find_counter(b, c[i].s);
-            web_counter_text(&t, k ? k->value : 0, c[i].list_style);
+            web_counter_typed(&t, k ? k->value : 0, &c[i].list, &b->d->counter_styles);
             break;
         }
         case CONTENT_COUNTERS:
             for (int k = 0, any = 0; k < b->ncounters; k++) {
                 if (strcmp(b->counters[k].name, c[i].s)) continue;
                 if (any++) k_buf_str(&t, c[i].sep);
-                web_counter_text(&t, b->counters[k].value, c[i].list_style);
+                web_counter_typed(&t, b->counters[k].value, &c[i].list, &b->d->counter_styles);
             }
             break;
         case CONTENT_OPEN_QUOTE: k_buf_str(&t, quote(b, s, n, 0)); break;
@@ -740,7 +740,7 @@ static void marker(Build *b, Flow *f, WebNode *n, Style *s) {
     ms->text_align = TA_START;
     memset(&ms->text_indent, 0, sizeof(ms->text_indent));
     if (s->list_image.kind == IMG_URL) im = image_box(b, n, anon_style(b, ms, DISP_INLINE), s->list_image.url);
-    if (ms->content.n < 0 && !im) web_marker_text(&t, c ? c->value : 0, &s->list_type);
+    if (ms->content.n < 0 && !im) web_marker_text(&t, c ? c->value : 0, &s->list_type, &b->d->counter_styles);
     Flow mf = {0};
     Box *m = new_box(b, BOX_BLOCK, ms, n);
     m->marker = m->bfc = m->anon = 1;
@@ -791,7 +791,7 @@ static Box *make(Build *b, WebNode *n, Style *s) {
                  : d == DISP_GRID || d == DISP_INLINE_GRID ? BOX_GRID : d == DISP_CELL ? BOX_CELL : BOX_BLOCK;
     x = new_box(b, type, s, n);
     Saved old = enter(b, x);
-    x->bfc = type != BOX_BLOCK || x->abs || x->flt || d == DISP_FLOW_ROOT || d == DISP_INLINE_BLOCK ||
+    x->bfc = type != BOX_BLOCK || x->abs || x->flt || d == DISP_FLOW_ROOT || d == DISP_INLINE_BLOCK || s->container_type ||
              (s->overflow_x != OVER_VISIBLE && s->overflow_x != OVER_CLIP) || n->tag == TAG_fieldset;
     if (type == BOX_TABLE) {
         TableBuild t;

@@ -123,6 +123,7 @@ KW(k_blend, "normal", "multiply", "screen", "overlay", "darken", "lighten", "col
 KW(k_cap, "butt", "round", "square");
 KW(k_join, "miter", "round", "bevel");
 KW(k_anchor, "start", "middle", "end");
+KW(k_container, "normal", "inline-size", "size");
 
 P(p_display) {
     static const char *const names[] = {
@@ -462,25 +463,36 @@ static const char *const list_types[] = {
     "cjk-heavenly-stem", "korean-hangul-formal", "cjk-ideographic", "armenian", "georgian", "hebrew", "arabic-indic",
     "disclosure-closed", "disclosure-open", NULL};
 
-static int list_type(const CssTok *t) {
+int css_list_type(const char *name) {
     static const struct { const char *s; int v; } alias[] = {
         {"lower-latin", LS_LOWER_ALPHA}, {"upper-latin", LS_UPPER_ALPHA}, {"simp-chinese-informal", LS_SIMP_CHINESE},
         {"japanese-informal", LS_SIMP_CHINESE}, {"trad-chinese-informal", LS_SIMP_CHINESE}, {"upper-armenian", LS_ARMENIAN}};
-    int k = css_keyword(t, list_types);
-    for (int i = 0; k < 0 && i < K_COUNT(alias); i++)
-        if (css_is(t, alias[i].s)) k = alias[i].v;
-    return k < 0 && t->type == T_IDENT ? LS_DECIMAL : k; /* unknown styles count in decimal */
+    for (int i = 0; list_types[i]; i++)
+        if (!k_stricmp(list_types[i], name)) return i;
+    for (int i = 0; i < K_COUNT(alias); i++)
+        if (!k_stricmp(alias[i].s, name)) return alias[i].v;
+    return -1;
 }
 P(p_list_type) {
     CssListType *l = out;
-    UNUSED;
+    (void)arg;
     if (t->type == T_STRING) {
         l->type = LS_STRING;
         l->string = t->s;
         return 1;
     }
-    l->type = list_type(t);
-    return l->type >= 0;
+    if (css_func(t, "symbols")) {
+        CssCounterStyle c;
+        int k = css_symbols(cx->arena, t, n, &c);
+        l->type = LS_SYMBOLS;
+        if (k) l->symbols = memcpy(k_arena_alloc(cx->arena, sizeof(c)), &c, sizeof(c));
+        return k;
+    }
+    if (t->type != T_IDENT) return 0;
+    l->type = css_list_type(t->s);
+    if (l->type < 0) l->type = LS_NAMED; /* perhaps an @counter-style */
+    l->string = t->s;
+    return 1;
 }
 
 P(p_content) {
@@ -497,7 +509,7 @@ P(p_content) {
         CssContent *c = &v[k++];
         const CssTok *a = &t[i];
         int e = css_skip(t, n, i);
-        c->list_style = LS_DECIMAL;
+        c->list.type = LS_DECIMAL;
         if (a->type == T_DELIM && a->ch == '/') { /* alternative text: not shown */
             k--;
             i = n;
@@ -512,12 +524,12 @@ P(p_content) {
         else if (css_func(a, "counter") && i + 1 < n) {
             c->kind = CONTENT_COUNTER;
             c->s = a[1].s;
-            if (e - i >= 5) c->list_style = list_type(&a[3]);
+            if (e - i >= 5 && !p_list_type(cx, &a[3], e - i - 4, NULL, &c->list)) return 0;
         } else if (css_func(a, "counters") && e - i >= 5) {
             c->kind = CONTENT_COUNTERS;
             c->s = a[1].s;
             c->sep = a[3].s;
-            if (e - i >= 7) c->list_style = list_type(&a[5]);
+            if (e - i >= 7 && !p_list_type(cx, &a[5], e - i - 6, NULL, &c->list)) return 0;
         } else return 0;
         i = e;
     }
@@ -689,7 +701,7 @@ P(p_transform) {
                 break;
             }
             int u = css_length(cx, t + j, e - 1 - j, LEN_PCT | LEN_NUMBER, &a[na]);
-            if (!u && css_angle(&t[j], &a[na].v)) u = 1;
+            if (!u) u = css_angle_calc(cx, t + j, e - 1 - j, &a[na].v);
             if (!u) return 0;
             x[na] = a[na].v;
             na++;
@@ -858,6 +870,20 @@ P(p_grid_flow) {
         else if (css_is(&t[i], "dense")) v[1] = 1;
         else if (!css_is(&t[i], "row")) return 0;
     }
+    return n;
+}
+
+P(p_names) { /* container-name */
+    CssList *l = out;
+    (void)arg;
+    if (css_is(t, "none")) return 1;
+    const char **v = k_arena_alloc(cx->arena, (size_t)n * sizeof(*v));
+    for (int i = 0; i < n; i++) {
+        if (t[i].type != T_IDENT) return 0;
+        v[i] = t[i].s;
+    }
+    l->v = v;
+    l->n = n;
     return n;
 }
 
@@ -1083,6 +1109,8 @@ const CssProp css_props[] = {
     {"grid-column-start", F(grid_line[1]), p_grid_line, NULL, "auto"},
     {"grid-row-end", F(grid_line[2]), p_grid_line, NULL, "auto"},
     {"grid-column-end", F(grid_line[3]), p_grid_line, NULL, "auto"},
+    {"container-type", F(container_type), p_kw, k_container, "normal"},
+    {"container-name", F(container_name), p_names, NULL, "none"},
     {"stop-color", F(stop_color), p_color, NULL, "black"},
     {"stop-opacity", F(stop_opacity), p_alpha, NULL, "1"},
     {"clip-path", F(clip_path), p_ref, NULL, "none"},
@@ -1153,7 +1181,7 @@ static INIT_ONCE initial_once = INIT_ONCE_STATIC_INIT;
 
 static BOOL CALLBACK build_initial(PINIT_ONCE o, PVOID p, PVOID *c) {
     static KArena arena; /* lives as long as the process */
-    CssCtx cx = {&arena, &initial, &initial, &neutral, 16, 0, 0, 0};
+    CssCtx cx = {&arena, &initial, &initial, &neutral, 16, 0, 0, 0, NULL, 0};
     (void)o, (void)p, (void)c;
     initial.font_size = 16;
     initial.font_weight = 400;
@@ -1174,7 +1202,7 @@ int css_valid(int prop, const CssTok *t, int n) {
     KArena a = {0};
     Style s = *css_initial_style();
     union { CssLen l[4]; CssImage im; CssPair p[4]; void *ptr; char bytes[256]; } tmp;
-    CssCtx cx = {&a, css_initial_style(), &s, &neutral, 16, 0, prop == 0, 0};
+    CssCtx cx = {&a, css_initial_style(), &s, &neutral, 16, 0, prop == 0, 0, NULL, 0};
     memset(&tmp, 0, sizeof(tmp));
     int ok = n > 0 && css_props[prop].parse(&cx, t, n, css_props[prop].arg, &tmp) == n;
     k_arena_free(&a);

@@ -195,6 +195,7 @@ struct WebDoc {
     int nfaces, cfaces;
     const CssFontFace **font_rules;
     int nfont_rules, cfont_rules;
+    CssCounterStyles counter_styles;
     struct FontList *font_lists;
     Box **inline_abs;  /* out-of-flow boxes contained by an inline box */
     int ninline_abs, cinline_abs;

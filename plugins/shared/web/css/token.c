@@ -2,12 +2,14 @@
 #include "web/css/css.h"
 
 static const char *const units[] = {"", "px", "pt", "pc", "in", "cm", "mm", "q", "em", "rem", "ex", "ch", "ic", "lh", "rlh", "vw",
-                                    "vh", "vmin", "vmax", "deg", "rad", "grad", "turn", "dpi", "dpcm", "dppx", "fr", "s", "ms"};
+                                    "vh", "vmin", "vmax", "deg", "rad", "grad", "turn", "dpi", "dpcm", "dppx", "fr", "s", "ms",
+                                    "cqw", "cqh", "cqmin", "cqmax"};
 
 static u8 unit_id(const char *s) {
     static const struct { const char *name; u8 u; } more[] = {
         {"x", U_DPPX}, {"vi", U_VW}, {"vb", U_VH}, {"svw", U_VW}, {"lvw", U_VW}, {"dvw", U_VW}, {"svh", U_VH}, {"lvh", U_VH},
-        {"dvh", U_VH}};
+        {"dvh", U_VH}, {"cqi", U_CQW}, {"cqb", U_CQH}, {"svmin", U_VMIN}, {"svmax", U_VMAX}, {"lvmin", U_VMIN},
+        {"lvmax", U_VMAX}, {"dvmin", U_VMIN}, {"dvmax", U_VMAX}, {"rex", U_REX}, {"rch", U_REX}, {"ric", U_REM}, {"cap", U_CAP}};
     for (int i = 1; i < K_COUNT(units); i++)
         if (!k_stricmp(units[i], s)) return (u8)i;
     for (int i = 0; i < K_COUNT(more); i++)

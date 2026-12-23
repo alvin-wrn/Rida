@@ -329,6 +329,14 @@ static int grid_template(Out *o, const CssTok *t, int n) { /* rows columns areas
     return valid(o, 0, rows, nr);
 }
 
+static int container(Out *o, const CssTok *t, int n) { /* name / type */
+    int s = 0;
+    while (s < n && !(t[s].type == T_DELIM && t[s].ch == '/')) s++;
+    set(o, 0, t, s);
+    if (s < n) set(o, 1, t + s + 1, n - s - 1);
+    return s && valid(o, 0, t, s) && (s == n || (s + 1 < n && valid(o, 1, t + s + 1, n - s - 1)));
+}
+
 /* ---- the table --------------------------------------------------------------- */
 
 static const struct {
@@ -382,6 +390,7 @@ static const struct {
     {"grid-area", slashes, "grid-row-start grid-column-start grid-row-end grid-column-end"},
     {"grid-template", grid_template, "grid-template-rows grid-template-columns grid-template-areas"},
     {"grid", grid_template, "grid-template-rows grid-template-columns grid-template-areas"},
+    {"container", container, "container-name container-type"},
 };
 
 int css_shorthand_find(const char *name) {

@@ -1,10 +1,11 @@
-/* @media and @supports conditions. */
+/* @media, @supports and @container conditions. */
 #include "web/css/css.h"
 
 typedef struct Cond {
     const CssTok *t;
     int n, i, depth;
     const WebView *v; /* NULL while evaluating @supports */
+    const WebNode *box; /* @container: the element whose size and properties count */
 } Cond;
 
 enum { NO, YES, UNKNOWN }; /* unknown stays unknown when negated, and does not match */
@@ -12,7 +13,7 @@ enum { NO, YES, UNKNOWN }; /* unknown stays unknown when negated, and does not m
 static int length_px(const WebView *v, const CssTok *t, int n, float *out) {
     Style s = *css_initial_style();
     KArena a = {0};
-    CssCtx cx = {&a, &s, &s, v, 16, 0, 0, 0};
+    CssCtx cx = {&a, &s, &s, v, 16, 0, 0, 0, NULL, 0};
     CssLen l;
     int k = css_length(&cx, t, n, 0, &l);
     k_arena_free(&a);
@@ -62,6 +63,21 @@ static int number_or_ratio(const Cond *c, const CssTok *t, int n, float *out) {
         return 1;
     }
     return n >= 1 ? length_px(c->v, t, n, out) : 0;
+}
+
+/* style(--name: value) or style(--name) */
+static int style_query(const Cond *c, const CssTok *t, int n) {
+    if (n < 1 || t->type != T_IDENT || strncmp(t->s, "--", 2) || !c->box->style) return UNKNOWN;
+    const CssVar *v = c->box->style->vars;
+    while (v && strcmp(v->name, t->s)) v = v->next;
+    if (n == 1) return v && v->n;
+    if (t[1].type != T_COLON) return UNKNOWN;
+    t += 2, n -= 2;
+    if (!v || v->n != n) return NO;
+    for (int i = 0; i < n; i++)
+        if (v->v[i].type != t[i].type || v->v[i].num != t[i].num || v->v[i].unit != t[i].unit || v->v[i].ch != t[i].ch || strcmp(v->v[i].s, t[i].s))
+            return NO;
+    return YES;
 }
 
 /* What is inside "( ... )". */
@@ -124,13 +140,15 @@ static int in_parens(Cond *c) {
         c->i++;
         return UNKNOWN;
     }
-    Cond in = {t + 1, K_MAX(e - c->i - 2, 0), 0, c->depth + 1, c->v};
+    Cond in = {t + 1, K_MAX(e - c->i - 2, 0), 0, c->depth + 1, c->v, c->box};
     c->i = e;
     if (t->type == T_FUNC) {
         CssSelList l;
+        CssSelMode m = {0, REL_NONE, NULL, 0};
         KArena a = {0};
+        if (c->box && css_func(t, "style")) return style_query(&in, in.t, in.n);
         if (c->v || !css_func(t, "selector")) return NO;
-        r = css_parse_selectors(&a, in.t, in.n, 0, 0, &l);
+        r = css_parse_selectors(&a, in.t, in.n, &m, &l);
         k_arena_free(&a);
         return r;
     }
@@ -154,7 +172,7 @@ static int condition(Cond *c) {
 }
 
 static int query(const WebView *v, const CssTok *t, int n) {
-    Cond c = {t, n, 0, 0, v};
+    Cond c = {t, n, 0, 0, v, NULL};
     int negate = 0, r = YES;
     if (n < 1) return 1;
     if (css_is(t, "only") || (css_is(t, "not") && n > 1 && t[1].type == T_IDENT)) {
@@ -191,6 +209,64 @@ int css_media_match(const CssMedia *m, const WebView *v) {
 }
 
 int css_supports(const CssTok *t, int n) {
-    Cond c = {t, n, 0, 0, NULL};
+    Cond c = {t, n, 0, 0, NULL, NULL};
+    if (n > 1 && t[0].type == T_IDENT && t[1].type == T_COLON) return supports_decl(t, n) == YES; /* @import supports(a: b) */
     return condition(&c) == YES;
+}
+
+/* ---- containers ------------------------------------------------------------------- */
+
+static int named(const Style *s, const char *name) {
+    for (int i = 0; i < s->container_name.n; i++)
+        if (!strcmp(((const char *const *)s->container_name.v)[i], name)) return 1;
+    return !name;
+}
+
+static const WebNode *container(const WebNode *n, const char *name, int type) {
+    for (n = n->parent; n; n = n->parent)
+        if (n->style && n->style->container_type >= type && (!name || named(n->style, name))) return n;
+    return NULL;
+}
+
+const float *css_container_of(const WebNode *n, const char *name, int both_axes) {
+    const WebNode *c = container(n, name, both_axes ? CT_SIZE : CT_INLINE);
+    return c ? c->container : NULL;
+}
+
+/* Until the first layout nothing is known about sizes, and they do not match. */
+static int container_query(const CssTok *t, int n, const WebNode *node, const WebView *v) {
+    const char *name = NULL;
+    int size = 0, tall = 0;
+    if (n && t->type == T_IDENT && !css_is(t, "not")) name = t->s, t++, n--;
+    if (!n) return 1;
+    for (int i = 0; i < n; i++) {
+        if (css_func(&t[i], "style")) {
+            i = css_skip(t, n, i) - 1;
+            continue;
+        }
+        size |= t[i].type == T_LPAREN;
+        if (t[i].type != T_IDENT) continue;
+        const char *s = t[i].s;
+        if (!k_strnicmp(s, "min-", 4) || !k_strnicmp(s, "max-", 4)) s += 4;
+        tall |= !k_stricmp(s, "height") || !k_stricmp(s, "block-size") || !k_stricmp(s, "aspect-ratio") || !k_stricmp(s, "orientation");
+    }
+    const WebNode *c = container(node, name, tall ? CT_SIZE : size ? CT_INLINE : CT_NORMAL);
+    WebView box = *v;
+    if (!c || (size && !c->container)) return 0;
+    if (size) box.width = c->container[0], box.height = c->container[1];
+    Cond k = {t, n, 0, 0, &box, c};
+    return condition(&k) == YES;
+}
+
+int css_container_match(const CssMedia *m, const WebNode *n, const WebView *v) {
+    for (; m; m = m->outer) {
+        int any = 0;
+        for (int i = 0; i < m->n && !any;) {
+            int e = css_comma(m->t, m->n, i);
+            any = container_query(m->t + i, e - i, n, v);
+            i = e + 1;
+        }
+        if (!any) return 0;
+    }
+    return 1;
 }

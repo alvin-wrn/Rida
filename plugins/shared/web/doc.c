@@ -3,6 +3,8 @@
 #include "web/paint/paint.h"
 #include "web/svg/svg.h"
 
+#include <math.h>
+
 #define MAX_IMPORT_DEPTH 8
 #define MAX_SHEETS 256
 
@@ -12,14 +14,17 @@ typedef struct Loader {
     int sheets;
 } Loader;
 
-static void use_sheet(Loader *l, const CssSheet *s, int origin, const CssMedia *media, int depth) {
+static void use_sheet(Loader *l, const CssSheet *s, int origin, const CssMedia *media, int layer, int depth) {
     WebDoc *d = l->d;
     if (!s || depth > MAX_IMPORT_DEPTH || ++l->sheets > MAX_SHEETS || !css_media_match(media, &d->view)) return;
-    for (int i = 0; i < s->nimports; i++)
-        if (css_media_match(s->imports[i].media, &d->view))
-            use_sheet(l, web_env_sheet(d->env, s->imports[i].url), origin, NULL, depth + 1);
+    for (int i = 0; i < s->nimports; i++) {
+        const CssImport *im = &s->imports[i];
+        if (css_media_match(im->media, &d->view))
+            use_sheet(l, web_env_sheet(d->env, im->url), origin, NULL, css_cascade_layers(l->c, s, im->nlayers, layer, im->layer), depth + 1);
+    }
     for (int i = 0; i < s->nfaces; i++) K_PUSH(d->font_rules, d->nfont_rules, d->cfont_rules, &s->faces[i]);
-    css_cascade_add(l->c, s, origin, NULL);
+    for (int i = 0; i < s->ncounters; i++) K_PUSH(d->counter_styles.v, d->counter_styles.n, d->counter_styles.cap, &s->counters[i]);
+    css_cascade_add(l->c, s, origin, layer);
 }
 
 static const CssMedia *media_attr(WebDoc *d, const WebNode *n) {
@@ -49,7 +54,7 @@ static void author_sheets(Loader *l) {
         if (!n->name) continue;
         if (n->tag == TAG_link && is_style_link(n) && web_attr(n, "href")) {
             char *u = web_url_resolve(d->url, web_attr(n, "href"));
-            use_sheet(l, web_env_sheet(d->env, u), 1, media_attr(d, n), 0);
+            use_sheet(l, web_env_sheet(d->env, u), 1, media_attr(d, n), 0, 0);
             k_free(u);
         } else if (n->tag == TAG_style) {
             KBuf t = {0};
@@ -58,7 +63,7 @@ static void author_sheets(Loader *l) {
             if (t.len) {
                 CssSheet *s = css_sheet_parse(k_buf_cstr(&t), t.len, d->url);
                 K_PUSH(d->own_sheets, d->nown_sheets, d->cown_sheets, s);
-                use_sheet(l, s, 1, media_attr(d, n), 0);
+                use_sheet(l, s, 1, media_attr(d, n), 0, 0);
             }
             k_buf_free(&t);
         }
@@ -118,6 +123,73 @@ static void turn_tree(WebDoc *d) {
 
 /* ---- opening ------------------------------------------------------------------------ */
 
+static void free_box(Box *b) {
+    for (Box *c = b->first; c; c = c->next) free_box(c);
+    if (b->marker_box) free_box(b->marker_box);
+    k_free(b->layers);
+    if (!b->table) return;
+    for (Box *c = b->table->captions; c; c = c->next) free_box(c);
+    k_free(b->table->cells);
+    k_free(b->table->heads);
+}
+
+static void drop_layout(WebDoc *d) {
+    if (d->root_box) free_box(d->root_box);
+    d->root_box = NULL;
+    for (Inline *i = d->inlines, *next; i; i = next) {
+        next = i->next;
+        k_free(i->text);
+        k_free(i->atoms);
+        k_free(i->first_atoms);
+        k_free(i->lines);
+        k_free(i->frags);
+        k_free(i->levels);
+        k_free(i);
+    }
+    d->inlines = NULL;
+    d->ninline_abs = d->nnotes = d->nreserve = d->text_size = 0;
+}
+
+/* Notes the sizes of the containers; 1 if any is not what the styles assumed. */
+static int measure_containers(WebDoc *d) {
+    int changed = 0;
+    for (WebNode *n = d->root; n; n = web_next_node(n, d->root)) {
+        const Box *b = n->box;
+        if (!n->name || !n->style || !n->style->container_type || !b) continue;
+        float w = b->w - web_edges(b, 0), h = b->h - web_edges(b, 1), *v = (float *)n->container;
+        if (d->vertical) {
+            float t = w;
+            w = h, h = t;
+        }
+        if (n->style->container_type == CT_INLINE) *(d->vertical ? &w : &h) = d->vertical ? d->view.width : d->view.height;
+        if (v && fabsf(v[0] - w) < 0.5f && fabsf(v[1] - h) < 0.5f) continue;
+        n->container = v = k_arena_alloc(&d->arena, 2 * sizeof(*v));
+        v[0] = w;
+        v[1] = h;
+        changed = 1;
+    }
+    return changed;
+}
+
+static void style_and_layout(WebDoc *d, CssCascade *c) {
+    /* sizes of containers reach the styles one level of nesting per turn */
+    for (int turn = 0; turn < 4; turn++) {
+        int again = css_cascade_run(c, d->root, d->url);
+        const WebNode *body = web_find_tag(d->root, TAG_body);
+        web_svg_fonts(d);
+        if (d->is_image) return;
+        if (!d->view.fixed && d->view.page_height <= 0)
+            d->vertical = d->root->style->writing_mode != WM_HORIZONTAL || (body && body->style && body->style->writing_mode != WM_HORIZONTAL);
+        choose_canvas(d);
+        if (d->vertical) turn_tree(d);
+        web_build_boxes(d);
+        web_layout_doc(d);
+        if (!again || turn == 3 || !measure_containers(d)) return;
+        drop_layout(d);
+        for (WebNode *n = d->root; n; n = web_next_node(n, d->root)) n->box = NULL;
+    }
+}
+
 WebDoc *web_doc_open(WebEnv *env, const char *url, const u8 *data, size_t n, const WebView *view) {
     WebDoc *d = k_alloc(sizeof(*d));
     d->env = env;
@@ -138,59 +210,32 @@ WebDoc *web_doc_open(WebEnv *env, const char *url, const u8 *data, size_t n, con
         d->height = d->view.height = h;
     }
     Loader l = {d, css_cascade_new(&d->arena, &d->view), 0};
-    use_sheet(&l, web_env_default_sheet(env, web_ua_css), 0, NULL, 0);
-    use_sheet(&l, web_env_default_sheet(env, web_ua_math_css), 0, NULL, 0);
-    if (view->user_css) use_sheet(&l, web_env_default_sheet(env, view->user_css), 0, NULL, 0);
+    use_sheet(&l, web_env_default_sheet(env, web_ua_css), 0, NULL, 0, 0);
+    use_sheet(&l, web_env_default_sheet(env, web_ua_math_css), 0, NULL, 0, 0);
+    if (view->user_css) use_sheet(&l, web_env_default_sheet(env, view->user_css), 0, NULL, 0, 0);
     author_sheets(&l);
-    css_cascade_run(l.c, d->root, d->url);
+    style_and_layout(d, l.c);
     css_cascade_free(l.c);
     k_free(text);
     d->view.user_css = NULL;
-    web_svg_fonts(d);
     if (d->is_image) {
         d->memory += d->arena.total;
         return d;
     }
-    const WebNode *body = web_find_tag(d->root, TAG_body);
-    if (!view->fixed && view->page_height <= 0)
-        d->vertical = d->root->style->writing_mode != WM_HORIZONTAL || (body && body->style && body->style->writing_mode != WM_HORIZONTAL);
-    choose_canvas(d);
-    if (d->vertical) turn_tree(d);
-    web_build_boxes(d);
-    web_layout_doc(d);
     web_compute_ink(d);
     web_find_anchors(d);
     d->memory += d->arena.total + sizeof(*d);
     return d;
 }
 
-static void free_box(Box *b) {
-    for (Box *c = b->first; c; c = c->next) free_box(c);
-    if (b->marker_box) free_box(b->marker_box);
-    k_free(b->layers);
-    if (!b->table) return;
-    for (Box *c = b->table->captions; c; c = c->next) free_box(c);
-    k_free(b->table->cells);
-    k_free(b->table->heads);
-}
-
 void web_doc_free(WebDoc *d) {
     if (!d) return;
-    if (d->root_box) free_box(d->root_box);
-    for (Inline *i = d->inlines, *next; i; i = next) {
-        next = i->next;
-        k_free(i->text);
-        k_free(i->atoms);
-        k_free(i->first_atoms);
-        k_free(i->lines);
-        k_free(i->frags);
-        k_free(i->levels);
-        k_free(i);
-    }
+    drop_layout(d);
     for (int i = 0; i < d->nown_sheets; i++) css_sheet_free(d->own_sheets[i]);
     k_free(d->own_sheets);
     k_free(d->faces);
     k_free(d->font_rules);
+    k_free((void *)d->counter_styles.v);
     k_free(d->inline_abs);
     k_free(d->notes);
     k_free(d->reserve);

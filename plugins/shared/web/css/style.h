@@ -69,10 +69,16 @@ typedef struct CssTransform {
     float m[4];
 } CssTransform;
 
+typedef struct CssListType {
+    int type;
+    const char *string;                     /* LS_STRING, LS_NAMED */
+    const struct CssCounterStyle *symbols;  /* LS_SYMBOLS */
+} CssListType;
+
 typedef struct CssContent {
     u8 kind; /* CONTENT_* */
     const char *s, *sep;
-    int list_style;
+    CssListType list;
 } CssContent;
 enum { CONTENT_STRING, CONTENT_ATTR, CONTENT_COUNTER, CONTENT_COUNTERS, CONTENT_OPEN_QUOTE, CONTENT_CLOSE_QUOTE,
        CONTENT_NO_QUOTE, CONTENT_IMAGE };
@@ -98,7 +104,6 @@ typedef struct CssPaint {
 typedef struct CssIndent { CssLen len; u8 hanging, each; } CssIndent;
 typedef struct CssVAlign { CssLen len; u8 kw; } CssVAlign; /* len when kw is VA_LEN */
 typedef struct CssZ { int z, is_auto; } CssZ;
-typedef struct CssListType { int type; const char *string; } CssListType;
 typedef struct CssEmphasis { const char *string; u8 kind, open; } CssEmphasis;
 
 typedef struct CssTab { float at; u8 align; char leader; u8 pad[2]; } CssTab; /* -rida-tab-stops */
@@ -141,9 +146,10 @@ enum { UB_NORMAL, UB_EMBED, UB_ISOLATE, UB_OVERRIDE, UB_ISOLATE_OVERRIDE, UB_PLA
 enum { LS_NONE, LS_DISC, LS_CIRCLE, LS_SQUARE, LS_DECIMAL, LS_DECIMAL_ZERO, LS_LOWER_ROMAN, LS_UPPER_ROMAN, LS_LOWER_ALPHA,
        LS_UPPER_ALPHA, LS_LOWER_GREEK, LS_HIRAGANA, LS_KATAKANA, LS_HIRAGANA_IROHA, LS_KATAKANA_IROHA, LS_CJK, LS_CJK_EARTHLY,
        LS_CJK_HEAVENLY, LS_KOREAN_HANGUL, LS_SIMP_CHINESE, LS_ARMENIAN, LS_GEORGIAN, LS_HEBREW, LS_ARABIC_INDIC,
-       LS_DISCLOSURE_CLOSED, LS_DISCLOSURE_OPEN, LS_STRING };
+       LS_DISCLOSURE_CLOSED, LS_DISCLOSURE_OPEN, LS_STRING, LS_NAMED /* @counter-style */, LS_SYMBOLS };
 enum { BX_BORDER, BX_PADDING, BX_CONTENT, BX_TEXT };
 enum { EM_NONE, EM_DOT, EM_CIRCLE, EM_DOUBLE_CIRCLE, EM_TRIANGLE, EM_SESAME, EM_STRING };
+enum { CT_NORMAL, CT_INLINE, CT_SIZE };
 
 typedef struct CssVar CssVar;
 struct CssVar {
@@ -230,6 +236,8 @@ typedef struct Style {
     CssGridLine grid_line[4]; /* row-start, column-start, row-end, column-end */
     float initial_letter;
     /* SVG */
+    CssList container_name;   /* const char * */
+    u8 container_type;
     CssColor stop_color;
     float stop_opacity;
     const char *clip_path, *mask;

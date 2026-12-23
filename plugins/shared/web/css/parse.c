@@ -8,6 +8,14 @@ typedef struct Sheet {
     int n;
 } Sheet;
 
+/* Where the text being read is: the at-rules and the rule around it. */
+typedef struct Place {
+    CssWhere at;
+    const CssWhere *kept;     /* copy of `at` for the rules, once one needs it */
+    const CssSelList *parent; /* selectors of the rule around, or NULL */
+    int depth;
+} Place;
+
 /* ---- declarations --------------------------------------------------------- */
 
 typedef struct Decls {
@@ -43,6 +51,11 @@ static void declaration(KArena *a, const CssTok *t, int n, Decls *out) {
         K_PUSH(out->v, out->n, out->cap, d);
         return;
     }
+    if (css_is(&t[0], "all")) {
+        d.prop = CSS_ALL;
+        if (is_wide(d.v, d.n)) K_PUSH(out->v, out->n, out->cap, d);
+        return;
+    }
     int id = css_prop_find(t[0].s);
     if (id < 0 || d.n < 1) return;
     d.prop = (u16)id;
@@ -63,31 +76,29 @@ static void declaration(KArena *a, const CssTok *t, int n, Decls *out) {
     }
 }
 
-/* Declarations separated by ';'. Nested blocks inside are skipped. */
-static CssBlock *block(KArena *a, const CssTok *t, int n) {
-    Decls d = {NULL, 0, 0};
-    for (int i = 0; i < n;) {
-        int e = i;
-        while (e < n && t[e].type != T_SEMI) {
-            int brace = t[e].type == T_LBRACE;
-            e = css_skip(t, n, e);
-            if (brace) break; /* a nested rule ends without ';' */
-        }
-        declaration(a, t + i, e - i, &d);
-        i = e < n && t[e].type == T_SEMI ? e + 1 : K_MAX(e, i + 1);
-    }
+/* Moves what was gathered to a block; the list is left empty. */
+static CssBlock *close_block(KArena *a, Decls *d) {
     CssBlock *b = k_arena_alloc(a, sizeof(*b));
-    b->v = k_arena_alloc(a, (size_t)d.n * sizeof(*d.v) + 1);
-    if (d.n) memcpy(b->v, d.v, (size_t)d.n * sizeof(*d.v));
-    b->n = d.n;
-    k_free(d.v);
+    b->v = k_arena_alloc(a, (size_t)d->n * sizeof(*d->v) + 1);
+    if (d->n) memcpy(b->v, d->v, (size_t)d->n * sizeof(*d->v));
+    b->n = d->n;
+    d->n = 0;
     return b;
 }
 
 CssBlock *css_block_parse(KArena *a, const char *text, size_t n, const char *base) {
     int k;
     CssTok *t = css_tokenize(a, text, n, base, &k);
-    return block(a, t, k);
+    Decls d = {NULL, 0, 0};
+    for (int i = 0; i < k;) {
+        int e = i;
+        while (e < k && t[e].type != T_SEMI) e = css_skip(t, k, e);
+        declaration(a, t + i, e - i, &d);
+        i = e + 1;
+    }
+    CssBlock *b = close_block(a, &d);
+    k_free(d.v);
+    return b;
 }
 
 /* ---- @font-face -------------------------------------------------------------- */
@@ -170,78 +181,172 @@ static void font_face(Sheet *p, const CssTok *t, int n) {
 
 /* ---- rules ----------------------------------------------------------------------- */
 
-static void rules(Sheet *p, const CssTok *t, int n, const CssMedia *media, int depth);
+static void contents(Sheet *p, const CssTok *t, int n, Place *w);
 
-static void at_rule(Sheet *p, const CssTok *t, int prelude, int body, int body_n, const CssMedia *media, int depth) {
-    const CssTok *in = t + 1;
-    int n = prelude - 1;
-    if (css_is(&t[0], "")) return;
-    const char *name = t[0].s;
-    if (!k_stricmp(name, "import") && n >= 1 && (in->type == T_URL || in->type == T_STRING)) {
-        CssImport im = {in->s, media};
-        int i = 1;
-        while (i < n && (css_is(&in[i], "layer") || css_func(&in[i], "layer") || css_func(&in[i], "supports"))) i = css_skip(in, n, i);
-        if (i < n) {
-            CssMedia *m = k_arena_alloc(p->a, sizeof(*m));
-            m->t = in + i;
-            m->n = n - i;
-            m->outer = media;
-            im.media = m;
+static const CssMedia *condition(Sheet *p, const CssTok *t, int n, const CssMedia *outer) {
+    CssMedia *m = k_arena_alloc(p->a, sizeof(*m));
+    m->t = t;
+    m->n = n;
+    m->outer = outer;
+    return m;
+}
+
+/* The layer called t[0].t[1]... inside `outer`; n = 0 makes an anonymous one. */
+static const CssLayer *layer(Sheet *p, const CssTok *t, int n, const CssLayer *outer, const CssMedia *media) {
+    CssSheet *s = p->s;
+    int i = 0;
+    do {
+        const char *name = n && t[i].type == T_IDENT ? t[i].s : NULL;
+        const CssLayer *l = NULL;
+        for (int k = 0; k < s->nlayers && name && !l; k++)
+            if (s->layers[k]->outer == outer && s->layers[k]->name && !strcmp(s->layers[k]->name, name)) l = s->layers[k];
+        if (!l) {
+            if (s->nlayers >= CSS_MAX_LAYERS) return outer;
+            CssLayer *made = k_arena_alloc(p->a, sizeof(*made));
+            made->name = name;
+            made->outer = outer;
+            made->media = media;
+            made->id = s->nlayers;
+            l = made;
+            K_PUSH(s->layers, s->nlayers, s->clayers, l);
         }
-        K_PUSH(p->s->imports, p->s->nimports, p->s->cimports, im);
-        return;
+        outer = l;
+        i += 2; /* the name and the dot */
+    } while (i < n);
+    return outer;
+}
+
+/* @scope (root) to (limit) */
+static const CssScope *scope(Sheet *p, const CssTok *t, int n, const Place *w) {
+    CssScope *s = k_arena_alloc(p->a, sizeof(*s));
+    CssSelMode m = {0, w->parent ? REL_NESTED : REL_SCOPE, w->parent, 0};
+    int i = 0, e;
+    s->outer = w->at.scope;
+    if (i < n && t[i].type == T_LPAREN) {
+        e = css_skip(t, n, i);
+        if (!css_parse_selectors(p->a, t + 1, e - 2, &m, &s->root)) return NULL;
+        i = e;
+    } else if (w->parent) {
+        s->root = *w->parent;
     }
-    if (body < 0) return;
-    const CssTok *b = t + body;
-    if (!k_stricmp(name, "media")) {
-        CssMedia *m = k_arena_alloc(p->a, sizeof(*m));
-        m->t = in;
-        m->n = n;
-        m->outer = media;
-        rules(p, b, body_n, m, depth + 1);
+    if (i + 1 < n && css_is(&t[i], "to") && t[i + 1].type == T_LPAREN) {
+        e = css_skip(t, n, i + 1);
+        m.parent = NULL;
+        m.relative = REL_SCOPE;
+        if (!css_parse_selectors(p->a, t + i + 2, e - i - 3, &m, &s->limit)) return NULL;
+    }
+    return s;
+}
+
+static void import(Sheet *p, const CssTok *in, int n, const Place *w) {
+    CssImport im = {in->s, w->at.media, NULL, 0};
+    int i = 1, use = 1;
+    im.nlayers = p->s->nlayers;
+    for (; i < n; i = css_skip(in, n, i)) {
+        int e = css_skip(in, n, i);
+        if (css_is(&in[i], "layer")) im.layer = layer(p, NULL, 0, NULL, w->at.media);
+        else if (css_func(&in[i], "layer")) im.layer = layer(p, in + i + 1, e - i - 2, NULL, w->at.media);
+        else if (css_func(&in[i], "supports")) use = css_supports(in + i + 1, e - i - 2) || css_supports(in + i, e - i);
+        else break;
+    }
+    if (i < n) im.media = condition(p, in + i, n - i, w->at.media);
+    if (use) K_PUSH(p->s->imports, p->s->nimports, p->s->cimports, im);
+}
+
+static void at_rule(Sheet *p, const CssTok *t, int prelude, int body, int body_n, const Place *w) {
+    const CssTok *in = t + 1, *b = t + body;
+    const char *name = t[0].s;
+    int n = prelude - 1;
+    Place q = *w;
+    q.kept = NULL;
+    q.depth++;
+    if (!k_stricmp(name, "import")) {
+        if (n >= 1 && (in->type == T_URL || in->type == T_STRING)) import(p, in, n, w);
+    } else if (!k_stricmp(name, "layer")) {
+        if (body < 0) {
+            for (int i = 0, e; i < n; i = e + 1) e = css_comma(in, n, i), layer(p, in + i, e - i, w->at.layer, w->at.media);
+            return;
+        }
+        q.at.layer = layer(p, in, n, w->at.layer, w->at.media);
+        contents(p, b, body_n, &q);
+    } else if (body < 0) {
+        return;
+    } else if (!k_stricmp(name, "media")) {
+        q.at.media = condition(p, in, n, w->at.media);
+        contents(p, b, body_n, &q);
+    } else if (!k_stricmp(name, "container")) {
+        q.at.container = condition(p, in, n, w->at.container);
+        contents(p, b, body_n, &q);
     } else if (!k_stricmp(name, "supports")) {
-        if (css_supports(in, n)) rules(p, b, body_n, media, depth + 1);
-    } else if (!k_stricmp(name, "layer") || !k_stricmp(name, "scope") || !k_stricmp(name, "document")) {
-        rules(p, b, body_n, media, depth + 1);
+        if (css_supports(in, n)) contents(p, b, body_n, &q);
+    } else if (!k_stricmp(name, "scope")) {
+        q.at.scope = scope(p, in, n, w);
+        q.parent = NULL;
+        if (q.at.scope) contents(p, b, body_n, &q);
+    } else if (!k_stricmp(name, "document") || !k_stricmp(name, "starting-style")) {
+        if (k_stricmp(name, "starting-style")) contents(p, b, body_n, &q);
     } else if (!k_stricmp(name, "font-face")) {
         font_face(p, b, body_n);
+    } else if (!k_stricmp(name, "counter-style") && n == 1 && in->type == T_IDENT) {
+        CssCounterStyle c;
+        if (css_counter_style(p->a, in->s, b, body_n, &c)) K_PUSH(p->s->counters, p->s->ncounters, p->s->ccounters, c);
     }
 }
 
-static void rules(Sheet *p, const CssTok *t, int n, const CssMedia *media, int depth) {
-    if (depth > 8) return;
+/* What was declared so far becomes a rule for each selector around it. */
+static void flush(Sheet *p, Decls *d, Place *w) {
+    if (!d->n) return;
+    CssBlock *b = close_block(p->a, d);
+    if (!w->parent) return;
+    if (!w->kept) w->kept = memcpy(k_arena_alloc(p->a, sizeof(w->at)), &w->at, sizeof(w->at));
+    for (int k = 0; k < w->parent->n; k++) {
+        if (w->parent->v[k].pseudo == PSEUDO_IGNORED) continue;
+        CssRule r = {&w->parent->v[k], b, w->kept};
+        K_PUSH(p->s->rules, p->s->nrules, p->s->crules, r);
+    }
+}
+
+/* Rules and, inside a rule, declarations: anything that reaches a ';' before a '{'. */
+static void contents(Sheet *p, const CssTok *t, int n, Place *w) {
+    Decls d = {NULL, 0, 0};
+    if (w->depth > 12) return;
     for (int i = 0; i < n;) {
         if (t[i].type == T_SEMI || t[i].type == T_RBRACE) {
             i++;
             continue;
         }
-        int at = t[i].type == T_AT, e = i;
-        while (e < n && t[e].type != T_LBRACE && !(at && t[e].type == T_SEMI)) {
+        int at = t[i].type == T_AT, e = i, ends = at || w->parent != NULL;
+        int custom = w->parent && t[i].type == T_IDENT && !strncmp(t[i].s, "--", 2);
+        while (e < n && (t[e].type != T_LBRACE || custom) && !(ends && t[e].type == T_SEMI)) {
             if (t[e].type == T_RBRACE) break; /* stray brace: drop what came before */
             e = css_skip(t, n, e);
         }
-        if (e < n && t[e].type == T_LBRACE) {
-            int close = css_skip(t, n, e), body = e + 1, body_n = close - body - (close <= n && t[close - 1].type == T_RBRACE);
-            if (body_n < 0) body_n = 0;
-            if (at) {
-                at_rule(p, t + i, e - i, body - i, body_n, media, depth);
-            } else {
-                CssSelList l;
-                if (e > i && css_parse_selectors(p->a, t + i, e - i, 0, 0, &l)) {
-                    CssBlock *b = block(p->a, t + body, body_n);
-                    for (int k = 0; k < l.n && b->n; k++) {
-                        if (l.v[k].pseudo == PSEUDO_IGNORED) continue;
-                        CssRule r = {&l.v[k], b, media};
-                        K_PUSH(p->s->rules, p->s->nrules, p->s->crules, r);
-                    }
-                }
-            }
-            i = close;
-        } else {
-            if (at) at_rule(p, t + i, e - i, -1, 0, media, depth);
+        if (e >= n || t[e].type != T_LBRACE) {
+            if (at) at_rule(p, t + i, e - i, -1, 0, w);
+            else if (w->parent) declaration(p->a, t + i, e - i, &d);
             i = e + 1;
+            continue;
         }
+        int close = css_skip(t, n, e), body = e + 1, body_n = close - body - (close <= n && t[close - 1].type == T_RBRACE);
+        if (body_n < 0) body_n = 0;
+        flush(p, &d, w);
+        if (at) {
+            at_rule(p, t + i, e - i, body - i, body_n, w);
+        } else if (e > i) {
+            CssSelMode m = {0, w->parent ? REL_NESTED : w->at.scope ? REL_SCOPE : REL_NONE, w->parent, 0};
+            CssSelList *l = k_arena_alloc(p->a, sizeof(*l));
+            if (css_parse_selectors(p->a, t + i, e - i, &m, l)) {
+                Place q = *w;
+                q.parent = l;
+                q.depth++;
+                contents(p, t + body, body_n, &q);
+                w->kept = q.kept ? q.kept : w->kept;
+            }
+        }
+        i = close;
     }
+    flush(p, &d, w);
+    k_free(d.v);
 }
 
 CssSheet *css_sheet_parse(const char *text, size_t n, const char *base) {
@@ -255,7 +360,9 @@ CssSheet *css_sheet_parse(const char *text, size_t n, const char *base) {
         ((CssTok *)p.t)[i + 1].s = k_arena_strdup(p.a, u);
         k_free(u);
     }
-    rules(&p, p.t, p.n, NULL, 0);
+    Place w;
+    memset(&w, 0, sizeof(w));
+    contents(&p, p.t, p.n, &w);
     return s;
 }
 
@@ -264,6 +371,8 @@ void css_sheet_free(CssSheet *s) {
     k_free(s->rules);
     k_free(s->imports);
     k_free(s->faces);
+    k_free((void *)s->layers);
+    k_free(s->counters);
     k_arena_free(&s->arena);
     k_free(s);
 }

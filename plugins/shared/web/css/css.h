@@ -15,7 +15,7 @@ typedef enum {
 
 typedef enum {
     U_NONE, U_PX, U_PT, U_PC, U_IN, U_CM, U_MM, U_Q, U_EM, U_REM, U_EX, U_CH, U_IC, U_LH, U_RLH, U_VW, U_VH, U_VMIN, U_VMAX,
-    U_DEG, U_RAD, U_GRAD, U_TURN, U_DPI, U_DPCM, U_DPPX, U_FR, U_S, U_MS, U_UNKNOWN
+    U_DEG, U_RAD, U_GRAD, U_TURN, U_DPI, U_DPCM, U_DPPX, U_FR, U_S, U_MS, U_CQW, U_CQH, U_CQMIN, U_CQMAX, U_REX, U_CAP, U_UNKNOWN
 } CssUnit;
 
 typedef struct CssTok {
@@ -53,6 +53,7 @@ typedef struct CssBlock {
 } CssBlock;
 
 #define CSS_CUSTOM 0xFFFF
+#define CSS_ALL 0xFFFE
 #define CSS_SHORTHAND 0x4000 /* shorthand ids start here */
 
 /* ---- selectors (selector.c) ---- */
@@ -91,9 +92,25 @@ struct CssSelector {
     u32 key;           /* hash of an id, class or type the subject must have, 0 = any */
 };
 
-/* Parses a comma separated list. `forgiving` drops bad ones instead of failing. */
-int css_parse_selectors(KArena *a, const CssTok *t, int n, int forgiving, int depth, CssSelList *out);
-int css_match(const CssSelector *s, const WebNode *n);
+/* How a list of selectors is read. */
+typedef struct CssSelMode {
+    int forgiving;            /* drops bad ones instead of failing */
+    int relative;             /* REL_* */
+    const CssSelList *parent; /* what & stands for; NULL = the scope */
+    int depth;
+} CssSelMode;
+enum { REL_NONE, REL_NESTED /* inside a rule: "& " is understood */, REL_SCOPE /* may start with a combinator */, REL_HAS };
+
+int css_parse_selectors(KArena *a, const CssTok *t, int n, const CssSelMode *m, CssSelList *out);
+
+typedef struct CssFind {
+    const WebNode *scope;     /* :scope; NULL = the root */
+    const WebNode *anchor;    /* what :has() is about */
+    int budget;
+    int *walk;                /* nodes :has() may still visit in this document */
+} CssFind;
+int css_match(const CssSelector *s, const WebNode *n, CssFind *f);
+int css_match_list(const CssSelList *l, const WebNode *n, CssFind *f);
 
 /* ---- sheets (parse.c) ---- */
 
@@ -104,16 +121,59 @@ struct CssMedia {
     const CssMedia *outer;
 };
 
+#define CSS_MAX_LAYERS 256
+typedef struct CssLayer CssLayer;
+struct CssLayer {
+    const char *name;         /* NULL = anonymous */
+    const CssLayer *outer;
+    const CssMedia *media;
+    int id;                   /* index in the sheet */
+};
+
+typedef struct CssScope CssScope;
+struct CssScope {
+    CssSelList root, limit;   /* root.n = 0: the whole document */
+    const CssScope *outer;
+};
+
+/* The at-rules around a rule. */
+typedef struct CssWhere {
+    const CssMedia *media, *container;
+    const CssLayer *layer;
+    const CssScope *scope;
+} CssWhere;
+
 typedef struct CssRule {
     const CssSelector *sel;
     const CssBlock *block;
-    const CssMedia *media;
+    const CssWhere *at;
 } CssRule;
 
 typedef struct CssImport {
     const char *url;
     const CssMedia *media;
+    const CssLayer *layer;
+    int nlayers;              /* layers named before it */
 } CssImport;
+
+/* @counter-style, or symbols() */
+typedef struct CssSymbol { const char *s; int weight; } CssSymbol;
+typedef struct CssCounterStyle {
+    const char *name;
+    u8 system;                /* CS_* */
+    int first;                /* fixed: value of the first symbol */
+    CssSymbol *symbols;
+    int nsymbols;
+    const char *negative[2], *prefix, *suffix, *pad, *fallback, *extends;
+    int pad_n;
+    struct { int lo, hi; } range[4];
+    int nranges;
+} CssCounterStyle;
+enum { CS_SYMBOLIC, CS_CYCLIC, CS_NUMERIC, CS_ALPHABETIC, CS_ADDITIVE, CS_FIXED, CS_EXTENDS };
+typedef struct CssCounterStyles { const CssCounterStyle **v; int n, cap; } CssCounterStyles;
+/* counter.c: the body of an @counter-style; symbols(...). 0 = not valid. */
+int css_counter_style(KArena *a, const char *name, const CssTok *t, int n, CssCounterStyle *out);
+int css_symbols(KArena *a, const CssTok *t, int n, CssCounterStyle *out);
 
 typedef struct CssUnicodeRange { u32 lo, hi; } CssUnicodeRange;
 typedef struct CssFontSrc { const char *name; int local; } CssFontSrc;
@@ -134,6 +194,10 @@ typedef struct CssSheet {
     int nimports, cimports;
     CssFontFace *faces;
     int nfaces, cfaces;
+    const CssLayer **layers;  /* in order of appearance */
+    int nlayers, clayers;
+    CssCounterStyle *counters;
+    int ncounters, ccounters;
 } CssSheet;
 
 CssSheet *css_sheet_parse(const char *text, size_t n, const char *base);
@@ -144,6 +208,10 @@ CssBlock *css_block_parse(KArena *a, const char *text, size_t n, const char *bas
 /* ---- media queries (media.c) ---- */
 
 int css_media_match(const CssMedia *m, const WebView *v);
+/* @container: n is the element being styled; its ancestors have their style. */
+int css_container_match(const CssMedia *m, const WebNode *n, const WebView *v);
+/* Size of the nearest container of n, or NULL. */
+const float *css_container_of(const WebNode *n, const char *name, int both_axes);
 int css_supports(const CssTok *t, int n);
 
 /* ---- properties (props.c, shorthand.c, value.c) ---- */
@@ -158,6 +226,8 @@ typedef struct CssCtx {
     int author;         /* the declaration comes from the book, not from our defaults */
     int font_size_prop; /* em means the parent's size */
     int depth;
+    const float *container; /* width and height for cqw and friends; NULL = the page */
+    int used_container;
 } CssCtx;
 
 typedef int (*CssParser)(CssCtx *cx, const CssTok *t, int n, const void *arg, void *out);
@@ -194,6 +264,8 @@ enum {
 int css_length(CssCtx *cx, const CssTok *t, int n, int flags, CssLen *out);
 int css_number(CssCtx *cx, const CssTok *t, int n, float *out); /* also calc() */
 int css_angle(const CssTok *t, float *degrees);
+int css_angle_calc(CssCtx *cx, const CssTok *t, int n, float *degrees); /* also calc() */
+int css_list_type(const char *name); /* LS_*, or -1 */
 int css_color(CssCtx *cx, const CssTok *t, int n, CssColor *out);
 int css_image(CssCtx *cx, const CssTok *t, int n, CssImage *out);
 int css_position(CssCtx *cx, const CssTok *t, int n, CssLen out[2]);
@@ -207,10 +279,14 @@ u32 css_dark_adapt(u32 argb, const WebView *v);
 
 typedef struct CssCascade CssCascade;
 CssCascade *css_cascade_new(KArena *a, const WebView *v);
+/* Layers of a sheet up to `until`, so that they come before those of an import.
+ * `outer` is the layer the sheet is in (0 = none); returns the one of `last`. */
+int css_cascade_layers(CssCascade *c, const CssSheet *s, int until, int outer, const CssLayer *last);
 /* Sheets must outlive the cascade. Origins: 0 = ours, 1 = author. */
-void css_cascade_add(CssCascade *c, const CssSheet *s, int origin, const CssMedia *media);
-/* Computes n->style and n->pseudo for a whole tree. */
-void css_cascade_run(CssCascade *c, WebNode *root, const char *base_url);
+void css_cascade_add(CssCascade *c, const CssSheet *s, int origin, int outer);
+/* Computes n->style and n->pseudo for a whole tree. Returns 1 if the result
+ * depends on the size of a container, known only after layout. */
+int css_cascade_run(CssCascade *c, WebNode *root, const char *base_url);
 void css_cascade_free(CssCascade *c);
 u8 css_blockify(u8 display);
 /* Style of an anonymous box: inherited values from `parent`, the rest initial. */

@@ -161,6 +161,8 @@ void web_intrinsic(Layout *L, Box *b) {
     float fixed = web_definite(b, s->width, -1, 0);
     if (fixed >= 0 && b->type != BOX_TABLE) {
         min = max = fixed;
+    } else if (s->container_type && b->type != BOX_TABLE) { /* its contents depend on it, not the other way round */
+        min = max = web_edges(b, 0);
     } else {
         switch (b->type) {
         case BOX_TABLE: web_table_intrinsic(L, b, &min, &max); break;

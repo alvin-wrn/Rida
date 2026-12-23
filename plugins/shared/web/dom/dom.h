@@ -46,6 +46,7 @@ struct WebNode {
     struct Style *style;    /* computed; set by the cascade */
     struct Pseudos *pseudo; /* styles of ::before and friends, or NULL */
     struct Box *box;        /* first box it made */
+    const float *container; /* its size, once laid out, if queries depend on it */
 };
 
 #define WEB_MAX_DEPTH 160 /* deeper elements become siblings: layout recurses */

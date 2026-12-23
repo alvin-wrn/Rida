@@ -398,6 +398,51 @@ static void cascade(void) {
         {"@supports (display:grid) and (not (display:nonsense)){p{%}}", "<p id=t>", 1},
         {"p{color:red;;{} ;@x;}p{%}", "<p id=t>", 1},
         {"/* } */ p{%}", "<p id=t>", 1},
+        /* :has() */
+        {"p:has(b){%}", "<p id=t><i><b>x</b></i>", 1},
+        {"p:has(> b){%}", "<p id=t><i><b>x</b></i>", 0},
+        {"p:has(+ h1){%}", "<p id=t></p><h1></h1>", 1},
+        {"p:has(+ h1){%}", "<p id=t></p><b></b><h1></h1>", 0},
+        {"p:has(~ h1 b){%}", "<p id=t></p><i></i><h1><b></b></h1>", 1},
+        {"div:has(> .a .b) p{%}", "<div><i class=a><b class=b></b></i><p id=t></div>", 1},
+        {"p:not(:has(img,b)){%}", "<p id=t><i>x</i>", 1},
+        {"p:has(b){%}.a{background:red}", "<p class=a id=t><b>x</b>", 0},
+        {"p:has(#none){background:red}p{%}", "<p id=t><b>x</b>", 1},
+        /* nesting */
+        {"div{color:red;p{%}}", "<div><p id=t></div>", 1},
+        {"div{& > p{%}}", "<div><b><p id=t></b></div>", 0},
+        {"div{> p{%}}", "<div><p id=t></div>", 1},
+        {".a{&.b{%}}", "<p class='a b' id=t>", 1},
+        {".a{.b &{%}}", "<div class=b><p class=a id=t></div>", 1},
+        {"p{b:hover{} ;%;i{color:red}}", "<p id=t>", 1},
+        {"p{@media (min-width:100px){%}}", "<p id=t>", 1},
+        {"p{@media (min-width:1000px){%}}", "<p id=t>", 0},
+        {"p{i{color:red} %}", "<p id=t>", 1},
+        {"#none,p{&{%}}p.a.b{background:red}", "<p class='a b' id=t>", 1}, /* & weighs as the heaviest of its list */
+        {"div{p{&.a{%}}}", "<div><p class=a id=t></div>", 1},
+        /* layers */
+        {"@layer x{#t{background:red}}p{%}", "<p id=t>", 1},
+        {"@layer x,y;@layer y{p{%}}@layer x{#t{background:red}}", "<p id=t>", 1},
+        {"@layer x{p{background:red}@layer in{#t{background:red}}p{%}}", "<p id=t>", 1},
+        {"@layer x{p{%!important}}#t{background:red!important}", "<p id=t>", 1},
+        {"@layer x.y{p{color:red}}@layer x{@layer y{p{background:red}}@layer z;}@layer x.z{p{%}}@layer x.y{#t{background:red}}", "<p id=t>", 1},
+        {"@layer x{p{%}}@layer y{p{background:revert-layer}}", "<p id=t>", 1},
+        {"p{%}@media print{@layer x{p{background:red}}}", "<p id=t>", 1},
+        /* scope */
+        {"@scope (.a) to (.b){p{%}}", "<div class=a><p id=t></div>", 1},
+        {"@scope (.a) to (.b){p{%}}", "<div class=a><div class=b><p id=t></div></div>", 0},
+        {"@scope (.a){:scope > p{%}}", "<div class=a><p id=t></div>", 1},
+        {"@scope (.b){p{%}}@scope (.a){p{background:red}}", "<div class=a><div class=b><p id=t></div></div>", 1}, /* the nearest wins */
+        /* the rest */
+        {"p:nth-child(2 of .a){%}", "<b></b><p class=a></p><i></i><p class=a id=t>", 1},
+        {"p:nth-child(2 of .a){%}", "<b></b><p class=a></p><p class=b id=t>", 0},
+        {"p{background:red;all:unset;display:block;%}", "<p id=t>", 1},
+        {"@supports selector(:has(b)) and (width:round(up,3px,2px)){p{%}}", "<p id=t>", 1},
+        {"@container (min-width:300px){p{%}}", "<div style='container-type:inline-size;width:350px'><p id=t></div>", 1},
+        {"@container (min-width:300px){p{%}}", "<div style='container-type:inline-size;width:250px'><p id=t></div>", 0},
+        {"@container (min-width:300px){p{%}}", "<p id=t>", 0},
+        {"@container box (width > 200px) and (height < 50px){p{%}}", "<div style='container:box/size;width:210px;height:40px'><div style='container-type:size'><p id=t></div></div>", 1},
+        {"@container style(--k:1){p{%}}", "<div style='--k:1'><p id=t></div>", 1},
     };
     for (int i = 0; i < K_COUNT(rules); i++) {
         KBuf b = {0};
@@ -424,6 +469,43 @@ static void cascade(void) {
         CHECK(is(&p, 0x040404, 0, 35, 400, 10));
         DONE;
     }
+    { /* what a container is worth reaches lengths, and containers inside containers */
+        PAGE("<style>.o{container-type:inline-size;width:200px}.i{container-type:inline-size;width:50cqw}.b{width:50cqi;height:10px;background:#010101}"
+             "@container (width:100px){.b{height:20px}}</style><div class=o><div class=i><div class=b></div></div></div>");
+        CHECK(is(&p, 0x010101, 0, 0, 50, 20));
+        DONE;
+    }
+    { /* ours and the element's own come back */
+        PAGE("<style>b{font-weight:revert}h1{margin:0;font-size:revert}div{display:inline}div{display:revert;height:5px;background:#010101}</style><div></div><h1>x</h1>");
+        CHECK(at(&p, 390, 2) == 0x010101 && at(&p, 390, 6) == 0xFFFFFF);
+        CHECK(word(&p, "x").h > 30);
+        DONE;
+    }
+    {
+        static const struct { const char *css; int w; } sizes[] = {
+            {"round(37px,10px)", 40}, {"round(down,37px,10px)", 30}, {"mod(37px,10px)", 7}, {"rem(-37px,10px) + 20px", 13},
+            {"100px*sin(90deg)", 100}, {"100px*cos(60deg)", 50}, {"10px*pow(2,3)", 80}, {"10px*sqrt(16)", 40}, {"hypot(30px,40px)", 50},
+            {"100px*sign(-3px) + 150px", 50}, {"abs(-20px)", 20}, {"100px*tan(atan(.5))", 50}, {"10px*exp(0)", 10}, {"10px*log(8,2)", 30},
+            {"100px*sin(pi/2)", 100}, {"min(50%,3em)", 60}, {"10px*(90deg/45deg)", 20}};
+        for (int i = 0; i < K_COUNT(sizes); i++) {
+            char html[200];
+            snprintf(html, sizeof(html), "<div style='height:10px;background:#010101;width:calc(%s)'></div>", sizes[i].css);
+            Page p = show(html);
+            checks++;
+            if (find(&p, 0x010101).w != sizes[i].w) bad++, printf("FAIL size %s is %d\n", sizes[i].css, find(&p, 0x010101).w);
+            DONE;
+        }
+    }
+    {
+        PAGE("<style>@counter-style a{system:cyclic;symbols:X Y;suffix:') ';prefix:'('}@counter-style n{system:numeric;symbols:o i;pad:4 o}"
+             "@counter-style r{system:additive;additive-symbols:5 V,1 I;range:1 8;fallback:n}@counter-style f{system:fixed 3;symbols:p q}"
+             "@counter-style e{system:extends decimal;negative:m;suffix:' '}ol{margin:0}</style>"
+             "<ol style='list-style:a'><li><li><li></ol><ol style='list-style:n' start=5><li></ol><ol style='list-style:r' start=8><li><li></ol>"
+             "<ol style='list-style:f' start=4><li><li></ol><ol style='list-style:e' start=-7><li></ol><ol style=\"list-style:symbols(alphabetic '*' '+')\" start=3><li></ol>");
+        CHECK(word(&p, "(X)").found && word(&p, "(Y)").found && word(&p, "oioi.").found && word(&p, "VIII.").found && word(&p, "ioio.").found == 0);
+        CHECK(word(&p, "ioo").found && word(&p, "q.").found && word(&p, "5.").found && word(&p, "m7").found && word(&p, "**").found);
+        DONE;
+    }
     { /* a sheet that imports itself through another */
         PAGE("<link rel=stylesheet href=extra.css><div class=imported></div>");
         CHECK(is(&p, 0x010203, 0, 0, 33, 5));
@@ -432,7 +514,12 @@ static void cascade(void) {
     {
         static const struct { const char *css; u32 rgb; } colors[] = {
             {"rgb(1 2 3)", 0x010203}, {"rgba(1,2,3,1)", 0x010203}, {"#123", 0x112233}, {"rebeccapurple", 0x663399},
-            {"hsl(120,100%,25%)", 0x008000}, {"hwb(0 0% 0%)", 0xFF0000}, {"rgb(0 0 0/50%)", 0x7F7F7F}, {"color(nonsense)", 0xFFFFFF}};
+            {"hsl(120,100%,25%)", 0x008000}, {"hwb(0 0% 0%)", 0xFF0000}, {"rgb(0 0 0/50%)", 0x7F7F7F}, {"color(nonsense)", 0xFFFFFF},
+            {"color-mix(in srgb,red,blue)", 0x800080}, {"color-mix(in srgb,red 25%,blue)", 0x4000BF}, {"color-mix(in oklab,white,black)", 0x636363},
+            {"color-mix(in hsl,red,lime)", 0xFFFF00}, {"color-mix(in hsl longer hue,red,lime)", 0x0000FF}, {"color-mix(in srgb,red 50%,transparent)", 0xFF7F7F},
+            {"light-dark(#010203,red)", 0x010203}, {"color(srgb 1 .5 0)", 0xFF8000}, {"color(display-p3 1 1 1)", 0xFFFFFF},
+            {"color(srgb-linear .5 .5 .5)", 0xBCBCBC}, {"color(xyz .4124 .2126 .0193)", 0xFF0000}, {"color(prophoto-rgb 1 1 1)", 0xFFFFFF},
+            {"color(rec2020 .5 .5 .5)", 0x8B8B8B}};
         for (int i = 0; i < K_COUNT(colors); i++) {
             char html[200];
             snprintf(html, sizeof(html), "<div style='height:10px;background:%s'></div>", colors[i].css);
@@ -628,11 +715,19 @@ static void fuzz(int rounds) {
         "<div style='writing-mode:vertical-rl;height:50px'>\xE7\xB8\xA6\xE6\x9B\xB8</div>", "<div style='transform:rotate(30deg) scale(0);opacity:.5;border-radius:9px'>t</div>",
         "<div style='background:radial-gradient(circle at 10% 0,red,blue 50%,lime),url(dot.svg) space;padding:9px'>bg</div>", "<!-- c --><![CDATA[x]]>&#0;&#x110000;&notit;",
         "<p style='width:calc(1px/0);height:-5px;margin:1e30px;line-height:1e20'>big</p>", "<table style='border-collapse:collapse;width:100%'><caption>c<col span=1000><td style='border:9px double'>"};
+    static const char *const more[] = {
+        "<style>div{&:has(> p,~ b){color:red}@layer a.b{p{top:1px}}@scope (p) to (b){:scope{left:0}}& i{all:revert}}@layer c;@import 'x' layer(d);</style>",
+        "<style>@container n (width>9px) or style(--a:1){p{width:50cqw}}div{container:n/inline-size;--a:1}p:nth-child(2n of .a,b){order:1}</style>",
+        "<style>@counter-style q{system:additive;additive-symbols:9 a,1 b;range:2 7,infinite 0;pad:9 z;fallback:q;negative:( )}ol{list-style:q}</style>",
+        "<p style='width:round(up,mod(9px,4px),2px);rotate:1deg;color:color-mix(in oklch longer hue,red 20%,light-dark(blue,#fff0));height:calc(1px*atan2(1,0)/1deg)'>m</p>"};
     static const char junk[] = "<>/='\"{};:()&#!-%,.*+ \n\t0123456789eapx\xFF\xC3\x80\xF0";
     int laid = 0;
     for (int r = 0; r < rounds; r++) {
         KBuf b = {0};
-        for (int k = 3 + (int)rnd(6); k > 0; k--) k_buf_str(&b, bits[rnd(K_COUNT(bits))]);
+        for (int k = 3 + (int)rnd(6); k > 0; k--) {
+            u32 i = rnd(K_COUNT(bits) + K_COUNT(more));
+            k_buf_str(&b, i < K_COUNT(bits) ? bits[i] : more[i - K_COUNT(bits)]);
+        }
         for (int k = (int)rnd(14); k > 0 && b.len > 20; k--) {
             size_t i = rnd((u32)b.len);
             switch (rnd(4)) {
