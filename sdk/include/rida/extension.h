@@ -125,7 +125,8 @@ typedef struct RidaUi {
     float height; /* visible, in CSS pixels; 0 when the view just grows (settings) */
     /* Controls side by side, one per width. A width of 0 takes what is left.
      * With NULL and 0 each control is as wide as it needs. In both cases, those
-     * that do not fit go on in another line. Text in a row is a single line. */
+     * that do not fit go on in another line. Text in a row is a single line, and
+     * space() leaves one of the widths empty. */
     void (*row_begin)(void *ctx, const float *widths, int count);
     void (*row_end)(void *ctx);
     /* Several flows side by side; widths as above, 6 at most. No nesting. */

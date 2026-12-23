@@ -183,6 +183,7 @@ void reader_layers_leave(void);         /* the document is about to be closed */
 int reader_layers_mouse(const Leaf *l, u32 id, int inside);
 int reader_layers_click(const Leaf *l);
 u32 reader_layout_no(void); /* changes when text goes to other places */
+int reader_layout_epoch(void); /* of the document, for the layout on the screen */
 
 /* reader_float.c. stays: those that pressing elsewhere does not close, or the others */
 void reader_float_begin(R r);

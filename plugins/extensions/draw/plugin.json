@@ -1,0 +1,14 @@
+{
+  "id": "draw",
+  "type": "extension",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Draw",
+  "author": "Rīdā",
+  "description": {
+    "en": "Draw on the pages and write notes on any part of them, images included.",
+    "es": "Dibuja en las páginas y escribe notas sobre cualquier parte, también en imágenes."
+  },
+  "entry": "draw.dll",
+  "icon": "M15.500 5l3.500 3.500L9 18.500l-4.500 1 1-4.500zM13 7.500l3.500 3.500M13 19.500h6.500"
+}

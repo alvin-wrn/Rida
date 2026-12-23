@@ -14,7 +14,7 @@ static int shared_out(void) { return !rd.reflow && rd.doc->f->set_layout; }
 
 /* While the characters before each page are being counted, `chars` holds the
  * layout in which page and index are good. */
-static int in_layout(void) { return -2 - (int)(rd.doc->epoch & 0xFFFFFF); }
+static int in_layout(void) { return -2 - reader_layout_epoch(); }
 
 /* ---- characters of the last page asked for ---- */
 

@@ -11,6 +11,7 @@
 
 #define PAD 14.0f
 #define EDGE 12.0f
+#define GAP 10.0f /* what ext_ui leaves below the last control */
 
 static int pressed_here;       /* the press going on began in a panel */
 static float real_x, real_y;   /* the mouse, while hidden from the page */
@@ -132,7 +133,7 @@ static void panel(ExtView v, ExtFloat *f, R p, UiScroll *s, int mouse) {
     ui_fill(p, theme.raised, 13);
     R in = r_inset(p, PAD, PAD);
     if (mouse) ui.hot = id;
-    int scrolling = f->h > in.h + 1;
+    int scrolling = f->h - GAP > in.h + 1;
     if (scrolling) ui_scroll_begin(ui_id(v.key, 4), r_inset(p, 0, 6), s);
     else s->y = s->target = 0, ui_clip_push(p);
     f->h = extension_float_draw(v, in, s->y);
@@ -171,7 +172,7 @@ void reader_float_begin(R r) {
                 return;
             }
         }
-        at[i] = where(f, r, width(f, r), K_MIN(f->h + 2 * PAD, r.h - 2 * EDGE));
+        at[i] = where(f, r, width(f, r), K_MIN(f->h + 2 * PAD - GAP, r.h - 2 * EDGE));
         if (r_has(at[i], ui.mx, ui.my)) over = i;
     }
     if (ui.pressed) {
@@ -180,7 +181,7 @@ void reader_float_begin(R r) {
             reader_float_close(0);
             ui.pressed = 0;
             n = shown(v, 8);
-            for (int i = 0; i < n; i++) at[i] = where(extension_float(v[i]), r, width(extension_float(v[i]), r), K_MIN(extension_float(v[i])->h + 2 * PAD, r.h - 2 * EDGE));
+            for (int i = 0; i < n; i++) at[i] = where(extension_float(v[i]), r, width(extension_float(v[i]), r), K_MIN(extension_float(v[i])->h + 2 * PAD - GAP, r.h - 2 * EDGE));
         }
     }
     int going_on = ui.down || ui.released, mine = going_on ? pressed_here : over >= 0;

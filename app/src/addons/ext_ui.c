@@ -129,7 +129,8 @@ static void muted(void *c, const char *t) { paragraph(c, t, FONT_SMALL, theme.mu
 static void space(void *c, float h) {
     Flow *f = c;
     h = K_CLAMP(h, 0, 1000);
-    if (f->in_row) f->row_x += h;
+    if (f->in_row && f->widths) f->item < f->widths ? (void)place(f, ROW, 0) : (void)0; /* an empty cell */
+    else if (f->in_row) f->row_x += h;
     else f->y += h;
 }
 
@@ -332,7 +333,7 @@ static int slider(void *c, const char *label, float *v, float min, float max) {
     char s[160];
     u32 id = ident(c, label, s, sizeof(s));
     float w = *s ? ceilf(ui_text_width(s, FONT_BODY)) + 8 : 0;
-    R r = place(c, ROW, w + 130);
+    R r = place(c, ROW, w + 116);
     if (!v || max <= min) return 0;
     if (*s) ui_text(r_left(&r, K_MIN(((Flow *)c)->in_row ? w : r.w * 0.38f, r.w)), s, FONT_BODY, theme.text, UI_LEFT);
     return ui_slider(id, r, v, min, max);

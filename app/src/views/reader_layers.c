@@ -268,17 +268,20 @@ void reader_info(const char *key, char *out, size_t size) {
 /* ---- each frame ---- */
 
 static u32 layout_no = 1;
+static LONG layout_epoch;
 u32 reader_layout_no(void) { return layout_no; }
+int reader_layout_epoch(void) { return (int)(layout_epoch & 0xFFFFFF); }
 
 static void watch_layout(void) {
     static u32 serial;
-    static LONG epoch;
     static int flow;
     int n;
+    /* what is on the screen is still the old one: its text goes with it */
+    if (serial == rd.serial && (rd.relayout || rd.relayout_at)) return;
     int known = reader_flow_starts(&n) != NULL;
-    if (serial == rd.serial && epoch == rd.doc->epoch && flow == known) return;
+    if (serial == rd.serial && layout_epoch == rd.doc->epoch && flow == known) return;
     int same_document = serial == rd.serial;
-    serial = rd.serial, epoch = rd.doc->epoch, flow = known;
+    serial = rd.serial, layout_epoch = rd.doc->epoch, flow = known;
     layout_no++;
     if (same_document) extensions_emit_text(RIDA_EVENT_LAYOUT_CHANGED, NULL);
 }
