@@ -428,26 +428,83 @@
     X(UI_FONT_BAD, "That font has no letters for the interface") \
     X(UI_FONT_READY, "{0} is now the font of the interface") \
     X(AI_MODE, "AI Mode") \
-    X(AI_HINT, "Reading companion: talk with your AI assistant about what you are reading, without it taking over your screen.") \
-    X(AI_SHARE, "Share what I am reading") \
+    X(AI_HINT, "Read in the company of the AI agent that you already use.") \
     X(AI_IS_OFF, "Off. No program can see anything.") \
-    X(AI_WAITING, "On. No assistant has asked yet.") \
+    X(AI_WAITING, "On. No agent has asked yet.") \
     X(AI_WITH, "On. The last to ask was {0}.") \
     X(AI_SEES, "What it can see") \
     X(AI_SEES_PAGE, "The document, the page, what is on the screen, and the text you select with its paragraph.") \
     X(AI_SEES_POINTER, "What you point at with the mouse, as text or as a picture. It works with scanned books too: just say \"this part here\".") \
     X(AI_SEES_LIBRARY, "Your library, as you have it on the screen, and how far you are in each document.") \
-    X(AI_CANNOT, "It can only look: it cannot turn pages, write, delete or open anything.") \
-    X(AI_PRIVACY, "Before you turn it on") \
-    X(AI_PRIVACY_TEXT, "This app sends nothing to the internet: it only answers programs of yours, in this computer. But what the assistant reads may go to the servers of its company, under its terms. While it is on, a mark at the top reminds you, and it glows when something is read.") \
-    X(AI_CONNECT, "Connect your assistant") \
-    X(AI_CONNECT_HINT, "Once is enough. It works with any program that supports local MCP servers.") \
+    X(AI_CANNOT, "It can never change your documents or your own notes, nor open or delete anything.") \
+    X(AI_PRIVACY, "Bear in mind") \
+    X(AI_PRIVACY_TEXT, "This app sends nothing to the internet: it only answers programs in this computer that have the password. But what your agent reads may go to the servers of its company, under its terms. While it is on, a mark at the top reminds you, and it glows when something is read. The conversations are kept in this computer, apart from your notes.") \
+    X(AI_CONNECT, "Another way to connect: MCP") \
+    X(AI_CONNECT_HINT, "For programs that support local MCP servers. Once is enough, without a password, and both modes work.") \
     X(AI_COPY_COMMAND, "Copy the command") \
     X(AI_COMMAND_HINT, "For Claude Code: paste it in a terminal.") \
     X(AI_COPY_JSON, "Copy the configuration") \
     X(AI_JSON_HINT, "For Claude Desktop and others: add it to their file of MCP servers.") \
-    X(AI_TIP, "AI Mode is on: an assistant can see what you read") \
+    X(AI_TIP, "AI Mode is on: an agent can see what you read") \
     X(AI_TIP_WITH, "{0} is reading along") \
+    X(AI_LEVEL_OFF, "Off") \
+    X(AI_LEVEL_LOOK, "Look only") \
+    X(AI_LEVEL_PART, "Take part") \
+    X(AI_LOOK_TEXT, "Your agent sees what you read, and you talk in its own window. Hold Alt and drag over the page to show it a part.") \
+    X(AI_PART_TEXT, "As well as seeing it, your agent can highlight, leave notes, read aloud and answer you here, on the page. Select a text, or hold Alt and drag over a part, and ask.") \
+    X(AI_PROMPT, "Give this to your agent") \
+    X(AI_PROMPT_HINT, "Copy it and paste it in the chat of your agent: it says all that it needs to know. It works with any that can use a terminal in this computer.") \
+    X(AI_COPY_PROMPT, "Copy the prompt") \
+    X(AI_NO_PORT, "The internal server is starting, or no port is free.") \
+    X(AI_RENEW, "New password") \
+    X(AI_RENEW_TEXT, "The agents that are connected with this one will no longer be able to enter. You will have to give them the new prompt.") \
+    X(AI_RENEWED, "The password is a new one") \
+    X(AI_PROMPT_LOOK, "Keep me company while I read. I am using R\xC4\xAB" "d\xC4\x81, a document reader that lets you see what I have in front of me.\n\nAddress: {0}\nPassword: {1}\n\nBefore anything else, make a GET request to that address with these two headers:\nAuthorization: Bearer {1}\nAgent: your name\n\nThe answer explains what is expected of you, how to look and what I am reading now. From then on, look again before answering each of my questions, because I will have moved, and answer me in this chat.\n\nIt is a server inside my own computer: use a tool that can make HTTP requests there, such as curl in a terminal. Do not send the password anywhere else.") \
+    X(AI_PROMPT_PART, "Keep me company while I read, and take part. I am using R\xC4\xAB" "d\xC4\x81, a document reader where you can see what I have in front of me, highlight, leave notes and answer me on the page itself.\n\nAddress: {0}\nPassword: {1}\n\nBefore anything else, make a GET request to that address with these two headers:\nAuthorization: Bearer {1}\nAgent: your name\n\nThe answer explains what is expected of you, all that you can do and what I am reading now. Then stay listening: call `listen` again and again, answer each question there with `reply`, on the page and not in this chat, and listen again. Go on like that, without asking me whether to continue, until I tell you to stop.\n\nIt is a server inside my own computer: use a tool that can make HTTP requests there, such as curl in a terminal. Do not send the password anywhere else.") \
+    X(AI_ALLOW, "What you let it do") \
+    X(AI_FIRST, "Speak first") \
+    X(AI_FIRST_HINT, "It may leave a note when it thinks that something deserves it. Otherwise it is asked to wait for your questions.") \
+    X(AI_TURN, "Take you to a place") \
+    X(AI_TURN_HINT, "You can always go back with the button of the lower bar.") \
+    X(AI_VOICE, "Read aloud") \
+    X(AI_VOICE_HINT, "With the voice of Windows. Escape makes it stop.") \
+    X(AI_NOTES, "Your notes") \
+    X(AI_NOTES_HINT, "What you have highlighted, written and bookmarked in the open document.") \
+    X(AI_LIBRARY, "Your library") \
+    X(AI_AGENT, "Agent") \
+    X(AI_YOU, "You") \
+    X(AI_ASK, "Ask") \
+    X(AI_ASK_THIS, "Ask about this") \
+    X(AI_ASK_REGION, "Ask about a part of the page") \
+    X(AI_SHOW_REGION, "Show a part of the page to your agent") \
+    X(AI_ASK_PAGE, "Ask about this page") \
+    X(AI_FRAMED, "Your agent can see it: ask in its chat") \
+    X(AI_ASK_HINT, "Ask your agent") \
+    X(AI_ANSWER_HINT, "Answer") \
+    X(AI_SEND, "Send") \
+    X(AI_EXPLAIN, "Explain this to me") \
+    X(AI_SUMMARIZE, "Summarize it") \
+    X(AI_TRANSLATE, "Translate it") \
+    X(AI_EXAMPLE, "Give me an example") \
+    X(AI_STATE_LISTENING, "Listening") \
+    X(AI_STATE_THINKING, "Working on it") \
+    X(AI_STATE_AWAY, "Not listening: it will see this when it returns") \
+    X(AI_STATE_NONE, "No agent has connected yet") \
+    X(AI_STATE_OFF, "Agents cannot take part now") \
+    X(AI_WROTE, "{0} has written in this document") \
+    X(AI_WROTE_PAGE, "{0} has written on page {1}") \
+    X(AI_SEE, "See") \
+    X(AI_SPEAKING, "Your agent is reading aloud") \
+    X(AI_KEEP, "Keep it as a highlight of mine") \
+    X(AI_KEPT, "It is now among your highlights") \
+    X(AI_REMOVED, "Conversation removed") \
+    X(AI_TALKS, "Conversations with your agent") \
+    X(AI_TALKS_NONE, "No conversations") \
+    X(AI_TALKS_HINT, "Select a text and press the star, or hold Alt and drag over a part of the page. What your agent marks will be here too.") \
+    X(AI_REGION, "A part of the page") \
+    X(AI_PAGE, "The page") \
+    X(AI_CLEAR, "Remove what agents have marked") \
+    X(AI_CLEAR_TEXT, "In this document. The conversations where you have written stay, and so do your own notes. It cannot be undone.") \
     X(ABOUT, "About")                                                                   \
     X(ABOUT_TEXT, "R\xC4\xAB" "d\xC4\x81 {0}. Free software under the MIT licence.")
 

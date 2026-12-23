@@ -1,146 +1,72 @@
-/* The side of the app: a thread waits at the pipe, and another one attends each question. */
+/* AI Mode on and off, and the pipe of `--mcp`: a thread waits at it, and another
+ * one attends each question. */
 #include "ai/ai.h"
 #include "ai/pipe.h"
-#include "ai/share.h"
-#include "core/jobs.h"
+#include "ai/serve.h"
+#include "ai/talk.h"
+#include "core/i18n.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/settings.h"
-#include "platform/window.h"
 #include "ui/ui.h"
 
+#include <ntsecapi.h>
 #include <objbase.h>
 #include <sddl.h>
+#include <stdio.h>
 
 #define AT_ONCE 8
 
-static volatile LONG on, running, attending;
-static char guest[80];
-static double guest_at = -100;
+static volatile LONG on, running, attending, pass;
+static char password[40];
 
 int ai_on(void) { return on != 0; }
-
-const char *ai_guest(int *busy) {
-    *busy = *guest && ui.time - guest_at < 2.5;
-    return *guest ? guest : NULL;
-}
+AiLevel ai_level(void) { return (AiLevel)on; }
+const char *ai_password(void) { return password; }
+long ai_pass(void) { return pass; }
 
 /* ---- a question ---- */
 
-typedef struct Question { Share s; HANDLE done; volatile LONG refs; } Question;
+static int there(void *pipe) { return PeekNamedPipe(pipe, NULL, 0, NULL, NULL, NULL) != 0; }
 
-static void question_free(Question *q) {
-    if (InterlockedDecrement(&q->refs)) return;
-    if (q->s.doc) document_release_later(q->s.doc);
-    k_buf_free(&q->s.text);
-    k_free(q->s.image);
-    CloseHandle(q->done);
-    k_free(q);
+/* Reading and writing in a pipe wait for the other side: this cuts them. */
+static void CALLBACK too_long(void *thread, BOOLEAN fired) { (void)fired, CancelSynchronousIo(thread); }
+
+static HANDLE limit(HANDLE thread, DWORD ms) {
+    HANDLE t = NULL;
+    CreateTimerQueueTimer(&t, NULL, too_long, thread, ms, 200, WT_EXECUTEDEFAULT);
+    return t;
 }
 
-static void on_ui(void *arg) {
-    Question *q = arg;
-    if (strcmp(guest, q->s.client)) app_log("AI Mode: %s is asking", q->s.client);
-    k_strlcpy(guest, q->s.client, sizeof(guest));
-    guest_at = ui.time;
-    share_answer(&q->s);
-    ui_redraw();
-    SetEvent(q->done);
-    question_free(q);
+static void limit_end(HANDLE t) {
+    if (t) DeleteTimerQueueTimer(NULL, t, INVALID_HANDLE_VALUE);
 }
 
-/* 2 = something is new, 1 = the time went by */
-static int wait_change(const KJson *args) {
-    long since = (long)k_json_num(args, "since", (double)share_moment());
-    double seconds = K_CLAMP(k_json_num(args, "seconds", 20), 1, 25);
-    ULONGLONG end = GetTickCount64() + (ULONGLONG)(seconds * 1000);
-    while (on && share_moment() == since && GetTickCount64() < end) Sleep(100);
-    return share_moment() == since ? 1 : 2;
-}
-
-static void base64(KBuf *b, const u8 *p, size_t n) {
-    static const char set[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    k_buf_reserve(b, n / 3 * 4 + 8);
-    for (size_t i = 0; i < n; i += 3) {
-        u32 v = (u32)p[i] << 16 | (i + 1 < n ? (u32)p[i + 1] << 8 : 0) | (i + 2 < n ? p[i + 2] : 0);
-        char c[4] = {set[v >> 18], set[v >> 12 & 63], i + 1 < n ? set[v >> 6 & 63] : '=', i + 2 < n ? set[v & 63] : '='};
-        k_buf_append(b, c, 4);
-    }
-}
-
-static void reply(KBuf *b, const char *text, int error, const u8 *image, size_t n, int jpeg) {
-    k_buf_fmt(b, "{\"isError\":%s,\"content\":[{\"type\":\"text\",\"text\":", error ? "true" : "false");
-    k_json_quote(b, text);
-    k_buf_str(b, "}");
-    if (image) {
-        k_buf_fmt(b, ",{\"type\":\"image\",\"mimeType\":\"image/%s\",\"data\":\"", jpeg ? "jpeg" : "png");
-        base64(b, image, n);
-        k_buf_str(b, "\"}");
-    }
-    k_buf_str(b, "]}");
-}
-
-static void send_share(KBuf *out, Share *s) { reply(out, k_buf_cstr(&s->text), s->error, s->image, s->nimage, s->jpeg); }
-
-static void send_error(KBuf *out, const char *code, const char *message) {
-    Share s;
-    memset(&s, 0, sizeof(s));
-    share_refuse(&s, code, message);
-    send_share(out, &s);
-    k_buf_free(&s.text);
-}
-
-#define TRIES 40
-
-static void attend(const char *line, size_t n, KBuf *out) {
-    KArena a = {0};
-    const KJson *j = k_json_parse(&a, line, n), *params = k_json_get(k_json_get(j, "call"), "params"), *args = k_json_get(params, "arguments");
-    const char *tool = k_json_str(params, "name", "");
-    int answered = 0, waited = 0;
-    Share check;
-    memset(&check, 0, sizeof(check));
-    check.tool = tool, check.args = args;
-    if (!share_check(&check)) {
-        send_share(out, &check);
-        k_buf_free(&check.text);
-        k_arena_free(&a);
-        return;
-    }
-    if (!strcmp(tool, "wait_for_change")) waited = wait_change(args);
-    for (int i = 0; i < TRIES && on && !answered; i++) { /* the text of a page may take a moment to be read */
-        Question *q = k_alloc(sizeof(*q));
-        memset(q, 0, sizeof(*q));
-        q->refs = 2;
-        q->done = CreateEventW(NULL, TRUE, FALSE, NULL);
-        q->s.tool = tool, q->s.args = args, q->s.waited = waited, q->s.last = i == TRIES - 1;
-        k_strlcpy(q->s.client, k_json_str(j, "client", "?"), sizeof(q->s.client));
-        ui_post(on_ui, q);
-        while (WaitForSingleObject(q->done, 10000) != WAIT_OBJECT_0) {} /* it points to `a`, which has to stay */
-        answered = !q->s.again || q->s.last;
-        if (answered) {
-            share_finish(&q->s);
-            send_share(out, &q->s);
-        }
-        question_free(q);
-        if (!answered) Sleep(70);
-    }
-    if (!answered) send_error(out, "unavailable", "The person has just turned AI Mode off. Do not insist: tell them that you can no longer see what they read.");
-    k_arena_free(&a);
-}
 static DWORD WINAPI visitor(void *arg) {
-    HANDLE h = arg;
+    HANDLE h = arg, me = OpenThread(THREAD_TERMINATE, FALSE, GetCurrentThreadId());
     size_t n;
     CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    HANDLE t = limit(me, 10000);
     char *line = pipe_read(h, &n);
+    limit_end(t);
     if (line) {
         KBuf b = {0};
-        attend(line, n, &b);
+        KArena a = {0};
+        Share s;
+        const KJson *j = k_json_parse(&a, line, n), *params = k_json_get(k_json_get(j, "call"), "params");
+        serve(&s, k_json_str(j, "client", "?"), k_json_str(params, "name", ""), k_json_get(params, "arguments"), there, h);
+        mcp_result(&b, &s);
+        serve_free(&s);
+        t = limit(me, 30000);
         if (pipe_write(h, b.data, b.len)) FlushFileBuffers(h);
+        limit_end(t);
         k_buf_free(&b);
+        k_arena_free(&a);
         k_free(line);
     }
     DisconnectNamedPipe(h);
     CloseHandle(h);
+    if (me) CloseHandle(me);
     CoUninitialize();
     InterlockedDecrement(&attending);
     return 0;
@@ -191,7 +117,10 @@ end:
     return 0;
 }
 
-static void open_door(void) {
+static void open_doors(void) {
+    if (!*password) k_strlcpy(password, setting("ai.password", ""), sizeof(password));
+    if (strlen(password) < 20) ai_new_password();
+    if (*password) http_start();
     if (InterlockedExchange(&running, 1)) return;
     HANDLE t = CreateThread(NULL, 0, door, NULL, 0, NULL);
     if (t) CloseHandle(t);
@@ -200,21 +129,25 @@ static void open_door(void) {
 }
 
 void ai_start(void) {
-    if (setting_num("ai.on", 0) == 0) return;
-    InterlockedExchange(&on, 1);
-    open_door();
+    int level = K_CLAMP((int)setting_num("ai.on", 0), AI_OFF, AI_PART);
+    if (!level) return;
+    InterlockedExchange(&on, level);
+    open_doors();
 }
 
-void ai_set(int value) {
-    if (ai_on() == !!value) return;
-    setting_set_num("ai.on", value != 0);
-    InterlockedExchange(&on, value != 0);
-    *guest = 0;
-    if (value) {
-        open_door();
+void ai_set(AiLevel level) {
+    int was = (int)on;
+    if (was == (int)level) return;
+    setting_set_num("ai.on", level);
+    InterlockedExchange(&on, (LONG)level);
+    if ((int)level < was) InterlockedIncrement(&pass);
+    if (level && was) return; /* only what it can do has changed */
+    if (level) {
+        open_doors();
         return;
     }
     app_log("AI Mode: off");
+    http_stop();
     wchar_t name[120]; /* somebody has to knock for the thread to see it */
     pipe_name(name, K_COUNT(name));
     HANDLE h = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
@@ -223,10 +156,41 @@ void ai_set(int value) {
 
 void ai_step(void) {
     int busy;
+    talk_step();
     if (!on) return;
     share_track();
     ai_guest(&busy);
     if (busy) ui.animating = 1;
+}
+
+/* ---- how to come in ---- */
+
+/* Twenty letters and digits that cannot be mistaken for each other: 5 bits each. */
+void ai_new_password(void) {
+    static const char set[] = "abcdefghjkmnpqrstuvwxyz23456789A";
+    u8 r[20];
+    char s[sizeof(password)];
+    int n = 0;
+    if (!RtlGenRandom(r, sizeof(r))) return;
+    for (int i = 0; i < K_COUNT(r); i++) {
+        if (i && i % 5 == 0) s[n++] = '-';
+        s[n++] = set[r[i] & 31];
+    }
+    s[n] = 0;
+    memcpy(password, s, sizeof(password));
+    InterlockedIncrement(&pass);
+    setting_set("ai.password", password);
+}
+
+void ai_address(char *out, size_t n) {
+    *out = 0;
+    if (http_port()) snprintf(out, n, "http://127.0.0.1:%d", http_port());
+}
+
+void ai_prompt(KBuf *out) {
+    char address[60], s[4000];
+    ai_address(address, sizeof(address));
+    k_buf_str(out, tr_fill(s, sizeof(s), on == AI_PART ? T(AI_PROMPT_PART) : T(AI_PROMPT_LOOK), address, password));
 }
 
 void ai_connection(KBuf *out, int json) {

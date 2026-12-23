@@ -39,7 +39,7 @@ typedef struct OutlineItem {
 } OutlineItem;
 
 typedef enum { FIT_NONE, FIT_WIDTH, FIT_PAGE } FitMode;
-typedef enum { PANEL_CONTENTS, PANEL_MARKS, PANEL_HIGHLIGHTS, PANEL_EXTENSION } PanelTab;
+typedef enum { PANEL_CONTENTS, PANEL_MARKS, PANEL_HIGHLIGHTS, PANEL_TALKS, PANEL_EXTENSION } PanelTab;
 
 typedef struct Reader {
     Document *doc;
@@ -155,9 +155,10 @@ void reader_toolbar_draw(R r);
 void reader_find_draw(R r);
 void reader_find_show(int hit);
 void reader_read_aloud(int on);
+void reader_say(const char *text); /* instead of what was being read */
 void reader_chip_draw(R r, float show); /* reader_chip.c */
 void reader_overlay_set(int i, R r);
-#define READER_HOLES 5
+#define READER_HOLES 6
 R reader_overlay_hole(int i); /* floating bars, so that the page ignores clicks there */
 
 /* reader_input.c */
@@ -180,6 +181,10 @@ void reader_select_all(void);
 void reader_copy(void);
 int reader_highlight_at(TextPos p); /* index, -1 */
 void reader_highlight(int color); /* the selection; -1 = as the last one */
+void reader_highlight_keep(const Highlight *h); /* takes its texts */
+int reader_selection_spot(Highlight *out);     /* place and text; 0 = nothing there */
+int reader_spot_draw(Highlight *h, u32 color, R *last); /* 0 = not on the screen */
+int reader_spot_has(Highlight *h, TextPos p);
 void reader_highlight_remove(int i); /* with a chance to regret it */
 void reader_bookmark_toggle(void);
 void reader_bookmark_remove(int i);

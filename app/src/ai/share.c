@@ -1,11 +1,16 @@
 /* What is on the screen, told in JSON; and the text of the document. UI thread,
  * but for share_finish. */
-#include "ai/share.h"
+#include "ai/ai.h"
+#include "ai/talk.h"
+#include "ai/tell.h"
 
 #include "addons/formats.h"
 #include "core/paths.h"
+#include "core/settings.h"
+#include "platform/speech.h"
 #include "platform/window.h"
 #include "views/reader_state.h"
+#include "views/reader_talk.h"
 #include "views/views.h"
 
 #include <math.h>
@@ -32,7 +37,7 @@ static const Leaf *leaf_under(float x, float y) {
     return r_has(reader_leaf_rect(l), x, y) ? l : NULL;
 }
 
-static int reading(void) { return app_view() == VIEW_READER && rd.doc && rd.n > 0; }
+int share_reading(void) { return app_view() == VIEW_READER && rd.doc && rd.n > 0; }
 
 void share_track(void) {
     static u64 last;
@@ -40,11 +45,11 @@ void share_track(void) {
     static LONG epoch;
     static ULONGLONG scrolled_at;
     static double scroll, settled;
-    struct { TextPos a, b; double scroll; int view, selected, library; u32 serial; } now;
+    struct { TextPos a, b; double scroll; int view, selected, library; u32 serial, region; } now;
     memset(&now, 0, sizeof(now)); /* it is compared whole */
     now.view = app_view();
     now.serial = rd.serial;
-    if (reading()) {
+    if (share_reading()) {
         if (fabs(rd.scroll - scroll) > 0.5) scroll = rd.scroll, scrolled_at = GetTickCount64();
         if (scroll != settled) {
             if (GetTickCount64() - scrolled_at > REST) settled = scroll;
@@ -53,6 +58,7 @@ void share_track(void) {
         now.scroll = settled;
         if (rd.has_selection && !rd.selecting) now.selected = 1, now.a = rd.sel_a, now.b = rd.sel_b;
     }
+    now.region = reader_region_no();
     if (now.view == VIEW_LIBRARY) now.library = share_library_state();
     u64 h = k_hash(&now, sizeof(now), 0);
     if (h != last) last = h, InterlockedIncrement(&moment);
@@ -62,7 +68,7 @@ void share_track(void) {
     finger.here = 0;
     if (ui.mx >= 0) {
         mouse_x = ui.mx, mouse_y = ui.my;
-        int over = !ui.blocked && reading() && r_has(rd.view, ui.mx, ui.my);
+        int over = !ui.blocked && share_reading() && r_has(rd.view, ui.mx, ui.my);
         for (int i = 0; i < READER_HOLES && over; i++) over = !r_has(reader_overlay_hole(i), ui.mx, ui.my);
         const Leaf *l = over ? leaf_under(ui.mx, ui.my) : NULL;
         if (l) { /* also when the page moves under a mouse that does not */
@@ -76,7 +82,8 @@ void share_track(void) {
                 finger.told = 0;
             }
         }
-    }    if (!finger.told && finger.page >= 0) {
+    }
+    if (!finger.told && finger.page >= 0) {
         if (GetTickCount64() - finger.at > REST) finger.told = 1, InterlockedIncrement(&moment);
         else ui.animating = 1;
     }
@@ -86,7 +93,7 @@ void share_track(void) {
 
 /* The text of a page, or NULL and another try later. Pages that were not on the
  * screen yet are not prepared, and that is only done while they are seen. */
-static const PageText *text_of(Share *s, int page) {
+const PageText *share_text_of(Share *s, int page) {
     const PageText *t = page >= 0 && page < rd.n && reader_ready(page) ? pagetext_get(rd.doc, page) : NULL;
     if (!t) s->again = 1;
     return t;
@@ -151,7 +158,7 @@ static void visible(Share *s, KBuf *b) {
     for (int r = reader_row_at(rd.scroll); r <= reader_last_row() && r < rd.nrows; r++)
         for (int k = 0; k < rd.rows[r].n; k++) {
             const Leaf *l = &rd.leaves[rd.rows[r].first + k];
-            const PageText *t = text_of(s, l->page);
+            const PageText *t = share_text_of(s, l->page);
             if (!t) return;
             R p = reader_page_rect(l), lr = reader_leaf_rect(l);
             float top = K_MAX(rd.view.y, lr.y), bottom = K_MIN(rd.view.y + rd.view.h, lr.y + lr.h);
@@ -185,20 +192,6 @@ void share_quote(KBuf *b, const char *s) {
     k_buf_byte(b, '"');
 }
 
-static void key(KBuf *b, const char *name) { k_buf_fmt(b, "%s\"%s\": ", b->len && b->data[b->len - 1] != '{' ? ", " : "", name); }
-
-/* Every field is always there: null is that there is none. */
-static void text(KBuf *b, const char *name, const char *value) {
-    key(b, name);
-    if (value && *value) share_quote(b, value);
-    else k_buf_str(b, "null");
-}
-
-static void whole(KBuf *b, const char *name, long v) { key(b, name), k_buf_fmt(b, "%ld", v); }
-static void tenths(KBuf *b, const char *name, double v) { key(b, name), k_buf_fmt(b, "%.1f", v); }
-static void yes(KBuf *b, const char *name, int v) { key(b, name), k_buf_str(b, v ? "true" : "false"); }
-static void nothing(KBuf *b, const char *name) { key(b, name), k_buf_str(b, "null"); }
-
 /* Up to where to cut, without breaking a character. */
 static size_t cut_at(const char *s, size_t n, size_t most) {
     if (n <= most) return n;
@@ -219,7 +212,7 @@ static void taken(KBuf *b, const char *name, const char *name_cut, KBuf *c, size
 /* Whether that height of a page is inside the window now. */
 static int in_sight(int page, float y) {
     double at = reader_locate(page, y) - rd.scroll;
-    return reading() && at >= 0 && at <= (double)rd.view.h;
+    return share_reading() && at >= 0 && at <= (double)rd.view.h;
 }
 
 static void selection(Share *s, KBuf *b) {
@@ -237,7 +230,7 @@ static void selection(Share *s, KBuf *b) {
     k_buf_str(&c, chosen);
     k_free(chosen);
     taken(b, "text", "text_cut", &c, SEEN);
-    const PageText *t = text_of(s, a.page);
+    const PageText *t = share_text_of(s, a.page);
     int seen = 0;
     if (t && t->n && a.run < t->n) {
         int from, to, from2, to2;
@@ -273,7 +266,7 @@ static void pointer(Share *s, KBuf *b) {
     yes(b, "in_sight", in_sight(finger.page, finger.y));
     yes(b, "mouse_is_there_now", finger.here);
     whole(b, "seconds_since_moved", (long)((GetTickCount64() - finger.at) / 1000));
-    const PageText *t = text_of(s, finger.page);
+    const PageText *t = share_text_of(s, finger.page);
     if (t && t->n) {
         TextPos p = pagetext_hit(t, finger.x, finger.y, &exact), a, z;
         if (exact) {
@@ -286,6 +279,38 @@ static void pointer(Share *s, KBuf *b) {
     yes(b, "on_text", exact);
     taken(b, "word", NULL, &w, 200);
     taken(b, "paragraph", "paragraph_cut", &c, SEEN);
+    k_buf_byte(b, '}');
+}
+
+void share_area(KBuf *b, float x, float y, float w, float h, float page_w, float page_h) {
+    k_buf_fmt(b, "[%.1f, %.1f, %.1f, %.1f]", percent(x, page_w), percent(y, page_h), percent(w, page_w), percent(h, page_h));
+}
+
+/* The runs with their middle inside. */
+static void inside(const PageText *t, float x, float y, float w, float h, KBuf *out) {
+    int from = -1;
+    for (int i = 0; i <= t->n; i++) {
+        const TextRun *r = i < t->n ? &t->runs[i] : NULL;
+        int in = r && r_has(r_make(x, y, w, h), r->x + r->w / 2, r->y + r->h / 2);
+        if (in && from < 0) from = i;
+        if (in || from < 0) continue;
+        if (out->len && out->data[out->len - 1] != '\n') k_buf_byte(out, '\n');
+        add_text(out, t, from, i - 1);
+        from = -1;
+    }
+}
+
+void share_region(Share *s, KBuf *b, int page, float x, float y, float w, float h) {
+    const Page *g = &rd.pages[K_CLAMP(page, 0, rd.n - 1)];
+    const PageText *t = share_text_of(s, page);
+    KBuf c = {0};
+    k_buf_byte(b, '{');
+    whole(b, "page", page + 1);
+    key(b, "area");
+    share_area(b, x, y, w, h, g->w, g->h);
+    if (t) inside(t, x, y, w, h, &c);
+    taken(b, "text", "text_cut", &c, SEEN);
+    yes(b, "in_sight", in_sight(page, y + h / 2));
     k_buf_byte(b, '}');
 }
 
@@ -328,7 +353,7 @@ static void on_screen(Share *s, KBuf *b) {
     for (int r = reader_row_at(rd.scroll); r <= reader_last_row() && r < rd.nrows; r++)
         for (int k = 0; k < rd.rows[r].n; k++) {
             int p = rd.leaves[rd.rows[r].first + k].page;
-            const PageText *t = text_of(s, p);
+            const PageText *t = share_text_of(s, p);
             from = from ? K_MIN(from, p + 1) : p + 1, to = K_MAX(to, p + 1);
             all &= t != NULL, some |= t && t->n;
         }
@@ -339,26 +364,50 @@ static void on_screen(Share *s, KBuf *b) {
     text(b, "text_status", some ? "available" : all ? "none" : "loading");
     if (all) visible(s, &c);
     taken(b, "visible_text", "visible_text_cut", &c, SEEN);
+    int framed;
+    R q;
+    if (reader_region(&framed, &q)) key(b, "region"), share_region(s, b, framed, q.x, q.y, q.w, q.h);
+    else nothing(b, "region");
     selection(s, b);
     pointer(s, b);
     k_buf_byte(b, '}');
 }
 
-static void look(Share *s) {
+static void allows(KBuf *b) {
+    int waiting = 0, part = ai_level() == AI_PART;
+    key(b, "person_allows");
+    k_buf_byte(b, '{');
+    yes(b, "notes", setting_num("ai.notes", 1) != 0);
+    yes(b, "library", setting_num("ai.library", 1) != 0);
+    yes(b, "speak_first", part && setting_num("ai.first", 1) != 0);
+    yes(b, "go_to", part && setting_num("ai.turn", 1) != 0);
+    yes(b, "speak", part && setting_num("ai.voice", 1) != 0);
+    k_buf_byte(b, '}');
+    if (!part) {
+        nothing(b, "questions_waiting");
+        return;
+    }
+    for (int i = 0; i < talk_count(); i++) waiting += talk_waiting(talk_at(i)) != NULL;
+    whole(b, "questions_waiting", waiting);
+}
+
+void share_look(Share *s, KBuf *b) {
     static const char *const names[] = {"library", "reader", "addons", "settings", "file_browser", "extension", "book_details"};
-    KBuf *b = &s->text;
     k_buf_byte(b, '{');
     whole(b, "moment", moment);
-    if (s->waited) yes(b, "changed", s->waited == 2);
+    if (s->waited && strcmp(s->tool, "listen")) yes(b, "changed", s->waited == 2);
+    text(b, "mode", ai_level() == AI_PART ? "take_part" : "look");
     text(b, "view", names[app_view()]);
     yes(b, "window_minimized", IsIconic(window_handle()));
     text(b, "document_status", !reader_active() ? "none" : rd.doc && rd.n ? "open" : rd.opening ? "opening" : "failed");
     document(b);
-    if (reading()) on_screen(s, b);
+    if (share_reading()) on_screen(s, b);
     else nothing(b, "reading");
     key(b, "library");
-    if (app_view() == VIEW_LIBRARY) share_library_look(b);
+    if (app_view() == VIEW_LIBRARY && setting_num("ai.library", 1)) share_library_look(b);
     else k_buf_str(b, "null");
+    yes(b, "reading_aloud", speech_talking());
+    allows(b);
     k_buf_byte(b, '}');
 }
 
@@ -375,11 +424,13 @@ void share_refuse(Share *s, const char *code, const char *message) {
     s->part_of = 0;
 }
 
-static void still_loading(Share *s) { share_refuse(s, "still_loading", "The page is still being prepared. Call the same tool again in a second or two."); }
+void share_loading(Share *s) { share_refuse(s, "still_loading", "The page is still being prepared. Call the same tool again in a second or two."); }
 static void no_pointer(Share *s) { share_refuse(s, "no_pointer", "The mouse has not been on the page since the document was opened or laid out. Ask the person to place it on what they mean, or call `see` with what=screen."); }
 
+static void no_region(Share *s) { share_refuse(s, "no_region", "The person has not framed any part of the page. They do it holding Alt and dragging, or with the button of the lower bar."); }
+
 /* The page that was asked for, from 0; -1 if there is no such one. */
-static int page_of(Share *s) {
+int share_page(Share *s) {
     double p = k_json_num(s->args, "page", 0);
     if (p == 0) return rd.page;
     if (p <= rd.n) return (int)p - 1;
@@ -389,7 +440,7 @@ static int page_of(Share *s) {
     return -1;
 }
 
-static void hold(Share *s, Later what, int page) {
+void share_hold(Share *s, Later what, int page) {
     s->later = what;
     s->page = page;
     s->doc = rd.doc;
@@ -400,9 +451,28 @@ static void hold(Share *s, Later what, int page) {
 
 static void read_text(Share *s) {
     const char *what = k_json_str(s->args, "what", "page");
+    if (!strcmp(what, "document")) {
+        int page = k_json_num(s->args, "page", 0) == 0 ? 0 : share_page(s);
+        if (page >= 0) share_hold(s, LATER_DOCUMENT, page);
+        return;
+    }
+    if (!strcmp(what, "region")) {
+        int page;
+        R q;
+        if (!reader_region(&page, &q)) {
+            no_region(s);
+            return;
+        }
+        const PageText *t = share_text_of(s, page);
+        if (t) inside(t, q.x, q.y, q.w, q.h, &s->text);
+        s->part_of = page + 1;
+        if (!t) share_loading(s);
+        else if (!s->text.len) share_refuse(s, "no_text", "There is no text in what they framed. Call `see` with what=region.");
+        return;
+    }
     if (!strcmp(what, "page")) {
-        int page = page_of(s);
-        if (page >= 0) hold(s, LATER_TEXT, page), s->part_of = page + 1;
+        int page = share_page(s);
+        if (page >= 0) share_hold(s, LATER_TEXT, page), s->part_of = page + 1;
         return;
     }
     if (!strcmp(what, "selection")) {
@@ -412,13 +482,13 @@ static void read_text(Share *s) {
         else share_refuse(s, "nothing_selected", "No text is selected in the document. If the person says that they mean something, use what=paragraph for what the mouse points at.");
         k_free(t);
     } else if (!strcmp(what, "visible")) {
-        if (!reading()) {
+        if (!share_reading()) {
             share_refuse(s, "not_reading", "A document is open, but the person is in another view of the app, so none of it is visible. Use what=page.");
             return;
         }
         visible(s, &s->text);
         s->part_of = PART_NO_PAGE;
-        if (s->again) still_loading(s);
+        if (s->again) share_loading(s);
         else if (!s->text.len) share_refuse(s, "no_text", "What is visible has no text: it is a scanned page or a picture. Call `see` with what=screen.");
     } else {
         int from, to;
@@ -426,9 +496,9 @@ static void read_text(Share *s) {
             no_pointer(s);
             return;
         }
-        const PageText *t = text_of(s, finger.page);
+        const PageText *t = share_text_of(s, finger.page);
         if (!t) {
-            still_loading(s);
+            share_loading(s);
         } else if (!t->n) {
             share_refuse(s, "no_text", "The page under the mouse has no text: it is a scanned page or a picture. Call `see` with what=pointer.");
         } else {
@@ -442,6 +512,11 @@ static void read_text(Share *s) {
 static void see(Share *s) {
     s->view = k_json_str(s->args, "what", "pointer");
     if (!strcmp(s->view, "screen")) {
+        ViewId v = app_view();
+        if (((v == VIEW_LIBRARY || v == VIEW_BOOK) && !setting_num("ai.library", 1)) || (v == VIEW_EXTENSION && !setting_num("ai.notes", 1))) {
+            share_refuse(s, "not_allowed", "What is on the screen now is something that the person has chosen not to share. `see` with what=page still works if a document is open.");
+            return;
+        }
         if (IsIconic(window_handle())) {
             share_refuse(s, "window_minimized", "The window is minimized, so there is no screen to see. `see` with what=page and `read_text` still work if a document is open.");
             return;
@@ -454,9 +529,25 @@ static void see(Share *s) {
         share_refuse(s, "no_document", "No document is open. `see` with what=screen shows the window.");
         return;
     }
-    int page = finger.page;
-    if (!strcmp(s->view, "page")) {
-        page = page_of(s);
+    int page = finger.page, id = (int)k_json_num(s->args, "conversation", 0), framed = !strcmp(s->view, "region");
+    R q = {0, 0, 0, 0};
+    if (framed) {
+        Talk *t = id ? talk_find(id) : NULL;
+        if (id && !t) {
+            share_refuse(s, "no_such_conversation", "The open document has no conversation with that number.");
+            return;
+        }
+        if (t && t->kind != TALK_REGION) {
+            share_refuse(s, "no_region", "That conversation is about a text or a page, not about a region. Use what=page with its page.");
+            return;
+        }
+        if (t ? !reader_talk_region(t, &page, &q) : !reader_region(&page, &q)) {
+            if (t) s->again = 1, reader_prepare(K_CLAMP(t->at.page, 0, rd.n - 1)), share_loading(s);
+            else no_region(s);
+            return;
+        }
+    } else if (!strcmp(s->view, "page")) {
+        page = share_page(s);
         if (page < 0) return;
         if (rd.reflow) {
             share_refuse(s, "page_is_chapter", "In this document a page is a whole chapter, too long for one picture. Use what=screen or what=pointer, or `read_text`.");
@@ -468,13 +559,18 @@ static void see(Share *s) {
     }
     const Page *p = &rd.pages[page];
     if (!p->prepared) {
+        reader_prepare(page);
         s->again = 1;
-        still_loading(s);
+        share_loading(s);
         return;
     }
-    hold(s, LATER_PAGE, page);
+    share_hold(s, LATER_PAGE, page);
     s->full_w = s->w = p->w, s->full_h = s->h = p->h;
-    if (page == finger.page) s->mark_x = finger.x, s->mark_y = finger.y;
+    if (page == finger.page && !framed) s->mark_x = finger.x, s->mark_y = finger.y;
+    if (framed) {
+        s->x = K_CLAMP(q.x - 6, 0, p->w), s->y = K_CLAMP(q.y - 6, 0, p->h);
+        s->w = K_MAX(K_MIN(q.x + q.w + 6, p->w) - s->x, 1), s->h = K_MAX(K_MIN(q.y + q.h + 6, p->h) - s->y, 1);
+    }
     if (!strcmp(s->view, "pointer")) {
         s->w = K_MIN(620 / rd.zoom, p->w);
         s->h = K_MIN(420 / rd.zoom, p->h);
@@ -517,29 +613,99 @@ static void contents(Share *s) {
 
 void share_answer(Share *s) {
     s->mark_x = s->mark_y = -1;
-    if (!strcmp(s->tool, "look") || !strcmp(s->tool, "wait_for_change")) look(s);
+    if ((!strcmp(s->tool, "library") && !setting_num("ai.library", 1)) || (!strcmp(s->tool, "notes") && !setting_num("ai.notes", 1))) {
+        share_refuse(s, "not_allowed", "The person has chosen not to share this. Do not insist; if you need it, tell them that it can be allowed in Settings > AI Mode.");
+        return;
+    }
+    if (share_part(s)) return;
+    if (!strcmp(s->tool, "look") || !strcmp(s->tool, "wait_for_change")) share_look(s, &s->text);
     else if (!strcmp(s->tool, "library")) share_library_list(s);
     else if (!strcmp(s->tool, "see")) see(s);
     else if (!rd.doc || !rd.n) share_refuse(s, "no_document", "No document is open. `look` tells what the person is doing instead, and `library` what they have.");
-    else if (!strcmp(s->tool, "read_text")) read_text(s);
+    else if (!strcmp(s->tool, "find")) {
+        int page = k_json_num(s->args, "page", 0) == 0 ? 0 : share_page(s);
+        if (page >= 0) share_hold(s, LATER_FIND, page);
+    } else if (!strcmp(s->tool, "read_text")) read_text(s);
     else contents(s);
 }
 
 /* ---- any thread ---- */
 
-/* All that can be passed. In a choice, `words` are separated by spaces. */
+int share_yes(const KJson *args, const char *name, int otherwise) {
+    const KJson *j = k_json_get(args, name);
+    return j && j->type == K_JSON_BOOL ? j->num != 0 : otherwise;
+}
+
+static int list_of(const KJson *a, KJsonType type, int least, int most) {
+    int n = 0;
+    if (a->type != K_JSON_ARRAY) return 0;
+    for (const KJson *e = a->child; e; e = e->next, n++)
+        if (e->type != type || (type == K_JSON_STRING && (!*e->str || strlen(e->str) > 120 || strchr(e->str, '|')))) return 0;
+    return n >= least && n <= most;
+}
+
+/* [left, top, width, height] inside the page */
+static int area_of(const KJson *a) {
+    double v[4];
+    int n = 0;
+    if (!list_of(a, K_JSON_NUMBER, 4, 4)) return 0;
+    for (const KJson *e = a->child; e; e = e->next) v[n++] = e->num;
+    return v[0] >= 0 && v[1] >= 0 && v[2] > 0 && v[3] > 0 && v[0] + v[2] <= 100.5 && v[1] + v[3] <= 100.5;
+}
+
+/* All that can be passed. In a choice, `words` are separated by spaces; "" is any
+ * text, "?" yes or no, "#" an area and "[" the answers to choose from. */
 static const struct { const char *tool, *name, *words; double least, most; } known[] = {
-    {"read_text", "what", " page visible paragraph selection ", 0, 0},
+    {"read_text", "what", " page document visible paragraph selection region ", 0, 0},
     {"read_text", "page", NULL, 1, 1e9},
     {"read_text", "offset", NULL, 0, 1e9},
-    {"see", "what", " pointer screen page ", 0, 0},
+    {"see", "what", " pointer region screen page ", 0, 0},
     {"see", "page", NULL, 1, 1e9},
+    {"see", "conversation", NULL, 1, 2e9},
+    {"find", "query", "", 0, 0},
+    {"find", "page", NULL, 1, 1e9},
+    {"notes", "offset", NULL, 0, 1e9},
+    {"conversations", "offset", NULL, 0, 1e9},
+    {"listen", "seconds", NULL, 1, 600},
+    {"listen", "changes", "?", 0, 0},
+    {"listen", "since", NULL, 0, 2e9},
+    {"reply", "conversation", NULL, 1, 2e9},
+    {"reply", "text", "", 0, 0},
+    {"reply", "options", "[", 0, 0},
+    {"reply", "aloud", "?", 0, 0},
+    {"reply", "replace", "?", 0, 0},
+    {"reply", "quote", "", 0, 0},
+    {"reply", "until", "", 0, 0},
+    {"reply", "which", NULL, 1, 1e6},
+    {"reply", "page", NULL, 1, 1e9},
+    {"mark", "quote", "", 0, 0},
+    {"mark", "until", "", 0, 0},
+    {"mark", "which", NULL, 1, 1e6},
+    {"mark", "page", NULL, 1, 1e9},
+    {"mark", "area", "#", 0, 0},
+    {"mark", "text", "", 0, 0},
+    {"mark", "color", " violet yellow green blue pink ", 0, 0},
+    {"mark", "options", "[", 0, 0},
+    {"mark", "aloud", "?", 0, 0},
+    {"remove", "conversation", NULL, 1, 2e9},
+    {"go_to", "quote", "", 0, 0},
+    {"go_to", "until", "", 0, 0},
+    {"go_to", "which", NULL, 1, 1e6},
+    {"go_to", "page", NULL, 1, 1e9},
+    {"go_to", "conversation", NULL, 1, 2e9},
+    {"speak", "text", "", 0, 0},
+    {"speak", "quote", "", 0, 0},
+    {"speak", "until", "", 0, 0},
+    {"speak", "which", NULL, 1, 1e6},
+    {"speak", "page", NULL, 1, 1e9},
+    {"speak", "stop", "?", 0, 0},
+    {"speak", "wait", "?", 0, 0},
     {"contents", "offset", NULL, 0, 1e9},
     {"library", "query", "", 0, 0},
     {"library", "offset", NULL, 0, 1e9},
     {"library", "limit", NULL, 1, 200},
     {"wait_for_change", "since", NULL, 0, 2e9},
-    {"wait_for_change", "seconds", NULL, 1, 25},
+    {"wait_for_change", "seconds", NULL, 1, 600},
 };
 
 int share_check(Share *s) {
@@ -554,6 +720,12 @@ int share_check(Share *s) {
         } else if (!known[k].words) {
             if (a->type == K_JSON_NUMBER && a->num >= known[k].least && a->num <= known[k].most && a->num == floor(a->num)) continue;
             snprintf(t, sizeof(t), "`%s` has to be a whole number from %.0f to %.0f, without quotes.", a->key, known[k].least, known[k].most);
+        } else if (strchr("?#[", *known[k].words) && *known[k].words) {
+            char c = *known[k].words;
+            if (c == '?' ? a->type == K_JSON_BOOL : c == '#' ? area_of(a) : list_of(a, K_JSON_STRING, 1, 4)) continue;
+            snprintf(t, sizeof(t), c == '?' ? "`%s` has to be true or false, without quotes."
+                     : c == '#' ? "`%s` has to be [left, top, width, height] in percent of the page, inside it: such as [10, 25.5, 80, 30]."
+                                : "`%s` has to be a list of 1 to 4 short texts, without the character |.", a->key);
         } else {
             char w[80];
             snprintf(w, sizeof(w), " %.70s ", a->type == K_JSON_STRING ? a->str : "?");
@@ -563,8 +735,23 @@ int share_check(Share *s) {
         share_refuse(s, "bad_argument", t);
         return 0;
     }
-    if (k_json_num(s->args, "page", 0) != 0 && strcmp(k_json_str(s->args, "what", strcmp(s->tool, "see") ? "page" : "pointer"), "page")) {
-        share_refuse(s, "bad_argument", "`page` only goes with what=page.");
+    int reads = !strcmp(s->tool, "read_text"), sees = !strcmp(s->tool, "see");
+    const char *what = k_json_str(s->args, "what", reads ? "page" : "pointer");
+    if (reads && !strcmp(what, "document")) {
+        if (k_json_num(s->args, "offset", 0) == 0) return 1;
+        share_refuse(s, "bad_argument", "what=document goes on with `page`, not with `offset`.");
+        return 0;
+    }
+    if (sees && k_json_get(s->args, "conversation") && strcmp(what, "region")) {
+        share_refuse(s, "bad_argument", "`conversation` only goes with what=region.");
+        return 0;
+    }
+    if ((k_json_get(s->args, "until") || k_json_get(s->args, "which")) && !*k_json_str(s->args, "quote", "")) {
+        share_refuse(s, "bad_argument", "`until` and `which` go with `quote`. Nothing was done.");
+        return 0;
+    }
+    if ((reads || sees) && k_json_num(s->args, "page", 0) != 0 && strcmp(what, "page")) {
+        share_refuse(s, "bad_argument", "`page` only goes with what=page or, in `read_text`, what=document.");
         return 0;
     }
     return 1;
@@ -619,7 +806,9 @@ static void caption(Share *s) {
 
 void share_finish(Share *s) {
     if (s->error) return;
-    if (s->later == LATER_TEXT) {
+    if (s->later == LATER_DOCUMENT) share_document(s);
+    else if (s->later == LATER_FIND) share_find(s);
+    else if (s->later == LATER_TEXT) {
         PageText *t = pagetext_load(s->doc, s->page, 0);
         if (t && t->n) add_text(&s->text, t, 0, t->n - 1);
         if (!s->text.len) share_refuse(s, "no_text", "That page has no text: it is blank, scanned or a picture. Call `see` with what=page and the same `page` to look at it.");

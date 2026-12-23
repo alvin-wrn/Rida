@@ -1,9 +1,11 @@
 /* Side panel: contents, bookmarks, highlights, and one tab per extension view. */
 #include "addons/extensions.h"
+#include "ai/ai.h"
 #include "core/i18n.h"
 #include "platform/shell.h"
 #include "ui/icon.h"
 #include "views/reader_state.h"
+#include "views/reader_talk.h"
 
 #include <stdio.h>
 
@@ -123,15 +125,17 @@ static void highlights(R r) {
 void reader_panel_draw(R r) {
     ExtView v[8];
     int n = extension_views(RIDA_VIEW_SIDEBAR, v, 8), shown = -1;
-    static const char *const icons[3] = {ICON_CONTENTS, ICON_BOOKMARK, ICON_HIGHLIGHT};
-    const char *names[3] = {T(CONTENTS), T(BOOKMARKS), T(HIGHLIGHTS)};
+    static const char *const icons[4] = {ICON_CONTENTS, ICON_BOOKMARK, ICON_HIGHLIGHT, ICON_COMPANION};
+    const char *names[4] = {T(CONTENTS), T(BOOKMARKS), T(HIGHLIGHTS), T(AI_TALKS)};
+    int own = ai_level() == AI_PART || talk_count() ? 4 : 3;
+    if (rd.tab == PANEL_TALKS && own < 4) rd.tab = PANEL_CONTENTS;
     ui_ground(r, theme.surface);
     for (int i = 0; i < n && rd.tab == PANEL_EXTENSION; i++)
         if (!strcmp(v[i].key, rd.panel)) shown = i;
     if (rd.tab == PANEL_EXTENSION && shown < 0) rd.tab = PANEL_CONTENTS; /* it was removed */
     R tabs = r_inset(r_top(&r, 52), 10, 8);
     PanelTab before = rd.tab;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < own; i++) {
         if (ui_icon_button(ui_id("panel.tab", i), r_left(&tabs, 36), icons[i], names[i], (int)rd.tab == i)) rd.tab = (PanelTab)i;
         r_left(&tabs, 4);
     }
@@ -146,5 +150,6 @@ void reader_panel_draw(R r) {
     if (shown >= 0 && before == PANEL_EXTENSION) extension_view_draw(v[shown], r);
     else if (rd.tab == PANEL_MARKS) bookmarks(r);
     else if (rd.tab == PANEL_HIGHLIGHTS) highlights(r);
+    else if (rd.tab == PANEL_TALKS) reader_talks_draw(r);
     else reader_contents_draw(r);
 }

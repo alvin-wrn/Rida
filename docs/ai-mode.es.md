@@ -1,60 +1,137 @@
 # AI Mode: leer en compañía
 
-Con el AI Mode activado, un asistente de IA puede ver lo que lees, para que hables
-con él de ello: *qué quiere decir este párrafo*, *mira esta parte de aquí*, *de qué
-iba este capítulo*. No controla tu equipo ni hace falta que copies nada.
-[English](ai-mode.md).
+Con el AI Mode activado, el agente de IA que ya usas lee contigo: *qué quiere decir
+este párrafo*, *mira esta figura*, *de qué iba este capítulo*. No hace falta que
+copies nada, y no controla tu equipo. [English](ai-mode.md).
+
+Hay dos modos, y está desactivado hasta que eliges uno:
+
+| Modo | Qué hace tu agente | Dónde habláis |
+|---|---|---|
+| **Solo mirar** | Ve lo que lees | En su propia ventana |
+| **Participar** | Además subraya, deja notas, lee en voz alta y te responde | En la página, junto al texto |
 
 ## Activarlo
 
-1. *Ajustes > AI Mode > Compartir lo que leo*.
-2. Conecta tu asistente, una sola vez, con uno de los dos botones de debajo.
+1. *Ajustes > AI Mode*, y elige *Solo mirar* o *Participar*.
+2. Pulsa *Copiar el prompt* y pégalo en el chat de tu agente. Lleva la dirección, la
+   contraseña y todo lo que el agente necesita para empezar.
 3. Abre un documento y pregunta.
 
-| Asistente | Cómo |
+Sirve cualquier agente que pueda usar una terminal, o hacer peticiones HTTP, **en
+este equipo**: Claude Code, Codex, Gemini CLI, un agente dentro de tu editor... Uno
+que solo vive en una página web o en el móvil no puede llegar a tu equipo.
+
+El prompt sirve también los días siguientes, hasta que pulses *Nueva contraseña*.
+Cada vez que quieras compañía, pégalo en una conversación nueva.
+
+### La otra forma: MCP
+
+Si tu programa admite servidores MCP locales, conéctalo una vez y no te harán falta
+ni el prompt ni la contraseña. Está al final de la misma página de ajustes:
+
+| Programa | Cómo |
 |---|---|
 | Claude Code | *Copiar el comando* y pegarlo en una terminal |
 | Claude Desktop | *Copiar la configuración* y añadirla a `claude_desktop_config.json` (*Settings > Developer > Edit config*). Después, vuelve a abrir el programa |
-| Otros | Cualquier programa que admita servidores MCP locales («stdio»): el comando es `Rida.exe` y su argumento, `--mcp` |
+| Otros | Un servidor local («stdio»): el comando es `Rida.exe` y su argumento, `--mcp` |
 
-Si mueves `Rida.exe` de carpeta, vuelve a conectarlo. Un asistente que solo
-funciona en una página web o en el móvil no puede llegar a tu equipo por esta vía.
+Si mueves `Rida.exe` de carpeta, vuelve a conectarlo. Para hablar en la página, pídele
+que se quede escuchando: «acompáñame en Rīdā y quédate escuchando».
 
-## Qué ve
+## Solo mirar
 
-- El documento, la página, el texto que hay en pantalla y el índice, y cualquier
-  página del documento abierto.
-- El texto que seleccionas, con su párrafo.
-- Lo que señalas con el ratón, como texto o como imagen. Por eso sirve con libros
-  escaneados: pon el ratón encima y di «esto».
-- La ventana de Rīdā, tal como la ves. Nunca otros programas.
-- Tu biblioteca: títulos, autores, nombres de archivo y por dónde vas en cada uno.
+Hablas en la ventana de tu agente, y él mira tu pantalla cuando preguntas. «Esto»
+es, por este orden:
 
-Solo puede mirar. No puede pasar páginas, escribir, eliminar ni abrir nada.
+1. **la parte que has enmarcado**: mantén <kbd>Alt</kbd> y arrastra sobre la página,
+   o usa el botón de la barra inferior. Para figuras, fórmulas y libros escaneados.
+   Se queda hasta que pulsas su cruz;
+2. **el texto que has seleccionado**;
+3. **donde estaba el ratón**, aunque hayas ido a la otra ventana a escribir.
+
+También puedes pedirle que te siga mientras lees.
+
+## Participar
+
+### Preguntar en la página
+
+- **Sobre un texto:** selecciónalo y pulsa la estrella, o <kbd>Ctrl</kbd>+<kbd>E</kbd>.
+- **Sobre una parte de la página:** mantén <kbd>Alt</kbd> y arrastra, o usa el botón
+  de la barra inferior.
+- **Sobre toda la página:** *Preguntar*, en las conversaciones del panel lateral, o
+  con el botón derecho.
+
+Se abre una caja al lado. Escribe, o elige una de las preguntas habituales.
+<kbd>Intro</kbd> envía, y <kbd>Mayús</kbd>+<kbd>Intro</kbd> cambia de línea. La caja
+dice qué hace tu agente: *Escuchando*, *Trabajando en ello* o que no está escuchando.
+En este último caso la pregunta espera, y le llega cuando vuelve; si se ha parado,
+dile en su chat que siga escuchando.
+
+### Lo que deja
+
+- **Marcas** en sus propios colores. El globo abre la conversación, y un punto indica
+  que hay algo que no has leído.
+- **Respuestas para elegir**, cuando las ofrece, con un clic.
+- **Pasajes** debajo de una respuesta: pulsa uno para ir allí. La flecha de la barra
+  inferior te trae de vuelta.
+- **Todo junto**, en el panel lateral, pestaña *Conversaciones con tu agente*. Desde
+  ahí puedes copiarlo todo, o quitar de una vez lo que han marcado los agentes.
+
+Si te gusta una de sus marcas, el marcador de su caja la guarda como un subrayado
+tuyo. Lo que quitas se puede deshacer durante un momento.
+
+### Qué le permites
+
+| Permiso | Si lo desactivas |
+|---|---|
+| Hablar primero | Se le pide que espere tus preguntas |
+| Llevarte a un sitio | Te dice dónde está, y no mueve tu página |
+| Leer en voz alta | Solo escribe |
+| Tus notas | No ve lo que has subrayado y escrito |
+| Tu biblioteca | No ve qué otros documentos tienes |
+
+El primero es una petición al agente; los otros cuatro los hace cumplir Rīdā. Tus
+subrayados se pueden seguir viendo en una imagen de la página.
+
+## Dónde están las conversaciones
+
+En este equipo, en la carpeta `companion` del perfil de Rīdā, un archivo por cada
+documento, aparte de tus notas. Siguen ahí cuando vuelves a abrir el documento,
+también con el AI Mode desactivado, y van con él si le cambias el nombre en Rīdā. Al
+quitarlas en el panel lateral se quitan del disco.
 
 ## Privacidad
 
 - Está **desactivado** hasta que tú lo activas.
-- Rīdā no envía nada a internet para esto. Responde a programas de tu propio
-  usuario, en este equipo, y no abre ningún puerto de red.
-- **Lo que lea el asistente puede ir a los servidores de su empresa**, con sus
+- Rīdā no envía nada a internet para esto. Solo responde a programas de este equipo,
+  y solo con la contraseña. No se puede llegar desde otros equipos, ni desde una
+  página web abierta en tu navegador.
+- **Lo que lea el agente puede ir a los servidores de su empresa**, con sus
   condiciones. Tenlo en cuenta antes de abrir un documento privado con el modo
   activado.
+- Con la contraseña entra cualquier programa de este equipo. No pegues el prompt donde
+  otros puedan leerlo. *Nueva contraseña* echa a quien tenga la anterior.
+- Nunca puede cambiar tus documentos ni tus propias notas, abrir o eliminar nada, ni
+  ver otros programas.
 - Mientras está activado hay una marca arriba en la ventana. Brilla cuando se lee
-  algo, y al pulsarla te lleva al interruptor.
-- Al desactivarlo deja de compartir al instante.
+  algo, y al pulsarla te lleva a los ajustes.
+- Al desactivarlo deja de compartir al instante, también lo que estuviera a medias.
 
 ## Si no funciona
 
 | Qué pasa | Por qué |
 |---|---|
-| «The app is closed, or its AI Mode is off» | Abre Rīdā y mira el interruptor. Si la abres con `--data`, el asistente necesita el mismo `--data`: copia el comando otra vez |
-| El asistente no sabe qué es Rīdā | No está conectado, o estaba abierto cuando lo conectaste: ciérralo y ábrelo |
+| El agente dice que no puede conectarse | Rīdā está cerrada, o el modo desactivado. Si funciona dentro de un contenedor, una máquina virtual o la nube, `127.0.0.1` es otro equipo: usa uno que funcione en este Windows |
+| «wrong_password» | La has renovado: copia el prompt otra vez |
+| Responde en su chat y no en la página | Dile: «responde en Rīdā, con reply» |
+| No está escuchando | Terminó su turno. Dile: «sigue escuchando» |
+| «The app is closed, or its AI Mode is off», por MCP | Lo mismo que el primero. Si abres Rīdā con `--data`, el agente necesita el mismo `--data`: copia el comando otra vez |
 | Habla de otra página | Responde con lo que vio antes: dile que vuelva a mirar |
 | No entiende una página escaneada | Hace falta un modelo que pueda ver imágenes |
 
 ## Para los agentes, y para quien programe uno
 
 [ai-mode-reference.md](ai-mode-reference.md) (en inglés): cada herramienta,
-argumento, campo, límite y error, con ejemplos reales. Es el mismo texto que recibe
-el asistente con la herramienta `guide`.
+argumento, campo, límite y error, por HTTP y por MCP, con ejemplos reales. Es el
+mismo texto que el agente recibe de Rīdā.

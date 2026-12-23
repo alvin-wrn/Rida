@@ -5,6 +5,7 @@
  * come before each page; when that changes, everything finds its characters.
  */
 #include "core/jobs.h"
+#include "ai/talk.h"
 #include "views/reader_state.h"
 
 #include <math.h>
@@ -75,6 +76,13 @@ static void move_marks(Book *b, const Flow *f) {
         move_end(b, f, &h->page_b, &h->b, 1);
         h->seen_a = h->seen_b = 0;
     }
+    for (int i = 0; i < talk_count(); i++) { /* regions have an anchor, which goes along by itself */
+        Talk *t = talk_at(i);
+        move_end(b, f, &t->page_a, &t->a, 0);
+        move_end(b, f, &t->page_b, &t->b, 1);
+        t->spot.seen_a = t->spot.seen_b = 0;
+    }
+    if (talk_count()) talk_changed();
 }
 
 static void done(void *arg) {

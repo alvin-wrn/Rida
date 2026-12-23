@@ -33,8 +33,9 @@ código que ves aquí; también puedes [compilarlo tú](#compilar).
 - **A tu gusto.** Color de la hoja, contraste, brillo y calidez; cualquier fuente,
   también las que añadas; una o dos páginas, desplazando o página a página.
 - **En compañía.** Con el [AI Mode](docs/ai-mode.es.md), desactivado hasta que tú lo activas,
-  tu asistente de IA ve la página, el texto que seleccionas y lo que señalas, también
-  en libros escaneados, para que hables con él de ello. Solo puede mirar.
+  tu agente de IA ve la página, el texto que seleccionas y lo que señalas, también en
+  libros escaneados. Déjale solo mirar, o también participar: pregunta sobre un pasaje o
+  una parte de la página, y te responde al lado, subraya y deja notas.
 - **Recuerda.** Posición, marcadores, subrayados, notas y tiempo de lectura. Todo
   se queda en tu equipo.
 - **Ampliable.** Temas, idiomas, formatos y extensiones se buscan, instalan,

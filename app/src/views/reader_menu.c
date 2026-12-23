@@ -1,15 +1,17 @@
 /* What the right button offers over the page. */
 #include "addons/extensions.h"
+#include "ai/ai.h"
 #include "core/i18n.h"
 #include "core/websearch.h"
 #include "platform/shell.h"
 #include "ui/icon.h"
 #include "views/reader_state.h"
+#include "views/reader_talk.h"
 #include "views/views.h"
 
 #include <stdio.h>
 
-enum { M_COPY = 1, M_FIND_THIS, M_WEB, M_HIGHLIGHT, M_LINK_COPY, M_HL_EDIT, M_HL_COPY, M_HL_REMOVE, M_BACK, M_FORWARD, M_MARK, M_FIND, M_ALL, M_PANEL, M_STYLE, M_FULL, M_DETAILS, M_FOLDER, M_EXTENSION };
+enum { M_COPY = 1, M_FIND_THIS, M_WEB, M_HIGHLIGHT, M_LINK_COPY, M_HL_EDIT, M_HL_COPY, M_HL_REMOVE, M_BACK, M_FORWARD, M_MARK, M_FIND, M_ALL, M_PANEL, M_STYLE, M_FULL, M_DETAILS, M_FOLDER, M_ASK, M_ASK_REGION, M_ASK_PAGE, M_EXTENSION };
 
 static char link[1024];
 static int over; /* highlight under the pointer, -1 */
@@ -49,6 +51,9 @@ static void chosen(int id, void *user) {
         if (mark && rd.book->highlights[over].text) clipboard_set(rd.book->highlights[over].text), ui_toast(T(COPIED));
         break;
     case M_HL_REMOVE: if (mark) reader_highlight_remove(over); break;
+    case M_ASK: reader_ask(); break;
+    case M_ASK_REGION: reader_region_start(); break;
+    case M_ASK_PAGE: reader_ask_page(); break;
     case M_BACK: reader_return(); break;
     case M_FORWARD: reader_forward(); break;
     case M_MARK: reader_bookmark_toggle(); break;
@@ -73,6 +78,7 @@ void reader_menu(int highlight, const char *uri) {
     serial = rd.serial;
     k_strlcpy(link, uri ? uri : "", sizeof(link));
     if (rd.has_selection) {
+        if (reader_can_ask()) ITEM(M_ASK, ICON_COMPANION, T(AI_ASK_THIS), "Ctrl+E");
         int extra = extension_commands(RIDA_PLACE_SELECTION, ext, K_COUNT(ext));
         ITEM(M_COPY, ICON_COPY, T(COPY), "Ctrl+C");
         ITEM(M_HIGHLIGHT, ICON_HIGHLIGHT, T(HIGHLIGHT), NULL);
@@ -85,6 +91,8 @@ void reader_menu(int highlight, const char *uri) {
         ITEM(M_HL_REMOVE, ICON_TRASH, T(HIGHLIGHT_REMOVE), NULL)->danger = 1;
     }
     if (*link) ITEM(M_LINK_COPY, ICON_COPY, T(LINK_COPY), NULL)->gap = 1;
+    if (ai_on()) ITEM(M_ASK_REGION, ICON_REGION, ai_level() == AI_PART ? T(AI_ASK_REGION) : T(AI_SHOW_REGION), rd.has_selection ? NULL : "Ctrl+E")->gap = rd.has_selection || highlight >= 0;
+    if (reader_can_ask()) ITEM(M_ASK_PAGE, ICON_COMPANION, T(AI_ASK_PAGE), NULL);
     int group = n;
     if (reader_can_return()) ITEM(M_BACK, ICON_RETURN, T(GO_BACK), "Alt+\xE2\x86\x90");
     if (reader_can_forward()) ITEM(M_FORWARD, ICON_FORWARD, T(GO_FORWARD), "Alt+\xE2\x86\x92");

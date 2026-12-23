@@ -11,6 +11,7 @@
 #include "addons/formats.h"
 #include "addons/place.h"
 #include "ai/ai.h"
+#include "ai/talk.h"
 #include "app_version.h"
 #include "core/crash.h"
 #include "core/fonts.h"
@@ -96,6 +97,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
         ai_start();
     }
     int code = window_loop();
+    talk_save_now();
     library_stop();
     watcher_stop();
     jobs_shutdown();

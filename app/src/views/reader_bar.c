@@ -1,16 +1,18 @@
 /* Floating bars of the reader: page and zoom below, search above. */
 #include "addons/extensions.h"
+#include "ai/ai.h"
 #include "core/i18n.h"
 #include "core/jobs.h"
 #include "platform/speech.h"
 #include "platform/window.h"
 #include "ui/icon.h"
 #include "views/reader_state.h"
+#include "views/reader_talk.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
-static R bars[5]; /* below, search, name, and the two scroll bars */
+static R bars[READER_HOLES]; /* below, search, name, the two scroll bars, and a conversation */
 
 void reader_overlay_set(int i, R r) { bars[i] = r; }
 
@@ -80,6 +82,14 @@ void reader_read_aloud(int on) {
     }
 }
 
+static void quiet(void *none) { (void)none, reader_read_aloud(0); }
+
+void reader_say(const char *text) {
+    reader_read_aloud(0);
+    speech_say(text);
+    ui_toast_offer(T(AI_SPEAKING), T(STOP_READING), quiet, NULL);
+}
+
 static void read_on(void) {
     static double checked;
     if (reading < 0) return;
@@ -108,14 +118,14 @@ void reader_toolbar_draw(R r) {
     char s[64];
     static char typed[16];
     u32 field = ui_id("bar.page", 0);
-    int now, total, back = reader_can_return(), voice = speech_available(), run = -1;
+    int now, total, back = reader_can_return(), voice = speech_available(), run = -1, ai = ai_on();
     ExtCommand ext[8];
     int next = extension_commands(RIDA_PLACE_READER, ext, 8);
     read_on();
     memset(&bars[0], 0, sizeof(R));
     if (!rd.nrows) return;
     reader_place(&now, &total);
-    float w = 10 + 36 * 7 + 8 + 58 + 62 + 8 + (float)(back + voice) * 36;
+    float w = 10 + 36 * 7 + 8 + 58 + 62 + 8 + (float)(back + voice + ai) * 36;
     while (next > 0 && w + (float)next * 36 + 8 > r.w) next--;
     if (next) w += (float)next * 36 + 8;
     int zoom = r.w >= w + 36 * 2 + 46 + 8 + (rd.reflow ? 0 : 36) + 20; /* the first to go when there is no room */
@@ -171,6 +181,7 @@ void reader_toolbar_draw(R r) {
     if (ITEM("bar.mark", ICON_BOOKMARK, marked ? T(BOOKMARK_REMOVE) : T(BOOKMARK_ADD), marked)) reader_bookmark_toggle();
     if (voice && ITEM("bar.speak", reading >= 0 ? ICON_STOP : ICON_SPEAK, reading >= 0 ? T(STOP_READING) : T(READ_ALOUD), reading >= 0))
         reader_read_aloud(reading < 0);
+    if (ai && ITEM("bar.region", ICON_REGION, ai_level() == AI_PART ? T(AI_ASK_REGION) : T(AI_SHOW_REGION), reader_region_on())) reader_region_start();
     if (ITEM("bar.find", ICON_SEARCH, T(FIND), rd.find_open)) {
         if (rd.find_open) rd.find_open = 0, search_stop();
         else reader_find_open();

@@ -8,6 +8,7 @@
 #include "render/ink.h"
 #include "ui/icon.h"
 #include "views/reader_state.h"
+#include "views/reader_talk.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -295,6 +296,7 @@ void reader_layers_begin(R r) {
     ask();
     watch_layout();
     hover_seen = 0;
+    reader_talk_begin(r);
     if (ui.blocked == 0) {
         if (reader_float_open(0) && ui_key(VK_ESCAPE, 0)) reader_float_close(0);
         else if (captured[0] && ui_key(VK_ESCAPE, 0)) reader_layer_capture(captured, 0);
@@ -306,6 +308,7 @@ void reader_layers_begin(R r) {
 
 void reader_layers_end(void) {
     reader_float_end();
+    reader_talk_end();
     if (!hover_seen) hover("");
     if (owner[0] && !ui.down && !ui.released) drop_press(); /* the window lost the mouse */
     ink_frame_end();

@@ -79,10 +79,24 @@ divider lines, and every icon is an SVG path.
 
 ## AI Mode
 
-`Rida.exe --mcp` is another process, which an AI program starts: `ai/mcp.c` speaks the
-Model Context Protocol by standard input and output, and asks the app through a named
-pipe (`ai/server.c`) that only the same user can open. Each question is answered on the
-UI thread, where the state is (`ai/share.c`, `ai/share_library.c`); what takes long, such
-as the text of a page or a picture (`ai/picture.c`), is done afterwards on the thread that
-attends the question. `docs/ai-mode-reference.md` goes inside the program and is what the
-tool `guide` returns: it has to change with the code, and so does `ai/mcp_tools.h`.
+It is part of the app and not an extension, because it holds a password and permissions,
+which an extension must not be able to give, and is woven into the page. Off, it opens
+nothing and starts no thread. There are two ways in:
+
+- `ai/http.c`, at 127.0.0.1 and with a password, for any agent with a terminal;
+- `Rida.exe --mcp`, another process that an AI program starts. `ai/mcp.c` speaks the
+  Model Context Protocol by standard input and output, and asks the app through a named
+  pipe (`ai/server.c`) that only the same user can open.
+
+Both end in `serve()` (`ai/serve.c`), which checks the mode, waits when the tool is one
+that waits, and refuses to give what was found out if the mode has been turned off
+meanwhile. Each question is answered on the UI thread, where the state is: `ai/share.c`
+and `ai/share_library.c` tell what there is, and `ai/share_part.c` does what an agent can
+do. What takes long, such as the text of many pages (`ai/share_text.c`) or a picture
+(`ai/picture.c`), is done on the thread that attends the question.
+
+Conversations are in `ai/talk.c`, a file for each document in `companion/`, and are
+drawn by `views/reader_talk.c` (on the page) and `views/reader_talks.c` (side panel).
+
+`docs/ai-mode-reference.md` goes inside the program and is what the tool `guide` returns:
+it has to change with the code, and so does `ai/mcp_tools.c`.

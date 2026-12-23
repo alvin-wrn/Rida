@@ -15,6 +15,7 @@
 #include "platform/window.h"
 #include "ui/icon.h"
 #include "views/reader_state.h"
+#include "views/reader_talk.h"
 #include "views/views.h"
 
 #include <math.h>
@@ -155,6 +156,7 @@ static void remember(void) {
 static void let_go(void) {
     if (!rd.doc) return;
     remember();
+    talk_follow(NULL);
     reader_layers_leave();
     event(RIDA_EVENT_DOCUMENT_CLOSED);
     InterlockedExchange(&closing, 1);
@@ -209,6 +211,7 @@ static void open_done(void *arg) {
     if (!o->reload) b->times++;
     b->opened = time_now();
     books_changed();
+    talk_follow(d->path);
     rd.reflow = (d->f->flags & RIDA_FORMAT_REFLOW) != 0;
     rd.scroll = rd.target = 0;
     rd.scroll_x = 0;
@@ -299,6 +302,7 @@ void reader_close(void) {
 }
 
 void reader_path_changed(const wchar_t *from, const wchar_t *to) {
+    talk_moved(from, to);
     if (rd.path && !_wcsicmp(rd.path, from)) reader_open(to);
 }
 
@@ -625,6 +629,7 @@ static void pages(R r) {
     reader_overlay_set(3, down);
     reader_overlay_set(4, across);
     reader_mouse(r);
+    reader_talk_draw();
     reader_selection_draw();
     ui_clip_pop();
     bars(r, down, across);

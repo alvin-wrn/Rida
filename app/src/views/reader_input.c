@@ -7,6 +7,7 @@
 #include "platform/window.h"
 #include "ui/icon.h"
 #include "views/reader_state.h"
+#include "views/reader_talk.h"
 #include "views/views.h"
 
 #include <stdio.h>
@@ -110,6 +111,7 @@ void reader_mouse(R r) {
     int inside = !ui.blocked && r_has(r, ui.mx, ui.my);
     for (int i = 0; i < READER_HOLES && inside; i++) inside = !r_has(reader_overlay_hole(i), ui.mx, ui.my);
     if (rd.sel_bar.w > 0 && r_has(rd.sel_bar, ui.mx, ui.my)) inside = 0;
+    if (reader_talk_mouse(leaf_at(ui.mx, ui.my), inside)) return;
     if (!inside && ui.active != id) return;
     if (inside && ui.active && ui.active != id) return;
     ui.hot = id;
@@ -199,6 +201,7 @@ void reader_mouse(R r) {
         else if (reader_layers_click(l)) return;
         else if (link) follow(link);
         else if (over >= 0) rd.editing = over;
+        else if (reader_talk_click(pos, exact, l->page, x, y)) return;
         else if (turn) reader_turn(turn);
         else if (!put_off) rd.toggle_at = ui.time + 0.28;
     }
@@ -251,6 +254,7 @@ void reader_keys(void) {
     if (f3 && !rd.find_open) reader_find_open();
     else if (f3) reader_find_show(hit + f3);
     if (ui_key('D', 1)) reader_bookmark_toggle();
+    if (ui_key('E', 1)) reader_ask();
     if (ui_key('G', 1)) ui_focus(ui_id("bar.page", 0));
     if (ui_key('T', 1)) rd.style_open = rd.quiet || !rd.style_open, rd.quiet = 0;
     if (ui_key('B', 1)) rd.sidebar = rd.quiet || !rd.sidebar, rd.quiet = 0;

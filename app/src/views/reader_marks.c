@@ -7,6 +7,7 @@
 #include "platform/speech.h"
 #include "ui/icon.h"
 #include "views/reader_state.h"
+#include "views/reader_talk.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -178,33 +179,53 @@ static int cmp_highlight(const void *x, const void *y) {
     return a->page_a != b->page_a ? a->page_a - b->page_a : a->a - b->a;
 }
 
-void reader_highlight(int color) {
-    static int last;
+int reader_spot_draw(Highlight *h, u32 color, R *last) {
     TextPos a, b;
-    if (!rd.has_selection) return;
-    if (color < 0) color = last;
-    last = color;
-    order(&a, &b);
+    return h->page_a < rd.n && h->page_b < rd.n && locate(h, &a, &b) && span(a, b, color, last);
+}
+
+int reader_spot_has(Highlight *h, TextPos p) {
+    TextPos a, b;
+    return locate(h, &a, &b) && textpos_compare(p, a) >= 0 && textpos_compare(p, b) < 0;
+}
+
+int reader_selection_spot(Highlight *out) {
+    TextPos a, b;
     Highlight h;
+    if (!rd.has_selection) return 0;
+    order(&a, &b);
     memset(&h, 0, sizeof(h));
+    a.page = K_CLAMP(a.page, 0, rd.n - 1), b.page = K_CLAMP(b.page, 0, rd.n - 1);
     PageText *t = pagetext_load(rd.doc, a.page, 0), *u = b.page == a.page ? t : pagetext_load(rd.doc, b.page, 0);
     h.page_a = a.page, h.page_b = b.page;
     h.a = pagetext_index(t, a), h.b = pagetext_index(u, b);
     if (u != t) pagetext_free(u);
     pagetext_free(t);
-    h.color = color;
-    h.time = time_now();
+    if (h.page_a == h.page_b && h.a >= h.b) return 0; /* only spaces */
     h.text = reader_selection();
-    if (h.page_a == h.page_b && h.a >= h.b) { /* only spaces */
-        k_free(h.text);
-        return;
-    }
+    *out = h;
+    return 1;
+}
+
+void reader_highlight_keep(const Highlight *h) {
     Book *k = rd.book;
-    K_PUSH(k->highlights, k->nhighlights, k->chighlights, h);
+    Highlight own = *h;
+    own.time = time_now();
+    K_PUSH(k->highlights, k->nhighlights, k->chighlights, own);
     qsort(k->highlights, (size_t)k->nhighlights, sizeof(Highlight), cmp_highlight);
     books_changed();
-    reader_select_none();
     rd.editing = -1;
+}
+
+void reader_highlight(int color) {
+    static int last;
+    Highlight h;
+    if (color < 0) color = last;
+    last = color;
+    if (!reader_selection_spot(&h)) return;
+    h.color = color;
+    reader_highlight_keep(&h);
+    reader_select_none();
 }
 
 /* The last thing removed, while the message that offers it back is there. */
@@ -334,9 +355,13 @@ static void selection_bar(R last) {
     ExtCommand c[8];
     int n = extension_commands(RIDA_PLACE_SELECTION, c, 8), run = -1;
     int voice = speech_available();
-    float w = 8 + 36 * 3 + 8 + 30 * 4 + (voice ? 36 : 0) + (rules ? 20 : 0);
+    float w = 8 + 36 * 3 + 8 + 30 * 4 + (voice ? 36 : 0) + (rules ? 20 : 0) + (reader_can_ask() ? 36 : 0);
     for (int i = 0; i < n; i++) w += c[i].icon ? 36 : ui_button_width(c[i].title);
     R in = bar_at(last, w, 44);
+    if (reader_can_ask() && ui_icon_button(ui_id("sel.ask", 0), r_left(&in, 36), ICON_COMPANION, T(AI_ASK_THIS), 0)) {
+        reader_ask();
+        return;
+    }
     if (ui_icon_button(ui_id("sel.copy", 0), r_left(&in, 36), ICON_COPY, T(COPY), 0)) reader_copy();
     if (ui_icon_button(ui_id("sel.find", 0), r_left(&in, 36), ICON_SEARCH, T(FIND), 0)) {
         char *s = reader_selection();
