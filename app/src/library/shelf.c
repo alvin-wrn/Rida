@@ -1,6 +1,7 @@
 #include "library/shelf.h"
 
 #include "core/paths.h"
+#include "library/roots.h"
 
 #include <stdlib.h>
 
@@ -102,6 +103,12 @@ int book_on_shelf(const Book *b, Shelf s, u64 now) {
 
 static Shelf ordering;
 static ShelfSort sorting;
+static int backwards;
+
+int shelf_sortable(Shelf s) { return s == SHELF_ALL || s == SHELF_FAVORITES || s == SHELF_UNREAD; }
+
+/* Names start by A; dates by the newest and sizes by the largest. */
+int sort_ascending(ShelfSort sort, int reversed) { return (sort == SORT_TITLE || sort == SORT_AUTHOR) != !!reversed; }
 
 static int down(u64 a, u64 b) { return (a < b) - (a > b); }
 
@@ -117,27 +124,27 @@ static int compare(const void *x, const void *y) {
     case SHELF_FORGOTTEN: c = down(b->opened, a->opened); break; /* the longest forgotten first */
     case SHELF_FINISHED: c = down(a->finished, b->finished); break;
     default:
-        if (sorting == SORT_RECENT) c = down(a->opened, b->opened);
-        else if (sorting == SORT_ADDED) c = down(a->added, b->added);
+        /* those without a date or an author go last, whatever the direction */
+        if (sorting == SORT_RECENT) {
+            c = !a->opened - !b->opened;
+            if (c) return c;
+            c = down(a->opened, b->opened);
+        } else if (sorting == SORT_ADDED) c = down(a->added, b->added);
         else if (sorting == SORT_SIZE) c = down(a->size, b->size);
         else if (sorting == SORT_AUTHOR) {
             const char *m = book_author(a), *n = book_author(b);
-            c = !*m != !*n ? !*m - !*n : k_stricmp(m, n); /* without author, at the end */
+            c = !*m - !*n;
+            if (c) return c;
+            c = k_stricmp(m, n);
         }
+        if (backwards) c = -c;
     }
     if (c) return c;
     book_title(a, s, sizeof(s));
     book_title(b, t, sizeof(t));
     c = k_stricmp(s, t);
+    if (backwards && sorting == SORT_TITLE && shelf_sortable(ordering)) c = -c;
     return c ? c : wcscmp(p->path, q->path);
-}
-
-static int inside_folders(const Book *b) {
-    for (int i = 0; i < library_folder_count(); i++) {
-        size_t n = wcslen(library_folder(i));
-        if (!_wcsnicmp(b->path, library_folder(i), n)) return 1;
-    }
-    return 0;
 }
 
 /* Every document: those in the folders, and those opened from elsewhere. */
@@ -152,11 +159,12 @@ static void refresh(void) {
     seen_books = books_version();
     u64 now = time_now();
     nall = 0;
-    for (int i = 0; i < library_count(); i++) K_PUSH(all, nall, call, library_at(i));
+    for (int i = 0; i < library_count(); i++)
+        if (!roots_excluded(library_at(i)->path)) K_PUSH(all, nall, call, library_at(i));
     for (int i = 0; i < books_count(); i++) {
         Book *b = books_at(i);
         /* missing from its folder means deleted */
-        if (b->opened && !b->missing && b->path[0] && !inside_folders(b)) K_PUSH(all, nall, call, shelf_item(b));
+        if (b->opened && !b->missing && b->path[0] && !roots_included(b->path) && !roots_excluded(b->path)) K_PUSH(all, nall, call, shelf_item(b));
     }
     memset(counts, 0, sizeof(counts));
     for (int i = 0; i < nall; i++)
@@ -168,23 +176,25 @@ int shelf_count(Shelf s) {
     return counts[s];
 }
 
-int shelf_list(Shelf s, ShelfSort sort, const char *query, const LibItem *const **v) {
+int shelf_list(Shelf s, ShelfSort sort, int reversed, const char *query, const LibItem *const **v) {
     static const LibItem **list;
     static int n, cap;
     static char last_query[128];
     static Shelf last_shelf = SHELVES;
     static ShelfSort last_sort;
+    static int last_reversed;
     static u32 lib, books;
     refresh();
-    if (last_shelf != s || last_sort != sort || strcmp(last_query, query) || lib != seen_library || books != seen_books) {
+    if (last_shelf != s || last_sort != sort || last_reversed != reversed || strcmp(last_query, query) || lib != seen_library || books != seen_books) {
         u64 now = time_now();
         n = 0;
         for (int i = 0; i < nall; i++)
             if (book_on_shelf(all[i]->book, s, now) && (!query[0] || matches(all[i], query))) K_PUSH(list, n, cap, all[i]);
         ordering = s;
         sorting = sort;
+        backwards = reversed;
         if (n) qsort(list, (size_t)n, sizeof(*list), compare);
-        last_shelf = s, last_sort = sort, lib = seen_library, books = seen_books;
+        last_shelf = s, last_sort = sort, last_reversed = reversed, lib = seen_library, books = seen_books;
         k_strlcpy(last_query, query, sizeof(last_query));
     }
     *v = list;

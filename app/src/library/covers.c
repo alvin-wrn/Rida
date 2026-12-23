@@ -75,7 +75,8 @@ static void done(void *arg) {
 
 GfxTexture *cover_get(const LibItem *it, int w, int h, int *failed) {
     Cover *oldest = NULL;
-    *failed = 0;
+    *failed = it->cloud;
+    if (it->cloud) return NULL;
     for (int i = 0; i < SLOTS; i++) {
         Cover *c = &covers[i];
         if (c->state != EMPTY && c->key == it->key) {

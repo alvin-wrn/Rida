@@ -151,19 +151,35 @@ void library_draw(R r) {
 
     int sort = K_CLAMP((int)setting_num("library.sort", SORT_TITLE), 0, SORTS - 1);
     const LibItem *const *v;
-    int count = shelf_list((Shelf)section, (ShelfSort)sort, query, &v);
+    int back = (int)setting_num("library.reversed", 0); /* one bit for each order */
+    int count = shelf_list((Shelf)section, (ShelfSort)sort, back >> sort & 1, query, &v);
     ui_text(r_left(&head, K_MIN(ui_text_width(shelf_name(section), FONT_TITLE) + 14, head.w)), shelf_name(section), FONT_TITLE, theme.text, UI_LEFT);
     snprintf(n, sizeof(n), "%d", count);
     head.y += 4;
-    if (head.w > 90) ui_text(head, library_scanning() && !count ? T(LIBRARY_SCANNING) : count == 1 ? T(LIBRARY_COUNT_ONE) : tr_fill(s, sizeof(s), T(LIBRARY_COUNT), n, NULL), FONT_BODY, theme.muted, UI_LEFT);
+    if (head.w > 90) ui_text(head, library_scanning() == 2 || (library_scanning() && !count) ? T(LIBRARY_SCANNING) : count == 1 ? T(LIBRARY_COUNT_ONE) : tr_fill(s, sizeof(s), T(LIBRARY_COUNT), n, NULL), FONT_BODY, theme.muted, UI_LEFT);
 
-    if (section == SHELF_ALL && count) {
+    if (shelf_sortable((Shelf)section) && count) {
         const char *names[SORTS] = {T(SORT_TITLE_NAME), T(SORT_AUTHOR_NAME), T(SORT_RECENT_NAME), T(SORT_ADDED_NAME), T(SORT_SIZE_NAME)};
         R row = r_inset(r_top(&r, 44), 28, 5);
-        if (ui_segments(ui_id("lib.sort", 0), r_make(row.x, row.y, K_MIN(row.w, 520), row.h), names, SORTS, &sort)) {
+        int up = sort_ascending((ShelfSort)sort, back >> sort & 1);
+        const char *label = up ? T(ASCENDING) : T(DESCENDING);
+        if (ui_segments(ui_id("lib.sort", 0), r_left(&row, K_MIN(row.w - 44, 520)), names, SORTS, &sort)) {
             setting_set_num("library.sort", sort);
             scroll.y = scroll.target = 0;
         }
+        r_left(&row, 8);
+        float over;
+        int words = row.w > ui_text_width(label, FONT_BODY) + 60;
+        R turn = r_left(&row, words ? ui_text_width(label, FONT_BODY) + 48 : 36);
+        if (ui_click(ui_id("lib.turn", 0), turn, &over)) {
+            setting_set_num("library.reversed", back ^ 1 << sort);
+            scroll.y = scroll.target = 0;
+        }
+        if (!words && ui.hot == ui_id("lib.turn", 0)) ui_tooltip(turn, label);
+        ui_fill(turn, ui_alpha(theme.hover, over), 9);
+        u32 fg = ui_mix(theme.muted, theme.text, over);
+        ui_icon(r_left(&turn, 36), up ? ICON_ASCENDING : ICON_DESCENDING, 18, fg);
+        if (words) ui_text(turn, label, FONT_BODY, fg, UI_LEFT);
     }
     if (!count) {
         if (query[0]) empty(r, T(LIBRARY_NO_MATCH), "");

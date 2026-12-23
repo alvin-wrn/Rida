@@ -51,6 +51,36 @@
     X(REMOVE_FOLDER, "Remove folder")                                                   \
     X(FOLDERS, "Library folders")                                                       \
     X(FOLDERS_HINT, "R\xC4\xAB" "d\xC4\x81 lists the documents inside and notices changes on its own.") \
+    X(BROWSE_NAME, "Name") \
+    X(BROWSE_MODIFIED, "Modified") \
+    X(BROWSE_FREE, "{0} free") \
+    X(BROWSE_FAILED, "That folder does not exist or cannot be read") \
+    X(BROWSE_SEARCH, "Search in this folder") \
+    X(BROWSE_TYPE, "Click to type a path") \
+    X(BROWSE_UP, "Up one folder") \
+    X(BROWSE_HINT, "Choose a folder to see which documents it has inside.") \
+    X(BROWSE_PICK, "Choose a folder or a drive") \
+    X(BROWSE_IN, "Include") \
+    X(BROWSE_IN_STOP, "Stop including") \
+    X(BROWSE_OUT, "Exclude") \
+    X(BROWSE_OUT_STOP, "Stop excluding") \
+    X(BROWSE_IS_IN, "In your library") \
+    X(BROWSE_IS_OUT, "Excluded") \
+    X(BROWSE_INSIDE_OUT, "Inside an excluded folder") \
+    X(BROWSE_NOT_IN, "Not in your library") \
+    X(PEEK_NONE, "No documents inside") \
+    X(DONE, "Done") \
+    X(WHOLE_PC, "The whole computer") \
+    X(WHOLE_PC_HINT, "Every drive is searched. The folders of Windows and of your programs start out excluded, and you can change that below.") \
+    X(WHOLE_PC_ADD, "Include the whole computer") \
+    X(WHOLE_PC_STOP, "Stop including it all") \
+    X(WHOLE_PC_ON, "The whole computer is in your library") \
+    X(FOLDERS_IN, "Included folders") \
+    X(FOLDERS_OUT, "Excluded folders") \
+    X(FOLDERS_OUT_HINT, "Nothing inside them is shown, even if the folder is also included.") \
+    X(FOLDER_EXCLUDE, "Exclude folder") \
+    X(ASCENDING, "Ascending") \
+    X(DESCENDING, "Descending") \
     X(BROWSE_FILE, "Open a document")                                                   \
     X(BROWSE_FOLDER, "Choose a folder")                                                 \
     X(BROWSE_USE, "Use this folder")                                                    \

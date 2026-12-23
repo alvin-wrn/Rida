@@ -7,88 +7,86 @@
 #include "core/paths.h"
 #include "core/settings.h"
 #include "library/inspect.h"
+#include "library/roots.h"
+#include "library/walk.h"
+#include "kit/io.h"
 #include "platform/watcher.h"
+#include "ui/ui.h"
 #include "views/reader.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <shlobj.h>
 
-#define MAX_FOLDERS 32
-#define MAX_DEPTH 12
+#define MAX_STARTS 56
 #define MAX_ITEMS 50000
 
 typedef struct Scan {
-    wchar_t *dirs[MAX_FOLDERS];
+    wchar_t *dirs[MAX_STARTS];
     int ndirs;
     LibItem *items;
     int n, cap;
+    long visited;
+    double ms;
+    int gradual, told; /* first time: what is found is shown as it comes */
+    ULONGLONG told_at;
 } Scan;
 
-static wchar_t *folders[MAX_FOLDERS];
-static int nfolders;
+typedef struct Part { LibItem *v; int n; } Part;
+
 static wchar_t *document_dir;
 static LibItem *items;
 static int count, scanning, again;
+static double started;
 static u64 fingerprint;
 static u32 generation;
+static volatile long give_up; /* the folders changed, or we are leaving */
 
 /* ---- scanning (worker) ---- */
 
-static void scan_dir(Scan *s, const wchar_t *dir, int depth) {
-    wchar_t *pat = path_join(dir, L"*");
-    WIN32_FIND_DATAW d;
-    HANDLE h = FindFirstFileExW(pat, FindExInfoBasic, &d, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
-    k_free(pat);
-    if (h == INVALID_HANDLE_VALUE) return;
-    do {
-        if (d.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) continue;
-        if (d.cFileName[0] == L'.' || d.cFileName[0] == L'~') continue; /* "~$x.docx": Word's lock files */
-        if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            if (depth >= MAX_DEPTH || (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) continue;
-            wchar_t *sub = path_join(dir, d.cFileName);
-            scan_dir(s, sub, depth + 1);
-            k_free(sub);
-            continue;
-        }
-        char ext[16];
-        path_extension(d.cFileName, ext, sizeof(ext));
-        if (!format_knows(ext) || s->n >= MAX_ITEMS) continue;
-        LibItem it;
-        memset(&it, 0, sizeof(it));
-        it.path = path_join(dir, d.cFileName);
-        it.size = (u64)d.nFileSizeHigh << 32 | d.nFileSizeLow;
-        it.modified = (u64)d.ftLastWriteTime.dwHighDateTime << 32 | d.ftLastWriteTime.dwLowDateTime;
-        it.name = k_wide_to_utf8(d.cFileName);
-        *strrchr(it.name, '.') = 0;
-        memcpy(it.ext, ext, sizeof(ext));
-        it.key = k_hash(it.path, wcslen(it.path) * sizeof(wchar_t), it.size ^ it.modified);
-        K_PUSH(s->items, s->n, s->cap, it);
-    } while (FindNextFileW(h, &d));
-    FindClose(h);
+static void part_done(void *arg);
+
+static LibItem copy_item(const LibItem *a) {
+    LibItem it = *a;
+    it.path = path_dup(a->path);
+    it.name = k_strdup(a->name);
+    return it;
+}
+
+static void found(void *user, const FoundFile *f) {
+    Scan *s = user;
+    LibItem it;
+    if (s->n >= MAX_ITEMS) return;
+    memset(&it, 0, sizeof(it));
+    it.path = path_join(f->dir, f->name);
+    it.size = f->size;
+    it.modified = f->modified;
+    it.cloud = f->cloud;
+    it.name = k_wide_to_utf8(f->name);
+    *strrchr(it.name, '.') = 0;
+    k_strlcpy(it.ext, f->ext, sizeof(it.ext));
+    it.key = k_hash(it.path, wcslen(it.path) * sizeof(wchar_t), it.size ^ it.modified);
+    K_PUSH(s->items, s->n, s->cap, it);
+    if (!s->gradual || GetTickCount64() - s->told_at < 700) return;
+    Part *p = k_alloc(sizeof(*p));
+    p->n = s->n - s->told;
+    p->v = k_alloc((size_t)p->n * sizeof(LibItem));
+    for (int i = 0; i < p->n; i++) p->v[i] = copy_item(&s->items[s->told + i]);
+    s->told = s->n;
+    s->told_at = GetTickCount64();
+    ui_post(part_done, p);
 }
 
 static int by_path(const void *a, const void *b) { return wcscmp(((const LibItem *)a)->path, ((const LibItem *)b)->path); }
 
 static void scan_work(void *arg) {
     Scan *s = arg;
-    for (int i = 0; i < s->ndirs; i++) scan_dir(s, s->dirs[i], 0);
-    if (!s->n) return;
-    qsort(s->items, (size_t)s->n, sizeof(LibItem), by_path);
-    int n = 0; /* one folder may contain another: drop repeated paths */
-    for (int i = 0; i < s->n; i++) {
-        if (n && !wcscmp(s->items[n - 1].path, s->items[i].path)) {
-            k_free(s->items[i].path);
-            k_free(s->items[i].name);
-        } else {
-            s->items[n++] = s->items[i];
-        }
-    }
-    s->n = n;
+    ULONGLONG t = GetTickCount64();
+    s->visited = walk_documents(s->dirs, s->ndirs, 1, found, s, &give_up);
+    if (s->n) qsort(s->items, (size_t)s->n, sizeof(LibItem), by_path);
+    s->ms = (double)(GetTickCount64() - t);
 }
-
 static void free_items(LibItem *v, int n) {
     for (int i = 0; i < n; i++) {
         k_free(v[i].path);
@@ -97,8 +95,96 @@ static void free_items(LibItem *v, int n) {
     k_free(v);
 }
 
+static void part_done(void *arg) {
+    Part *p = arg;
+    if (!count) app_log("library: first results");
+    items = k_realloc(items, (size_t)(count + p->n) * sizeof(LibItem));
+    for (int i = 0; i < p->n; i++) {
+        LibItem *it = &items[count++];
+        *it = p->v[i];
+        it->book = book_appeared(it->path, it->size, it->modified, books_count());
+        it->book->missing = 0;
+    }
+    generation++;
+    k_free(p->v);
+    k_free(p);
+    ui_redraw();
+}
+
+/* ---- the list of the last time, to have something to show from the start ---- */
+
+static wchar_t *cache_path(void) { return path_join(path_data_dir(), L"library.txt"); }
+
+typedef struct Save { KBuf b; } Save;
+
+static void save_work(void *arg) {
+    Save *s = arg;
+    wchar_t *p = cache_path();
+    k_file_save(p, s->b.data, s->b.len);
+    k_free(p);
+    k_buf_free(&s->b);
+    k_free(s);
+}
+
+static void save_list(void) {
+    Save *s = k_alloc(sizeof(*s));
+    for (int i = 0; i < count; i++) {
+        char *u = k_wide_to_utf8(items[i].path);
+        k_buf_fmt(&s->b, "%llu %llu %d %s\n", (unsigned long long)items[i].size, (unsigned long long)items[i].modified, items[i].cloud, u);
+        k_free(u);
+    }
+    job_run(JOB_LATER, save_work, NULL, s);
+}
+
+static void load_list(void) {
+    size_t n;
+    wchar_t *p = cache_path();
+    char *d = (char *)k_file_load(p, &n), *line = d;
+    int cap = 0;
+    k_free(p);
+    if (!d) return;
+    d = line = k_realloc(d, n + 1);
+    d[n] = 0;
+    for (char *end; (end = strchr(line, '\n')) != NULL; line = end + 1) {
+        LibItem it;
+        char *s = line;
+        *end = 0;
+        memset(&it, 0, sizeof(it));
+        it.size = strtoull(s, &s, 10);
+        it.modified = strtoull(s, &s, 10);
+        it.cloud = (int)strtol(s, &s, 10);
+        if (*s++ != ' ') continue;
+        it.path = k_utf8_to_wide(s);
+        path_extension(it.path, it.ext, sizeof(it.ext));
+        it.name = k_wide_to_utf8(path_file_name(it.path));
+        char *dot = strrchr(it.name, '.');
+        /* the book must be known: this list only says where things were */
+        it.book = book_find(it.path);
+        if (!dot || !it.book || !format_knows(it.ext) || !roots_included(it.path)) {
+            k_free(it.path);
+            k_free(it.name);
+            continue;
+        }
+        *dot = 0;
+        it.key = k_hash(it.path, wcslen(it.path) * sizeof(wchar_t), it.size ^ it.modified);
+        K_PUSH(items, count, cap, it);
+    }
+    k_free(d);
+    generation++;
+    app_log("library: %d known from last time", count);
+}
+
 static void scan_done(void *arg) {
     Scan *s = arg;
+    if (give_up) { /* what it found belongs to other folders */
+        give_up = 0;
+        free_items(s->items, s->n);
+        for (int i = 0; i < s->ndirs; i++) k_free(s->dirs[i]);
+        k_free(s);
+        scanning = 0;
+        library_rescan();
+        return;
+    }
     u64 fp = 1;
     int known = books_count();
     wchar_t *open = reader_path() ? path_dup(reader_path()) : NULL;
@@ -115,13 +201,17 @@ static void scan_done(void *arg) {
     items = s->items;
     count = s->n;
     generation++; /* also when they are the same ones: these are new pointers */
+    watcher_quiet((int)K_CLAMP(s->ms * 8, 400, 120000)); /* the longer it takes, the less often */
+    double ms = s->ms;
+    long visited = s->visited;
     for (int i = 0; i < s->ndirs; i++) k_free(s->dirs[i]);
     k_free(s);
     scanning = 0;
     if (fp != fingerprint) {
         fingerprint = fp;
+        save_list();
         inspect_restart();
-        app_log("library: %d documents", count);
+        app_log("library: %d documents in %ld folders, %.0f ms", count, visited, ms);
         extensions_emit_text(RIDA_EVENT_LIBRARY_CHANGED, NULL);
     }
     if (again) library_rescan();
@@ -135,12 +225,15 @@ void library_rescan(void) {
     again = 0;
     scanning = 1;
     Scan *s = k_alloc(sizeof(*s));
-    for (int i = 0; i < nfolders; i++) s->dirs[s->ndirs++] = path_dup(folders[i]);
+    s->gradual = !count;
+    s->told_at = GetTickCount64();
+    s->ndirs = roots_starts(s->dirs, MAX_STARTS);
+    started = ui.time;
     job_run(JOB_LATER, scan_work, scan_done, s);
 }
 
 u32 library_generation(void) { return generation; }
-int library_scanning(void) { return scanning; }
+int library_scanning(void) { return scanning ? 1 + (ui.time - started > 1) : 0; }
 int library_count(void) { return count; }
 const LibItem *library_at(int i) { return &items[i]; }
 
@@ -152,12 +245,34 @@ static void changed(void *arg) {
     reader_check_file();
 }
 
+/* A whole drive changes all the time. Only what could be a document, or a
+ * folder with some inside, is worth looking again. Runs on the watcher. */
+static int matters(const wchar_t *root, const wchar_t *name, int edited) {
+    char ext[16];
+    for (const wchar_t *p = name; *p; p++) {
+        if (p != name && p[-1] != L'\\') continue;
+        if (*p == L'.' || *p == L'$' || *p == L'~' || !_wcsnicmp(p, L"AppData\\", 8)) return 0;
+    }
+    path_extension(name, ext, sizeof(ext));
+    int known = format_knows(ext);
+    if (!known && (edited || !wcsncmp(name, L"ProgramData\\", 12))) return 0;
+    wchar_t *full = path_join(root, name);
+    int r = !roots_excluded(full);
+    if (r && !known) {
+        DWORD a = GetFileAttributesW(full);
+        r = a == INVALID_FILE_ATTRIBUTES ? !ext[0] : (a & FILE_ATTRIBUTE_DIRECTORY) && !(a & FILE_ATTRIBUTE_HIDDEN);
+    }
+    k_free(full);
+    return r;
+}
+
 static void watch(void) {
-    wchar_t *d[MAX_FOLDERS + 1];
-    int rec[MAX_FOLDERS + 1], n = 0;
-    for (; n < nfolders; n++) d[n] = folders[n], rec[n] = 1;
-    if (document_dir) d[n] = document_dir, rec[n++] = 0;
+    wchar_t *d[MAX_STARTS + 1];
+    int rec[MAX_STARTS + 1], n = roots_starts(d, MAX_STARTS);
+    for (int i = 0; i < n; i++) rec[i] = 1;
+    if (document_dir) d[n] = path_dup(document_dir), rec[n++] = 0;
     watcher_set(d, rec, n);
+    while (n) k_free(d[--n]);
 }
 
 void library_watch_document(const wchar_t *path) {
@@ -166,64 +281,20 @@ void library_watch_document(const wchar_t *path) {
     watch();
 }
 
-static void save_folders(void) {
-    KBuf b = {0};
-    for (int i = 0; i < nfolders; i++) {
-        char *u = k_wide_to_utf8(folders[i]);
-        k_buf_fmt(&b, "%s%s", i ? "|" : "", u); /* '|' cannot be in a path */
-        k_free(u);
-    }
-    setting_set("folders", k_buf_cstr(&b));
-    k_buf_free(&b);
-}
-
-static void add(const wchar_t *dir) {
-    for (int i = 0; i < nfolders; i++)
-        if (!_wcsicmp(folders[i], dir)) return;
-    if (nfolders < MAX_FOLDERS) folders[nfolders++] = path_dup(dir);
-}
-
-int library_folder_count(void) { return nfolders; }
-const wchar_t *library_folder(int i) { return folders[i]; }
-
-void library_add_folder(const wchar_t *dir) {
-    add(dir);
-    save_folders();
+void library_roots_changed(void) {
+    generation++; /* what was excluded disappears at once */
+    if (scanning) InterlockedExchange(&give_up, 1);
     watch();
     library_rescan();
-}
-
-void library_remove_folder(int i) {
-    if (i < 0 || i >= nfolders) return;
-    k_free(folders[i]);
-    memmove(&folders[i], &folders[i + 1], (size_t)(--nfolders - i) * sizeof(*folders));
-    save_folders();
-    watch();
-    library_rescan();
+    ui_redraw();
 }
 
 void library_init(void) {
-    const char *s = setting("folders", NULL);
-    if (s) {
-        while (*s) {
-            const char *e = strchr(s, '|');
-            size_t n = e ? (size_t)(e - s) : strlen(s);
-            char *one = k_strndup(s, n);
-            wchar_t *w = k_utf8_to_wide(one);
-            if (*w) add(w);
-            k_free(w);
-            k_free(one);
-            s += n + (e != NULL);
-        }
-    } else {
-        static const KNOWNFOLDERID *const known[] = {&FOLDERID_Documents, &FOLDERID_Downloads};
-        for (int i = 0; i < 2; i++) {
-            wchar_t *p = NULL;
-            if (SUCCEEDED(SHGetKnownFolderPath(known[i], 0, NULL, &p))) add(p);
-            CoTaskMemFree(p);
-        }
-    }
-    watcher_start(changed);
+    roots_load();
+    load_list();
+    watcher_start(changed, matters);
     watch();
     library_rescan();
 }
+
+void library_stop(void) { InterlockedExchange(&give_up, 1); }

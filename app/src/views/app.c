@@ -171,8 +171,7 @@ void app_frame(void) {
     case VIEW_ADDONS: addons_draw(r); break;
     case VIEW_SETTINGS: settings_draw(r); break;
     case VIEW_BROWSER:
-        if (ui_key(VK_ESCAPE, 0)) app_browse_end();
-        else browser_draw(r);
+        browser_draw(r);
         break;
     case VIEW_EXTENSION: {
         int shown = 0;

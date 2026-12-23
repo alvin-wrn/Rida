@@ -86,6 +86,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
         if (document) app_open_document(full);
     }
     int code = window_loop();
+    library_stop();
     watcher_stop();
     jobs_shutdown();
     gfx_shutdown();

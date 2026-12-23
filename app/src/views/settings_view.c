@@ -4,6 +4,7 @@
 #include "core/i18n.h"
 #include "core/settings.h"
 #include "library/library.h"
+#include "library/roots.h"
 #include "platform/window.h"
 #include "ui/icon.h"
 #include "views/reader.h"
@@ -101,28 +102,48 @@ static float reading(R r, float y) {
     return style_controls(r_make(r.x, y, K_MIN(r.w, 420), r.h), y, 1);
 }
 
-static float folders(R r, float y) {
-    y = heading(r, y, T(FOLDERS), T(FOLDERS_HINT));
-    for (int i = 0; i < library_folder_count(); i++) {
-        R c = r_make(r.x, y, r.w, 48);
+static float root_list(R r, float y, RootKind k) {
+    for (int i = 0; i < roots_count(k); i++) {
+        const wchar_t *path = roots_at(k, i);
+        int hidden = k == ROOT_IN && roots_excluded(path); /* exclusion wins */
+        R c = r_make(r.x, y, r.w, 46);
         ui_fill(c, theme.surface, 12);
-        R in = r_inset(c, 12, 6);
-        int remove = ui_icon_button(ui_id("set.folder", i), r_right(&in, 36), ICON_TRASH, T(REMOVE_FOLDER), 0);
-        ui_icon(r_left(&in, 28), ICON_FOLDER, 20, theme.accent);
+        R in = r_inset(c, 12, 5);
+        int remove = ui_icon_button(ui_id("set.root", i + k * 100), r_right(&in, 36), ICON_TRASH, T(REMOVE_FOLDER), 0);
+        ui_icon(r_left(&in, 28), k == ROOT_OUT || hidden ? ICON_BLOCKED : ICON_FOLDER, 19, k == ROOT_OUT || hidden ? theme.muted : theme.accent);
         r_left(&in, 10);
-        char *u = k_wide_to_utf8(library_folder(i));
-        ui_text(in, u, FONT_BODY, theme.text, UI_LEFT);
+        if (hidden) ui_text(r_right(&in, ui_text_width(T(BROWSE_IS_OUT), FONT_SMALL) + 12), T(BROWSE_IS_OUT), FONT_SMALL, theme.danger, UI_CENTER);
+        char *u = k_wide_to_utf8(path);
+        ui_text(in, u, FONT_BODY, hidden ? theme.muted : theme.text, UI_LEFT);
         k_free(u);
-        y += 54;
+        y += 52;
         if (remove) {
-            library_remove_folder(i);
+            roots_remove(k, i);
+            library_roots_changed();
             break;
         }
     }
-    if (ui_button(ui_id("set.addfolder", 0), r_make(r.x, y + 6, ui_button_width(T(ADD_FOLDER)), 36), T(ADD_FOLDER), BTN_NORMAL, 1)) app_browse(BROWSE_LIBRARY);
-    return y + 60;
+    return y;
 }
 
+static float folders(R r, float y) {
+    y = heading(r, y, T(FOLDERS_IN), T(FOLDERS_HINT));
+    int whole = roots_whole();
+    R row = r_make(r.x, y, r.w, 36);
+    if (ui_toggle(ui_id("set.whole", 0), r_right(&row, 48), &whole)) {
+        roots_set_whole(whole);
+        library_roots_changed();
+    }
+    ui_text(row, T(WHOLE_PC), FONT_STRONG, theme.text, UI_LEFT);
+    y += 36;
+    y += ui_text_wrap(r_make(r.x, y, r.w - 60, 0), T(WHOLE_PC_HINT), FONT_SMALL, theme.muted, 0) + 12;
+    y = root_list(r, y, ROOT_IN);
+    if (ui_button(ui_id("set.addfolder", 0), r_make(r.x, y + 6, ui_button_width(T(ADD_FOLDER)), 36), T(ADD_FOLDER), BTN_NORMAL, 1)) app_browse(BROWSE_LIBRARY);
+    y = heading(r, y + 66, T(FOLDERS_OUT), T(FOLDERS_OUT_HINT));
+    y = root_list(r, y, ROOT_OUT);
+    if (ui_button(ui_id("set.outfolder", 0), r_make(r.x, y + 6, ui_button_width(T(FOLDER_EXCLUDE)), 36), T(FOLDER_EXCLUDE), BTN_NORMAL, 1)) app_browse(BROWSE_LIBRARY);
+    return y + 60;
+}
 static float extensions(R r, float y) {
     int n = 0;
     y = heading(r, y, T(EXTENSIONS), T(EXTENSIONS_HINT));
