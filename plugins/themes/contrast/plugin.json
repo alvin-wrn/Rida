@@ -1,0 +1,14 @@
+{
+  "id": "contrast",
+  "type": "theme",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "High contrast",
+  "author": "Rīdā",
+  "description": {
+    "en": "The most legible one: white and amber on black.",
+    "es": "El más legible: blanco y ámbar sobre negro."
+  },
+  "entry": "theme.json",
+  "preview": ["#000000", "#101010", "#FFFFFF", "#FFB000", "#000000"]
+}

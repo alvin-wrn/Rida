@@ -1,0 +1,497 @@
+/* Painting order (CSS 2.1, appendix E), clipping, columns, vertical pages. */
+#include "web/paint/paint.h"
+#include "web/svg/svg.h"
+
+#include <math.h>
+
+/* ---- helpers --------------------------------------------------------------------- */
+
+int web_is_straight(KMat m) { return m.b == 0 && m.c == 0; }
+int web_painter_stop(const Painter *p) { return p->cancel && *p->cancel; }
+
+static void transform_bounds(KMat m, const float r[4], float o[4]) {
+    o[0] = o[1] = 1e9f;
+    o[2] = o[3] = -1e9f;
+    for (int i = 0; i < 4; i++) {
+        KPt q = k_mat_apply(m, r[i & 1 ? 2 : 0], r[i & 2 ? 3 : 1]);
+        o[0] = K_MIN(o[0], q.x);
+        o[1] = K_MIN(o[1], q.y);
+        o[2] = K_MAX(o[2], q.x);
+        o[3] = K_MAX(o[3], q.y);
+    }
+}
+
+void web_painter_update(Painter *p) {
+    KRect k = p->c->clip;
+    KMat inv;
+    float r[4] = {(float)k.x0, (float)k.y0, (float)k.x1, (float)k.y1};
+    if (k.x0 >= k.x1 || k.y0 >= k.y1 || !k_mat_invert(p->m, &inv)) {
+        p->clip[0] = p->clip[1] = 1e9f;
+        p->clip[2] = p->clip[3] = -1e9f;
+        return;
+    }
+    transform_bounds(inv, r, p->clip);
+}
+
+static int snap(float v) { return (int)floorf(K_CLAMP(v, -1e8f, 1e8f) + 0.5f); }
+
+KRect web_device_rect(const Painter *p, RectF r) {
+    float in[4] = {r.x, r.y, r.x + r.w, r.y + r.h}, o[4];
+    transform_bounds(p->m, in, o);
+    KRect k = {snap(o[0]), snap(o[1]), snap(o[2]), snap(o[3])};
+    return k;
+}
+
+static int quarter_turn(KMat m) { return m.a == 0 && m.d == 0; }
+
+void web_fill(Painter *p, RectF r, const KPaint *paint) {
+    if (r.w <= 0 || r.h <= 0) return;
+    if (web_is_straight(p->m) || quarter_turn(p->m)) {
+        KRect k = web_device_rect(p, r);
+        if (k.x1 == k.x0) k.x1++; /* a hairline never disappears */
+        if (k.y1 == k.y0) k.y1++;
+        k_canvas_fill_rect(p->c, k, paint);
+        return;
+    }
+    KPath path = {0};
+    k_path_rect(&path, r.x, r.y, r.w, r.h);
+    k_canvas_fill_path(p->c, &path, p->m, 0, paint);
+    k_path_free(&path);
+}
+
+KMat web_box_transform(const Box *b) {
+    const Style *s = b->style;
+    KMat m = k_mat_identity();
+    const CssTransform *t = s->transform.v;
+    for (int i = 0; i < s->transform.n; i++) {
+        KMat step = t[i].op == 't' ? k_mat(1, 0, 0, 1, css_px(t[i].x, b->w), css_px(t[i].y, b->h))
+                                   : k_mat(t[i].m[0], t[i].m[1], t[i].m[2], t[i].m[3], 0, 0);
+        m = k_mat_mul(step, m);
+    }
+    float ox = css_px(s->transform_origin[0], b->w), oy = css_px(s->transform_origin[1], b->h);
+    return k_mat_mul(k_mat_mul(k_mat(1, 0, 0, 1, -ox, -oy), m), k_mat(1, 0, 0, 1, ox, oy));
+}
+
+/* ---- one box ------------------------------------------------------------------------ */
+
+enum { PHASE_BLOCKS, PHASE_FLOATS, PHASE_INLINE };
+
+static void paint_group(Painter *p, const Box *b, float x, float y, int stacking);
+static void paint_phase(Painter *p, const Box *b, float x, float y, int phase);
+
+static int visible(const Painter *p, const Box *b, float x, float y) {
+    return x + b->ink[0] < p->clip[2] && x + b->ink[2] > p->clip[0] && y + b->ink[1] < p->clip[3] && y + b->ink[3] > p->clip[1];
+}
+
+static void clip_to(Painter *p, const Style *s, RectF r, const float border[4], int rounded) {
+    RectF in = {r.x + border[3], r.y + border[0], r.w - border[1] - border[3], r.h - border[0] - border[2]};
+    Corners c;
+    memset(&c, 0, sizeof(c));
+    if (rounded) c = web_inset_corners(web_corners(s, r.w, r.h), border);
+    if (!c.any && web_is_straight(p->m)) {
+        k_canvas_clip_rect(p->c, web_device_rect(p, in));
+    } else {
+        KPath path = {0};
+        web_rounded(&path, in, &c);
+        k_canvas_clip_path(p->c, &path, p->m, 0);
+        k_path_free(&path);
+    }
+    web_painter_update(p);
+}
+
+static void paint_replaced(Painter *p, const Box *b, RectF r) {
+    const Style *s = b->style;
+    RectF in = {r.x + web_inner_x(b), r.y + web_inner_y(b), r.w - web_edges(b, 0), r.h - web_edges(b, 1)};
+    if (in.w <= 0 || in.h <= 0) return;
+    float edge[4];
+    for (int i = 0; i < 4; i++) edge[i] = b->border[i] + b->pad[i];
+    KClipState save = k_canvas_save(p->c);
+    int round = web_corners(s, r.w, r.h).any;
+    if (round || s->object_fit == FIT_COVER || s->object_fit == FIT_NONE) clip_to(p, s, r, edge, round);
+    if (b->repl->kind == REPL_SVG) {
+        KMat m = k_mat_mul(k_mat(1, 0, 0, 1, in.x, in.y), p->m);
+        KClipState inner = k_canvas_save(p->c);
+        if (s->overflow_x != OVER_VISIBLE) clip_to(p, s, r, edge, 0);
+        if (p->d->vertical) web_svg_paint(p->d, b->repl->svg, p->c, k_mat_mul(k_mat(0, -1, 1, 0, 0, in.h), m), in.h, in.w);
+        else web_svg_paint(p->d, b->repl->svg, p->c, m, in.w, in.h);
+        k_canvas_restore(p->c, inner);
+    } else {
+        if (b->repl->url) web_paint_image_fit(p, b, b->repl->url, in);
+        if (b->repl->kind == REPL_PLACEHOLDER) {
+            float size = K_MIN(K_MIN(in.w, in.h) * 0.4f, 64), cx = in.x + in.w / 2, cy = in.y + in.h / 2;
+            KPath path = {0};
+            k_path_ellipse(&path, cx, cy, size / 2, size / 2);
+            KPaint disc = k_solid(0x80000000), arrow = k_solid(0xFFFFFFFF);
+            k_canvas_fill_path(p->c, &path, p->m, 0, &disc);
+            k_path_reset(&path);
+            k_path_move(&path, cx - size * 0.13f, cy - size * 0.2f);
+            k_path_line(&path, cx + size * 0.22f, cy);
+            k_path_line(&path, cx - size * 0.13f, cy + size * 0.2f);
+            k_path_close(&path);
+            k_canvas_fill_path(p->c, &path, p->m, 0, &arrow);
+            k_path_free(&path);
+        }
+    }
+    k_canvas_restore(p->c, save);
+    web_painter_update(p);
+}
+
+static void collapsed_borders(Painter *p, const Box *t, float x, float y) {
+    for (int i = 0; i < t->table->ncells; i++) {
+        const Box *c = t->table->cells[i], *row = c->parent, *g = row->parent;
+        float cx = x + g->x + row->x + c->x, cy = y + g->y + row->y + c->y;
+        if (cy - 20 > p->clip[3] || cy + c->h + 20 < p->clip[1]) continue;
+        for (int side = 0; side < 4; side++) {
+            const Edge *e = &c->cell->edge[side];
+            if (e->w <= 0 || e->style <= BS_HIDDEN) continue;
+            /* reach over the corners, half of each crossing border */
+            float a = c->cell->edge[side & 1 ? 0 : 3].w / 2, z = c->cell->edge[side & 1 ? 2 : 1].w / 2;
+            RectF r = side & 1 ? (RectF){cx + (side == 1 ? c->w : 0) - e->w / 2, cy - a, e->w, c->h + a + z}
+                               : (RectF){cx - a, cy + (side == 2 ? c->h : 0) - e->w / 2, c->w + a + z, e->w};
+            web_paint_edge(p, r, side, e->style, web_color(e->color, e->from));
+        }
+    }
+}
+
+static int cell_hidden(const Box *b) {
+    return b->type == BOX_CELL && b->style->empty_cells_hide && !b->style->border_collapse && !b->has_content && !b->first;
+}
+
+static void paint_decorations(Painter *p, const Box *b, float x, float y) {
+    const Style *s = b->style;
+    if (s->visibility != VIS_VISIBLE || b->type == BOX_RUBY || cell_hidden(b)) return;
+    RectF r = {x, y, b->w, b->h};
+    if (b->type == BOX_TABLE) r.y += b->table->grid_y, r.h = b->table->grid_h; /* captions stay outside */
+    if (b->type == BOX_CELL && b->cell) {
+        /* the backgrounds of the row and its group show through each cell */
+        static const float none[4] = {0, 0, 0, 0};
+        const Box *row = b->parent;
+        if (row && row->parent) {
+            web_paint_background(p, row->parent->style, r, none, none);
+            web_paint_background(p, row->style, r, none, none);
+        }
+        if (s->border_collapse) {
+            web_paint_background(p, s, r, none, none);
+            return;
+        }
+    }
+    if (b->type == BOX_ROW || b->type == BOX_ROW_GROUP) return;
+    web_paint_shadows(p, s, r, b->border, 0);
+    if (s != p->d->canvas_style) web_paint_background(p, s, r, b->border, b->pad);
+    web_paint_shadows(p, s, r, b->border, 1);
+    if (b->type != BOX_TABLE || !s->border_collapse) web_paint_border(p, s, r, b->border, 1, 1);
+    if (b->slices && s->rule_width.v > 0)
+        for (int i = 1; i < b->slices->n; i++) {
+            const Slices *c = b->slices;
+            RectF rule = {x + c->x + (float)i * (c->w + c->gap) - c->gap / 2 - s->rule_width.v / 2, y + c->y, s->rule_width.v, c->h};
+            web_paint_edge(p, rule, 1, s->rule_style, web_color(s->rule_color, s));
+        }
+}
+
+/* ---- lines ------------------------------------------------------------------------------ */
+
+static void inline_box(Painter *p, const Frag *f, float x, float y) {
+    const Box *b = f->box;
+    const Style *s = b->style;
+    if (s->visibility != VIS_VISIBLE) return;
+    float edge[4], pad[4];
+    memcpy(edge, b->border, sizeof(edge));
+    memcpy(pad, b->pad, sizeof(pad));
+    if (!f->first) edge[3] = pad[3] = 0;
+    if (!f->last) edge[1] = pad[1] = 0;
+    RectF r = {x + f->x, y + f->y, f->w, f->h};
+    web_paint_shadows(p, s, r, edge, 0);
+    web_paint_background(p, s, r, edge, pad);
+    web_paint_border(p, s, r, edge, f->first, f->last);
+    web_paint_outline(p, s, r);
+}
+
+static void paint_lines(Painter *p, const Box *b, float x, float y) {
+    const Inline *in = b->inl;
+    int lo = 0, hi = in ? in->nlines : 0;
+    /* lines go down the page: find the first that may be visible */
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        const Line *l = &in->lines[mid];
+        if (y + l->y + l->h * 2 + b->style->font_size * 4 < p->clip[1]) lo = mid + 1;
+        else hi = mid;
+    }
+    for (int k = lo; in && k < in->nlines; k++) {
+        const Line *l = &in->lines[k];
+        if (y + l->y - l->h - b->style->font_size * 4 > p->clip[3]) break;
+        if (web_painter_stop(p)) return;
+        for (int i = l->f0; i < l->f1; i++) {
+            const Frag *f = &in->frags[i];
+            if (f->type == FRAG_BOX) inline_box(p, f, x, y);
+            else if (f->type == FRAG_OBJECT) {
+                if (f->box->positioned || f->box->stacking) continue;
+                paint_group(p, f->box, x + f->box->x, y + f->box->y, 0);
+            } else {
+                web_paint_text(p, b, f, x, y);
+            }
+        }
+    }
+}
+
+/* ---- the order of things ------------------------------------------------------------------ */
+
+static void children_phase(Painter *p, const Box *b, float x, float y, int phase) {
+    for (const Box *c = b->first; c; c = c->next) {
+        if (c->positioned || c->stacking || c->abs) continue;
+        float cx = x + c->x, cy = y + c->y;
+        if (c->type == BOX_INLINE) { /* only for the floats inside */
+            if (phase == PHASE_FLOATS) children_phase(p, c, x, y, phase);
+            continue;
+        }
+        if (c->type == BOX_TEXT || c->atomic || !visible(p, c, cx, cy)) continue;
+        if (c->flt || c->note) {
+            if (phase == PHASE_FLOATS) paint_group(p, c, cx, cy, 0);
+            continue;
+        }
+        paint_phase(p, c, cx, cy, phase);
+    }
+}
+
+/* Contents of a columns container, one slice after another. */
+static void paint_slices(Painter *p, const Box *b, float x, float y, int phase) {
+    const Slices *s = b->slices;
+    KMat m = p->m;
+    for (int k = 0; k < s->n; k++) {
+        float dx = (float)(s->rtl ? -k : k) * (s->w + s->gap), dy = s->y - (float)k * s->h;
+        KClipState save = k_canvas_save(p->c);
+        if (s->n > 1) {
+            RectF r = {x + s->x + dx - s->gap / 2, y + s->y, s->w + s->gap, s->h};
+            if (k == 0) r.x -= 1000, r.w += 1000;
+            if (k == s->n - 1) r.w += 1000;
+            k_canvas_clip_rect(p->c, web_device_rect(p, r));
+        }
+        p->m = k_mat_mul(k_mat(1, 0, 0, 1, x + dx, y + dy), m);
+        web_painter_update(p);
+        if (p->clip[0] < p->clip[2]) {
+            if (phase == PHASE_INLINE && b->lines) paint_lines(p, b, 0, 0);
+            else children_phase(p, b, 0, 0, phase);
+        }
+        k_canvas_restore(p->c, save);
+        p->m = m;
+    }
+    web_painter_update(p);
+}
+
+static void repeated_headers(Painter *p, const Box *b, float x, float y) {
+    const Table *t = b->table;
+    for (int i = 0; i < t->nheads; i++) {
+        float first = t->header_rows ? t->row_box[0]->parent->y : 0;
+        for (const Box *g = b->first; g; g = g->next) {
+            if (g->style->display != DISP_HEADER_GROUP) continue;
+            float gy = y + t->heads[i] + g->y - first;
+            if (gy > p->clip[3] || gy + g->h < p->clip[1]) continue;
+            paint_phase(p, g, x + g->x, gy, PHASE_BLOCKS);
+            paint_phase(p, g, x + g->x, gy, PHASE_INLINE);
+            for (const Box *r = g->first; r && b->style->border_collapse; r = r->next)
+                for (const Box *c = r->first; c; c = c->next)
+                    for (int side = 0; c->cell && side < 4; side++) {
+                        const Edge *e = &c->cell->edge[side];
+                        float cx = x + g->x + r->x + c->x, cy = gy + r->y + c->y;
+                        if (e->w <= 0 || e->style <= BS_HIDDEN) continue;
+                        RectF q = side & 1 ? (RectF){cx + (side == 1 ? c->w : 0) - e->w / 2, cy, e->w, c->h}
+                                           : (RectF){cx, cy + (side == 2 ? c->h : 0) - e->w / 2, c->w, e->w};
+                        web_paint_edge(p, q, side, e->style, web_color(e->color, e->from));
+                    }
+        }
+    }
+}
+
+static void paint_contents(Painter *p, const Box *b, float x, float y, int phase) {
+    if (b->type == BOX_REPLACED) {
+        RectF r = {x, y, b->w, b->h};
+        if (phase == PHASE_INLINE && b->style->visibility == VIS_VISIBLE) paint_replaced(p, b, r);
+        return;
+    }
+    if (b->slices) {
+        paint_slices(p, b, x, y, phase);
+        return;
+    }
+    if (b->marker_box && phase == PHASE_INLINE && b->style->visibility == VIS_VISIBLE)
+        paint_lines(p, b->marker_box, x + b->marker_box->x, y + b->marker_box->y);
+    if (b->table)
+        for (const Box *c = b->table->captions; c; c = c->next) paint_phase(p, c, x + c->x, y + c->y, phase);
+    if (b->type == BOX_RUBY) { /* two small blocks */
+        if (phase == PHASE_INLINE)
+            for (const Box *c = b->first; c; c = c->next) paint_group(p, c, x + c->x, y + c->y, 0);
+        return;
+    }
+    if (b->lines) {
+        if (phase == PHASE_INLINE) paint_lines(p, b, x, y);
+        else if (phase == PHASE_FLOATS) children_phase(p, b, x, y, phase);
+        return;
+    }
+    children_phase(p, b, x, y, phase);
+    if (b->table && phase == PHASE_BLOCKS && b->style->border_collapse) collapsed_borders(p, b, x, y);
+    if (b->table && phase == PHASE_INLINE && b->table->nheads) repeated_headers(p, b, x, y);
+}
+
+static int clips(const Box *b) {
+    return b->style->overflow_x != OVER_VISIBLE && b->type != BOX_REPLACED && b->type != BOX_ROW && b->type != BOX_ROW_GROUP;
+}
+
+static void paint_phase(Painter *p, const Box *b, float x, float y, int phase) {
+    if (web_painter_stop(p) || p->depth > WEB_MAX_NESTING) return;
+    p->depth++;
+    if (phase == PHASE_BLOCKS) paint_decorations(p, b, x, y);
+    if (clips(b)) {
+        KClipState save = k_canvas_save(p->c);
+        RectF r = {x, y, b->w, b->h};
+        clip_to(p, b->style, r, b->border, 1);
+        if (p->clip[0] < p->clip[2]) paint_contents(p, b, x, y, phase);
+        k_canvas_restore(p->c, save);
+        web_painter_update(p);
+    } else {
+        paint_contents(p, b, x, y, phase);
+    }
+    if (phase == PHASE_INLINE && b->style->outline_width.v > 0) {
+        RectF r = {x, y, b->w, b->h};
+        web_paint_outline(p, b->style, r);
+    }
+    p->depth--;
+}
+
+/* Paints the positioned descendants with a z-index in [lo, hi]. */
+static void paint_layers(Painter *p, const Box *sc, float x, float y, int lo, int hi) {
+    int z = lo;
+    while (z <= hi) { /* few distinct values: look for the next one each time */
+        int next = 0x7FFFFFFF;
+        for (int i = 0; i < sc->nlayers; i++) {
+            const Box *l = sc->layers[i];
+            int v = l->style->z_index.is_auto || !l->positioned ? 0 : l->style->z_index.z;
+            if (v > z && v < next) next = v;
+            if (v != z) continue;
+            float lx = x, ly = y;
+            KClipState save = k_canvas_save(p->c);
+            int clipped = 0, hops = 0;
+            for (const Box *q = l; q && q != sc && hops < 4 * WEB_MAX_NESTING; q = q->parent, hops++) lx += q->x, ly += q->y;
+            /* containers between here and there still clip it */
+            float ox = lx, oy = ly;
+            int abs = l->abs;
+            for (const Box *q = l; q && q != sc && hops-- > 0; q = q->parent) {
+                if (q != l && clips(q) && (!abs || q->positioned)) {
+                    RectF r = {ox, oy, q->w, q->h};
+                    clip_to(p, q->style, r, q->border, 1);
+                    clipped = 1;
+                }
+                if (q != l && q->positioned) abs = q->abs;
+                ox -= q->x;
+                oy -= q->y;
+            }
+            if (visible(p, l, lx, ly)) paint_group(p, l, lx, ly, 1);
+            k_canvas_restore(p->c, save);
+            if (clipped) web_painter_update(p);
+        }
+        if (next == 0x7FFFFFFF) break;
+        z = next;
+    }
+}
+
+static int lowest(const Box *sc) {
+    int z = 0;
+    for (int i = 0; i < sc->nlayers; i++)
+        if (sc->layers[i]->positioned && !sc->layers[i]->style->z_index.is_auto) z = K_MIN(z, sc->layers[i]->style->z_index.z);
+    return z;
+}
+
+static void group_contents(Painter *p, const Box *b, float x, float y) {
+    paint_decorations(p, b, x, y);
+    KClipState save = k_canvas_save(p->c);
+    int clip = clips(b);
+    if (clip) {
+        RectF r = {x, y, b->w, b->h};
+        clip_to(p, b->style, r, b->border, 1);
+    }
+    if (p->clip[0] < p->clip[2]) {
+        int low = b->nlayers ? lowest(b) : 0;
+        if (low < 0) paint_layers(p, b, x, y, low, -1);
+        paint_contents(p, b, x, y, PHASE_BLOCKS);
+        paint_contents(p, b, x, y, PHASE_FLOATS);
+        paint_contents(p, b, x, y, PHASE_INLINE);
+        if (b->nlayers) paint_layers(p, b, x, y, 0, 0x7FFFFFFE);
+    }
+    k_canvas_restore(p->c, save);
+    if (clip) web_painter_update(p);
+    RectF r = {x, y, b->w, b->h};
+    web_paint_outline(p, b->style, r);
+}
+
+static void paint_group(Painter *p, const Box *b, float x, float y, int layer) {
+    const Style *s = b->style;
+    if (web_painter_stop(p) || p->depth > WEB_MAX_NESTING || !visible(p, b, x, y)) return;
+    if (b->type == BOX_INLINE) return; /* a relative inline box: painted with its line, slightly out of order */
+    (void)layer;
+    p->depth++;
+    KMat m = p->m;
+    int moved = s->transform.n > 0, faded = s->opacity < 1 || s->blend;
+    if (moved) p->m = k_mat_mul(k_mat_mul(web_box_transform(b), k_mat(1, 0, 0, 1, x, y)), p->m), x = y = 0;
+    if (faded) {
+        KClipState save = k_canvas_save(p->c);
+        RectF ink = {x + b->ink[0], y + b->ink[1], b->ink[2] - b->ink[0], b->ink[3] - b->ink[1]};
+        if (moved) ink = (RectF){-1e6f, -1e6f, 2e6f, 2e6f};
+        KRect r = web_device_rect(p, ink);
+        r.x0--, r.y0--, r.x1++, r.y1++;
+        k_canvas_clip_rect(p->c, r);
+        web_painter_update(p);
+        if (p->clip[0] < p->clip[2] && s->opacity > 0) {
+            KCanvas *old = p->c, layer_canvas = k_canvas_layer_begin(p->c);
+            p->c = &layer_canvas;
+            group_contents(p, b, x, y);
+            p->c = old;
+            k_canvas_layer_end(p->c, &layer_canvas, s->opacity, (KBlend)s->blend);
+        }
+        k_canvas_restore(p->c, save);
+    } else {
+        if (moved) web_painter_update(p);
+        group_contents(p, b, x, y);
+    }
+    p->m = m;
+    if (moved || faded) web_painter_update(p);
+    p->depth--;
+}
+
+/* ---- the document ------------------------------------------------------------------------------ */
+
+void web_doc_paint(const WebDoc *d, KCanvas *c, KMat m, const volatile long *cancel) {
+    Painter p;
+    memset(&p, 0, sizeof(p));
+    p.d = d;
+    p.c = c;
+    p.m = m;
+    p.cancel = cancel;
+    if (d->is_image) {
+        if (d->svg) web_svg_paint(d, d->svg, c, m, d->width, d->height);
+        return;
+    }
+    web_painter_update(&p);
+    RectF page = {0, 0, d->width, d->height};
+    if (d->canvas_style) web_paint_canvas(&p, d->canvas_style, page);
+    if (!d->vertical) {
+        paint_group(&p, d->root_box, 0, 0, 1);
+        return;
+    }
+    /* each slice of the strip is a screenful of vertical lines, read from the right */
+    for (int k = 0; k < d->pages; k++) {
+        float top = (float)k * d->view.height;
+        KClipState save = k_canvas_save(c);
+        RectF r = {0, top, d->view.width, d->view.height};
+        p.m = m;
+        k_canvas_clip_rect(c, web_device_rect(&p, r));
+        p.m = k_mat_mul(k_mat(0, 1, -1, 0, d->view.width - d->view.margin_y + (float)k * d->page_h, top), m);
+        web_painter_update(&p);
+        if (p.clip[0] < p.clip[2]) {
+            /* keep lines of the next slice out of the margin */
+            KClipState inner = k_canvas_save(c);
+            RectF strip = {0, (float)k * d->page_h, d->view.height, d->page_h};
+            k_canvas_clip_rect(c, web_device_rect(&p, strip));
+            web_painter_update(&p);
+            paint_group(&p, d->root_box, 0, 0, 1);
+            k_canvas_restore(c, inner);
+        }
+        k_canvas_restore(c, save);
+    }
+}

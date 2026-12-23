@@ -1,0 +1,15 @@
+{
+  "id": "djvu",
+  "type": "format",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "DjVu",
+  "author": "Rīdā",
+  "description": {
+    "en": "Scanned books and papers in very small files.",
+    "es": "Libros y documentos escaneados en archivos muy pequeños."
+  },
+  "entry": "djvu.dll",
+  "extensions": ["djvu", "djv"],
+  "icon": "M4 8V5.500A1.500 1.500 0 0 1 5.500 4H8M16 4h2.500A1.500 1.500 0 0 1 20 5.500V8M20 16v2.500a1.500 1.500 0 0 1-1.500 1.500H16M8 20H5.500A1.500 1.500 0 0 1 4 18.500V16M8 9h8M8 12h8M8 15h5"
+}

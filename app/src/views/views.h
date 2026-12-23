@@ -1,0 +1,48 @@
+/* The screens of the app and moving between them. */
+#ifndef APP_VIEWS_H
+#define APP_VIEWS_H
+
+#include "addons/addons.h"
+#include "library/books.h"
+#include "ui/ui.h"
+
+typedef enum { VIEW_LIBRARY, VIEW_READER, VIEW_ADDONS, VIEW_SETTINGS, VIEW_BROWSER, VIEW_EXTENSION, VIEW_BOOK } ViewId;
+
+typedef enum { BROWSE_DOCUMENT, BROWSE_LIBRARY, BROWSE_FONT, BROWSE_MOVE } BrowseMode; /* LIBRARY and MOVE choose a folder */
+
+void app_frame(void);
+void app_go(ViewId v);
+void app_open_document(const wchar_t *path);
+void app_browse(BrowseMode mode);
+void app_browse_end(void); /* back to where it was called from */
+void app_show_book(Book *b);
+void app_show_addons(AddonKind kind);
+
+/* setup.c: first run */
+int setup_needed(void);
+void setup_draw(R r); /* calls app_setup_finished when done */
+void app_setup_finished(void);
+
+void library_draw(R r);
+void browser_draw(R r);
+void browser_start(BrowseMode mode);
+void stats_draw(R r);
+void book_draw(R r);
+void book_view_show(Book *b);
+Book *book_shown(void);
+void addons_draw(R r);
+void addons_show_kind(AddonKind kind);
+void settings_draw(R r);
+
+/* Shared pieces */
+/* Sheet, light, arrangement and, if asked, lettering. Returns the new y. */
+float style_controls(R r, float y, int letters);
+void duration_text(double seconds, char *out, size_t size);
+void date_text(u64 time, char *out, size_t size);
+void number_text(double v, char *out, size_t size);
+void theme_preview(R r, const u32 colors[5]);
+const char *kind_name(AddonKind k);
+/* Renders Markdown from r's corner; returns its height. */
+float markdown_draw(R r, const char *text, const char *base_url);
+
+#endif

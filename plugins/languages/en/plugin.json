@@ -1,0 +1,14 @@
+{
+  "id": "en",
+  "type": "language",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "English",
+  "author": "Rīdā",
+  "description": {
+    "en": "The language the app is written in.",
+    "es": "El idioma en que está escrita la aplicación."
+  },
+  "entry": "strings.json",
+  "locale": "en"
+}

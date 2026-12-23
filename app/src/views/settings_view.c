@@ -1,0 +1,197 @@
+#include "addons/addons.h"
+#include "addons/extensions.h"
+#include "app_version.h"
+#include "core/i18n.h"
+#include "core/settings.h"
+#include "library/library.h"
+#include "platform/window.h"
+#include "ui/icon.h"
+#include "views/reader.h"
+#include "views/reading_style.h"
+#include "views/views.h"
+
+#include <stdio.h>
+
+typedef enum { TAB_APPEARANCE, TAB_READING, TAB_LANGUAGE, TAB_LIBRARY, TAB_EXTENSIONS, TAB_ABOUT, TABS } Tab;
+static Tab tab;
+static UiScroll scroll;
+
+static float heading(R r, float y, const char *title, const char *hint) {
+    ui_text(r_make(r.x, y, r.w, 34), title, FONT_TITLE, theme.text, UI_LEFT);
+    y += 34;
+    if (hint) y += ui_text_wrap(r_make(r.x, y + 2, r.w, 0), hint, FONT_BODY, theme.muted, 0) + 2;
+    return y + 16;
+}
+
+/* Installed languages or themes to choose from, and a way to get more. */
+static float choices(R r, float y, AddonKind kind, const char *more) {
+    for (int i = 0; i < addons_count(); i++) {
+        const Addon *a = addons_at(i);
+        float h;
+        if (a->kind != kind) continue;
+        R c = r_make(r.x, y, r.w, 56);
+        int on = addon_in_use(a);
+        if (ui_click(ui_id(a->id, 9), c, &h)) addon_use(a->id);
+        ui_fill(c, on ? theme.accent_soft : ui_mix(theme.surface, theme.raised, h), 12);
+        R in = r_inset(c, 14, 8);
+        if (on) ui_icon(r_right(&in, 28), ICON_CHECK, 20, theme.accent);
+        if (kind == ADDON_THEME) theme_preview(r_center(r_left(&in, 56), 56, 38), a->preview);
+        else ui_icon(r_left(&in, 30), ICON_LANGUAGE, 20, on ? theme.accent : theme.muted);
+        r_left(&in, 12);
+        ui_text(in, a->name, FONT_STRONG, theme.text, UI_LEFT);
+        y += 62;
+    }
+    if (ui_button(ui_id("set.more", kind), r_make(r.x, y + 6, ui_button_width(more), 36), more, BTN_NORMAL, 1)) app_show_addons(kind);
+    return y + 62;
+}
+
+static float appearance(R r, float y) {
+    y = heading(r, y, T(THEMES), T(THEMES_HINT));
+    y = choices(r, y, ADDON_THEME, T(MORE_THEMES)) + 14;
+
+    char s[200];
+    y = heading(r, y, T(TRANSLUCENCY), T(TRANSLUCENCY_HINT));
+    float opacity = (float)setting_num("opacity", 1);
+    int blur = setting_num("blur", 0) != 0;
+    R row = r_make(r.x, y, r.w, 36);
+    snprintf(s, sizeof(s), "%d%%", (int)(opacity * 100 + 0.5f));
+    ui_text(r_left(&row, 200), T(OPACITY), FONT_BODY, theme.text, UI_LEFT);
+    ui_text(r_right(&row, 52), s, FONT_BODY, theme.muted, UI_RIGHT);
+    int moved = ui_slider(ui_id("set.opacity", 0), row, &opacity, 0.2f, 1);
+    row = r_make(r.x, y + 40, r.w, 36);
+    if (opacity < 0.999f) { /* with a solid window there is nothing to blur */
+        moved |= ui_toggle(ui_id("set.blur", 0), r_right(&row, 48), &blur);
+        ui_text(row, T(BLUR), FONT_BODY, theme.text, UI_LEFT);
+        y += 40;
+    }
+    if (moved) {
+        setting_set_num("opacity", opacity);
+        setting_set_num("blur", blur);
+        window_translucency(opacity, blur);
+    }
+    y += 62;
+
+    const char *labels[3] = {T(RENDER_AUTO), T(RENDER_GPU), T(RENDER_CPU)};
+    char what[180];
+    snprintf(what, sizeof(what), "%s%s%s", gfx_name(), gfx_adapter()[0] ? ", " : "", gfx_adapter());
+    y = heading(r, y, T(RENDERING), tr_fill(s, sizeof(s), T(RENDERING_HINT), what, NULL));
+    int mode = (int)setting_num("renderer", 0);
+    if (ui_segments(ui_id("set.render", 0), r_make(r.x, y, K_MIN(r.w, 380), 38), labels, 3, &mode)) setting_set_num("renderer", mode);
+    return y + 60;
+}
+
+static float option(R r, float y, const char *name, const char *label, const char *hint, int *on, int *changed) {
+    R row = r_make(r.x, y, r.w, 30), text = row;
+    *changed |= ui_toggle(ui_id(name, 0), r_right(&text, 48), on);
+    ui_text(text, label, FONT_BODY, theme.text, UI_LEFT);
+    y += 30;
+    y += ui_text_wrap(r_make(r.x, y, r.w - 70, 0), hint, FONT_SMALL, theme.muted, 0);
+    return y + 16;
+}
+
+static float reading(R r, float y) {
+    int changed = 0, titles = setting_num("file_titles", 1) != 0, was = titles;
+    y = heading(r, y, T(READING), NULL);
+    y = option(r, y, "set.remember", T(REMEMBER), T(REMEMBER_HINT), &style.remember, &changed);
+    y = option(r, y, "set.stats", T(STATISTICS), T(STATISTICS_HINT), &style.stats, &changed);
+    y = option(r, y, "set.titles", T(FILE_TITLES), T(FILE_TITLES_HINT), &titles, &changed);
+    if (titles != was) setting_set_num("file_titles", titles), books_changed();
+    if (changed) style_save();
+    y = heading(r, y + 14, T(READING_STYLE), T(READING_STYLE_HINT));
+    return style_controls(r_make(r.x, y, K_MIN(r.w, 420), r.h), y, 1);
+}
+
+static float folders(R r, float y) {
+    y = heading(r, y, T(FOLDERS), T(FOLDERS_HINT));
+    for (int i = 0; i < library_folder_count(); i++) {
+        R c = r_make(r.x, y, r.w, 48);
+        ui_fill(c, theme.surface, 12);
+        R in = r_inset(c, 12, 6);
+        int remove = ui_icon_button(ui_id("set.folder", i), r_right(&in, 36), ICON_TRASH, T(REMOVE_FOLDER), 0);
+        ui_icon(r_left(&in, 28), ICON_FOLDER, 20, theme.accent);
+        r_left(&in, 10);
+        char *u = k_wide_to_utf8(library_folder(i));
+        ui_text(in, u, FONT_BODY, theme.text, UI_LEFT);
+        k_free(u);
+        y += 54;
+        if (remove) {
+            library_remove_folder(i);
+            break;
+        }
+    }
+    if (ui_button(ui_id("set.addfolder", 0), r_make(r.x, y + 6, ui_button_width(T(ADD_FOLDER)), 36), T(ADD_FOLDER), BTN_NORMAL, 1)) app_browse(BROWSE_LIBRARY);
+    return y + 60;
+}
+
+static float extensions(R r, float y) {
+    int n = 0;
+    y = heading(r, y, T(EXTENSIONS), T(EXTENSIONS_HINT));
+    for (int i = 0; i < addons_count(); i++) {
+        const Addon *a = addons_at(i);
+        char key[128];
+        if (a->kind != ADDON_EXTENSION) continue;
+        n++;
+        snprintf(key, sizeof(key), "off.%s", a->id);
+        R c = r_make(r.x, y, r.w, 44);
+        ui_icon(r_left(&c, 32), a->icon ? a->icon : ICON_EXTENSION, 22, theme.accent);
+        r_left(&c, 6);
+        int on = !setting(key, NULL);
+        if (ui_toggle(ui_id(a->id, 21), r_right(&c, 48), &on)) {
+            setting_set(key, on ? NULL : "1");
+            if (on) extension_start(a->id);
+            else extension_stop(a->id);
+        }
+        ui_text(c, a->name, FONT_HEADING, theme.text, UI_LEFT);
+        y += 50;
+        float h = extension_settings_draw(a->id, r_make(r.x, y, r.w, 0));
+        if (h > 0) y += h;
+        else if (extension_running(a->id)) ui_text(r_make(r.x + 38, y - 8, r.w, 22), T(EXTENSION_NO_SETTINGS), FONT_SMALL, theme.muted, UI_LEFT), y += 20;
+        y += 18;
+    }
+    if (!n) {
+        ui_text(r_make(r.x, y, r.w, 28), T(ADDONS_EMPTY), FONT_BODY, theme.muted, UI_LEFT);
+        y += 40;
+    }
+    if (ui_button(ui_id("set.moreext", 0), r_make(r.x, y, ui_button_width(T(ADDONS)), 36), T(ADDONS), BTN_NORMAL, 1)) app_show_addons(ADDON_EXTENSION);
+    return y + 56;
+}
+
+static float about(R r, float y) {
+    char s[200];
+    ui_logo(r_make(r.x, y, 72, 72), theme.accent);
+    y += 92;
+    y += ui_text_wrap(r_make(r.x, y, r.w, 0), tr_fill(s, sizeof(s), T(ABOUT_TEXT), APP_VERSION, NULL), FONT_BODY, theme.text, 0);
+    const GfxStats *g = gfx_stats();
+    snprintf(s, sizeof(s), "%s  %s   %u / %u", gfx_name(), gfx_adapter(), g->frames, g->frames + g->skipped);
+    ui_text(r_make(r.x, y + 6, r.w, 24), s, FONT_SMALL, theme.muted, UI_LEFT);
+    return y + 40;
+}
+
+void settings_draw(R r) {
+    const char *names[TABS] = {T(APPEARANCE), T(READING), T(LANGUAGES), T(LIBRARY), T(EXTENSIONS), T(ABOUT)};
+    static const char *const icons[TABS] = {ICON_THEME, ICON_TEXT, ICON_LANGUAGE, ICON_LIBRARY, ICON_EXTENSION, ICON_INFO};
+    R side = r_inset(r_left(&r, 214), 14, 18);
+    for (int k = 0; k < TABS; k++) {
+        float h;
+        R c = r_top(&side, 42);
+        r_top(&side, 4);
+        if (ui_click(ui_id("set.tab", k), c, &h)) tab = (Tab)k, scroll.y = scroll.target = 0;
+        ui_fill(c, k == (int)tab ? theme.accent_soft : ui_alpha(theme.hover, h), 10);
+        u32 fg = k == (int)tab ? theme.accent : ui_mix(theme.muted, theme.text, h);
+        ui_icon(r_left(&c, 44), icons[k], 20, fg);
+        ui_text(c, names[k], FONT_STRONG, fg, UI_LEFT);
+    }
+    u32 id = ui_id("set.scroll", 0);
+    ui_scroll_begin(id, r, &scroll);
+    R in = r_make(r.x + 18, r.y, K_MIN(r.w - 50, 640), r.h);
+    float start = r.y + 20 - scroll.y, y = start;
+    switch (tab) {
+    case TAB_APPEARANCE: y = appearance(in, y); break;
+    case TAB_READING: y = reading(in, y); break;
+    case TAB_LANGUAGE: y = choices(in, heading(in, y, T(LANGUAGES), T(LANGUAGES_HINT)), ADDON_LANGUAGE, T(MORE_LANGUAGES)); break;
+    case TAB_LIBRARY: y = folders(in, y); break;
+    case TAB_EXTENSIONS: y = extensions(in, y); break;
+    default: y = about(in, y);
+    }
+    ui_scroll_end(id, r, &scroll, y - start + 50);
+}

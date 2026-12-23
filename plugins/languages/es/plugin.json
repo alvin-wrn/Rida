@@ -1,0 +1,14 @@
+{
+  "id": "es",
+  "type": "language",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Español",
+  "author": "Rīdā",
+  "description": {
+    "en": "Spanish.",
+    "es": "Español."
+  },
+  "entry": "strings.json",
+  "locale": "es"
+}

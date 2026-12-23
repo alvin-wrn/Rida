@@ -1,0 +1,14 @@
+{
+  "id": "black",
+  "type": "theme",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Black",
+  "author": "Rīdā",
+  "description": {
+    "en": "Pure black, for OLED screens and dark rooms.",
+    "es": "Negro puro, para pantallas OLED y habitaciones a oscuras."
+  },
+  "entry": "theme.json",
+  "preview": ["#000000", "#0C0B0A", "#E6DFD8", "#C37B52", "#000000"]
+}

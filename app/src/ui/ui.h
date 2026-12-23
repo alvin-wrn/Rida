@@ -1,0 +1,124 @@
+/*
+ * Immediate-mode interface. Every frame the views call these functions from top
+ * to bottom; widgets draw themselves and return what the reader did with them.
+ *
+ * Units are device-independent pixels; drawing snaps to physical pixels.
+ * Style rule: no borders and no divider lines. Containers are told apart by the
+ * tone of their background, and every icon is an SVG path (ui/icons.h).
+ */
+#ifndef APP_UI_H
+#define APP_UI_H
+
+#include "core/theme.h"
+#include "kit/base.h"
+#include "render/gfx.h"
+
+/* ---- rectangles, cut from the edges to lay things out ---- */
+
+typedef struct R { float x, y, w, h; } R;
+static inline R r_make(float x, float y, float w, float h) {
+    R r = {x, y, w, h};
+    return r;
+}
+static inline int r_has(R r, float x, float y) { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
+R r_inset(R r, float dx, float dy);
+R r_top(R *r, float h);    /* cut and return */
+R r_bottom(R *r, float h);
+R r_left(R *r, float w);
+R r_right(R *r, float w);
+R r_center(R r, float w, float h);
+
+/* ---- state ---- */
+
+typedef struct UiKey { int vk, mods; } UiKey; /* mods: RIDA_MOD_* */
+
+typedef struct Ui {
+    float w, h, scale;
+    double time;          /* seconds */
+    float dt;
+    float mx, my;         /* mouse, -1 when outside */
+    int down, pressed, released, right_pressed, clicks;
+    float wheel, wheel_x; /* notches */
+    int ctrl, shift, alt;
+    UiKey keys[32];
+    int nkeys;
+    u32 chars[64];
+    int nchars;
+    u32 hot, active, focus;
+    float opacity;        /* of the large backgrounds, never of what is on them */
+    int cursor;           /* UI_CURSOR_* */
+    int animating;        /* another frame is wanted */
+    int blocked;          /* > 0 while something modal covers what is being drawn */
+    GfxFrame frame;
+} Ui;
+extern Ui ui;
+
+enum { UI_CURSOR_ARROW, UI_CURSOR_HAND, UI_CURSOR_TEXT };
+
+void ui_begin(void);
+void ui_end(void);
+void ui_redraw(void); /* ask for a frame, from the UI thread */
+
+u32 ui_id(const char *name, int index);
+/* Consumes the key press so that nothing else reacts to it. */
+int ui_key(int vk, int mods);
+/* Value that eases towards `target` (0..1), remembered per id. */
+float ui_anim(u32 id, float target, float speed);
+
+/* ---- drawing ---- */
+
+void ui_clip_push(R r);
+void ui_clip_pop(void);
+R ui_clip(void);
+int ui_visible(R r);
+void ui_fill(R r, u32 color, float radius);
+void ui_ground(R r, u32 color); /* a large background: lets the desktop through if asked to */
+void ui_shadow(R r, float radius, float blur, float alpha);
+void ui_image(R r, GfxTexture *t, float radius, float alpha);
+u32 ui_mix(u32 a, u32 b, float t);
+u32 ui_alpha(u32 color, float a);
+
+typedef enum { UI_LEFT, UI_CENTER, UI_RIGHT } UiAlign;
+typedef struct UiFont { float size; int weight; int mono; } UiFont;
+extern const UiFont FONT_TITLE, FONT_HEADING, FONT_BODY, FONT_STRONG, FONT_SMALL, FONT_MONO;
+
+float ui_text_width(const char *s, UiFont f);
+float ui_text_width_n(const char *s, size_t n, UiFont f);
+float ui_line_height(UiFont f);
+/* One line, vertically centred, cut with an ellipsis if it does not fit. */
+void ui_text(R r, const char *s, UiFont f, u32 color, UiAlign align);
+/* Wrapped text from the top of r; returns the height used. max_lines 0 = all. */
+float ui_text_wrap(R r, const char *s, UiFont f, u32 color, int max_lines);
+float ui_text_measure(float width, const char *s, UiFont f, int max_lines);
+
+/* ---- widgets ---- */
+
+/* Plain clickable area. *hover goes from 0 to 1 smoothly. Returns 1 on click. */
+int ui_click(u32 id, R r, float *hover);
+typedef enum { BTN_NORMAL, BTN_PRIMARY, BTN_QUIET } BtnStyle;
+int ui_button(u32 id, R r, const char *label, BtnStyle style, int enabled);
+float ui_button_width(const char *label);
+int ui_icon_button(u32 id, R r, const char *icon, const char *tip, int selected);
+int ui_toggle(u32 id, R r, int *on);
+int ui_slider(u32 id, R r, float *v, float min, float max);
+int ui_segments(u32 id, R r, const char *const *labels, int n, int *index);
+int ui_text_field(u32 id, R r, char *buf, int size, const char *hint, const char *icon);
+void ui_focus(u32 id);
+int ui_keys_taken(void); /* a text field, or whatever Tab chose, has the keyboard */
+void ui_spinner(R r, u32 color);
+void ui_progress(R r, float value);
+void ui_tooltip(R anchor, const char *text);
+
+typedef struct UiScroll {
+    float y, target, content;
+    float grab;
+} UiScroll;
+/* Content is drawn between begin and end, starting at r.y - s->y. */
+void ui_scroll_begin(u32 id, R r, UiScroll *s);
+void ui_scroll_end(u32 id, R r, UiScroll *s, float content);
+int ui_scrollbar(u32 id, R track, float *pos, float page, float total);
+
+/* Message at the bottom that goes away by itself. */
+void ui_toast(const char *text);
+
+#endif

@@ -1,0 +1,14 @@
+{
+  "id": "sepia",
+  "type": "theme",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Sepia",
+  "author": "Rīdā",
+  "description": {
+    "en": "Old paper and brown ink.",
+    "es": "Papel antiguo y tinta marrón."
+  },
+  "entry": "theme.json",
+  "preview": ["#E9DCC3", "#F2E7D2", "#43331F", "#B4693F", "#F6ECD8"]
+}

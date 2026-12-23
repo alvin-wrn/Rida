@@ -1,0 +1,428 @@
+/* Grids: explicit and implicit tracks, areas, spans, automatic placement. */
+#include "web/layout/box.h"
+
+#define MAX_TRACKS 256
+
+typedef struct Track {
+    CssLen min, max;
+    float size, limit, pos;
+} Track;
+
+typedef struct Axis {
+    Track v[MAX_TRACKS];
+    int n, given;          /* all, and those of the template */
+    const char *names[MAX_TRACKS + 1];
+} Axis;
+
+typedef struct GItem {
+    Box *b;
+    int at[2], span[2];    /* row, column; at < 0 = automatic */
+    int order;
+} GItem;
+
+typedef struct Grid {
+    Axis axis[2];          /* rows, columns */
+    GItem *items;
+    int n, cap;
+    float gap[2];
+} Grid;
+
+/* ---- the template --------------------------------------------------------------- */
+
+static void add_track(Axis *a, const CssTrack *t) {
+    if (a->n >= MAX_TRACKS) return;
+    if (t->names) a->names[a->n] = t->names;
+    a->v[a->n].min = t->min;
+    a->v[a->n++].max = t->max;
+}
+
+static float track_length(const CssTrack *t, float room) {
+    float hi = css_is_len(t->max) ? css_px(t->max, room) : 0, lo = css_is_len(t->min) ? css_px(t->min, room) : 0;
+    return K_MAX(K_MAX(hi, lo), 1);
+}
+
+static void read_template(Axis *a, const CssList *list, float room, float gap) {
+    const CssTrack *t = list->v;
+    float used = 0;
+    int autos = 0;
+    for (int i = 0; i < list->n; i++) {
+        if (t[i].autos) autos++;
+        else used += track_length(&t[i], room) + gap;
+    }
+    for (int i = 0; i < list->n; i++) {
+        int times = 1;
+        if (t[i].autos) {
+            times = room > 0 ? (int)K_CLAMP((room - used + gap) / ((track_length(&t[i], room) + gap) * (float)autos), 1, MAX_TRACKS) : 1;
+        }
+        while (times--) add_track(a, &t[i]);
+    }
+    a->given = a->n;
+}
+
+/* ---- lines ----------------------------------------------------------------------------- */
+
+static int word_in(const char *list, const char *w) {
+    size_t n = strlen(w);
+    for (const char *s = list; s && *s;) {
+        size_t k = strcspn(s, " ");
+        if (k == n && !strncmp(s, w, n)) return 1;
+        s += k;
+        while (*s == ' ') s++;
+    }
+    return 0;
+}
+
+/* Rectangle of a named area: r[0] first row, r[1] first column, then the ends. */
+static int find_area(const Style *s, const char *name, int r[4]) {
+    int found = 0;
+    for (int row = 0; row < s->grid_areas.n; row++) {
+        const char *p = ((const char *const *)s->grid_areas.v)[row];
+        for (int col = 0; *p; col++) {
+            while (*p == ' ') p++;
+            size_t k = strcspn(p, " ");
+            if (!k) break;
+            if (k == strlen(name) && !strncmp(p, name, k)) {
+                if (!found) r[0] = row, r[1] = col;
+                r[2] = row + 1;
+                r[3] = found ? K_MAX(r[3], col + 1) : col + 1;
+                found = 1;
+            }
+            p += k;
+        }
+    }
+    return found;
+}
+
+/* 0-based line, or -1. `end`: 0 or 1; axis 0 = rows. */
+static int line_of(const Style *s, const Axis *a, const CssGridLine *g, int axis, int end) {
+    int r[4];
+    if (!g->set || g->span) return -1;
+    if (g->name) {
+        if (find_area(s, g->name, r)) return r[axis + end * 2];
+        int want = g->n ? g->n : 1;
+        for (int i = 0; i <= a->given; i++)
+            if (word_in(a->names[i], g->name) && --want == 0) return i;
+        return -1;
+    }
+    if (g->n > 0) return K_MIN(g->n - 1, MAX_TRACKS - 1);
+    return g->n < 0 ? K_MAX(a->given + 1 + g->n, 0) : -1;
+}
+
+static void placement(const Style *s, Grid *g, GItem *it) {
+    const CssGridLine *l = it->b->style->grid_line;
+    for (int axis = 0; axis < 2; axis++) {
+        int a = line_of(s, &g->axis[axis], &l[axis], axis, 0), z = line_of(s, &g->axis[axis], &l[axis + 2], axis, 1);
+        int span = l[axis].span ? l[axis].n : l[axis + 2].span ? l[axis + 2].n : 1;
+        span = K_CLAMP(span, 1, MAX_TRACKS);
+        if (a >= 0 && z >= 0) {
+            if (z < a) { int t = a; a = z; z = t; }
+            span = K_MAX(z - a, 1);
+        } else if (z >= 0) {
+            a = K_MAX(z - span, 0);
+        }
+        it->at[axis] = a >= 0 ? K_MIN(a, MAX_TRACKS - 1) : -1;
+        it->span[axis] = a >= 0 ? K_MIN(span, MAX_TRACKS - it->at[axis]) : span;
+    }
+}
+
+/* ---- automatic placement ------------------------------------------------------------------- */
+
+static int is_free(const u8 *used, const GItem *it, int r, int c) {
+    if (r + it->span[0] > MAX_TRACKS || c + it->span[1] > MAX_TRACKS) return 0;
+    for (int y = r; y < r + it->span[0]; y++)
+        for (int x = c; x < c + it->span[1]; x++)
+            if (used[y * MAX_TRACKS + x]) return 0;
+    return 1;
+}
+
+static void occupy(u8 *used, GItem *it, int r, int c) {
+    it->at[0] = K_MIN(r, MAX_TRACKS - it->span[0]);
+    it->at[1] = K_MIN(c, MAX_TRACKS - it->span[1]);
+    for (int y = it->at[0]; y < it->at[0] + it->span[0]; y++)
+        for (int x = it->at[1]; x < it->at[1] + it->span[1]; x++) used[y * MAX_TRACKS + x] = 1;
+}
+
+static void place_all(const Style *s, Grid *g) {
+    u8 *used = k_alloc(MAX_TRACKS * MAX_TRACKS);
+    int minor = s->grid_flow_column ? 0 : 1, major = !minor; /* axis that fills first */
+    int width = K_MAX(g->axis[minor].given, s->grid_areas.n && minor ? 1 : 1);
+    for (int i = 0; i < g->n; i++) {
+        GItem *it = &g->items[i];
+        width = K_MAX(width, (it->at[minor] >= 0 ? it->at[minor] : 0) + it->span[minor]);
+        if (it->at[0] >= 0 && it->at[1] >= 0) occupy(used, it, it->at[0], it->at[1]);
+    }
+    int cur[2] = {0, 0};
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < g->n; i++) {
+            GItem *it = &g->items[i];
+            if (it->at[0] >= 0 && it->at[1] >= 0) continue;
+            int locked = it->at[major] >= 0; /* its row (in row flow) is given: goes first */
+            if (locked != !pass) continue;
+            int p[2] = {0, 0}, ok = 0;
+            if (locked) {
+                p[major] = it->at[major];
+                for (p[minor] = 0; p[minor] < MAX_TRACKS && !ok; p[minor]++) ok = is_free(used, it, p[0], p[1]);
+                p[minor]--;
+            } else {
+                if (!s->grid_dense) p[0] = cur[0], p[1] = cur[1];
+                if (it->at[minor] >= 0) {
+                    if (it->at[minor] < p[minor]) p[major]++;
+                    p[minor] = it->at[minor];
+                    for (; p[major] < MAX_TRACKS; p[major]++)
+                        if (is_free(used, it, p[0], p[1])) break;
+                } else {
+                    for (; p[major] < MAX_TRACKS && !ok; p[major]++) {
+                        for (; p[minor] + it->span[minor] <= width && !ok; p[minor]++) ok = is_free(used, it, p[0], p[1]);
+                        if (ok) break;
+                        p[minor] = 0;
+                    }
+                    p[minor] -= ok;
+                }
+                cur[0] = p[0];
+                cur[1] = p[1];
+            }
+            occupy(used, it, K_CLAMP(p[0], 0, MAX_TRACKS - 1), K_CLAMP(p[1], 0, MAX_TRACKS - 1));
+        }
+    }
+    k_free(used);
+}
+
+static void implicit(Axis *a, const CssList *list, int need) {
+    static const CssTrack plain = {{0, 0, NULL, L_AUTO}, {0, 0, NULL, L_AUTO}, NULL, 0};
+    int first = a->n;
+    while (a->n < need && a->n < MAX_TRACKS)
+        add_track(a, list->n ? &((const CssTrack *)list->v)[(a->n - first) % list->n] : &plain);
+}
+
+/* ---- sizes ------------------------------------------------------------------------------------ */
+
+static float contribution(Layout *L, const Grid *g, const GItem *it, int axis, int max) {
+    Box *c = it->b;
+    if (axis) {
+        web_intrinsic(L, c);
+        return (max ? c->max_w : c->min_w) + c->margin[1] + c->margin[3];
+    }
+    (void)g;
+    return c->h + c->margin[0] + c->margin[2];
+}
+
+static void size_tracks(Layout *L, Grid *g, int axis, float room, int stretch) {
+    Axis *a = &g->axis[axis];
+    float gap = g->gap[axis];
+    for (int i = 0; i < a->n; i++) {
+        Track *t = &a->v[i];
+        t->size = css_is_len(t->min) && !(css_has_pct(t->min) && room < 0) ? K_MAX(css_px(t->min, room), 0) : 0;
+        t->limit = css_is_len(t->max) && !(css_has_pct(t->max) && room < 0) ? K_MAX(css_px(t->max, room), t->size) : -1;
+    }
+    for (int span = 1; span <= a->n; span++) {
+        for (int i = 0; i < g->n; i++) {
+            const GItem *it = &g->items[i];
+            if (it->span[axis] != span || it->at[axis] + span > a->n) continue;
+            float have = gap * (float)(span - 1);
+            int flexible = 0, growable = 0;
+            for (int k = it->at[axis]; k < it->at[axis] + span; k++) {
+                const Track *t = &a->v[k];
+                have += t->size;
+                flexible += t->max.kind == L_FR;
+                growable += !css_is_len(t->min) || (css_has_pct(t->min) && room < 0);
+            }
+            if (!growable || (flexible && span > 1)) continue;
+            float need[2] = {contribution(L, g, it, axis, 0), contribution(L, g, it, axis, 1)};
+            for (int k = it->at[axis]; k < it->at[axis] + span; k++) {
+                Track *t = &a->v[k];
+                if (css_is_len(t->min) && !(css_has_pct(t->min) && room < 0)) continue;
+                float lo = t->min.kind == L_MAX_CONTENT ? need[1] : need[0];
+                if (lo > have) t->size += (lo - have) / (float)growable;
+                if (t->max.kind != L_FR && !css_is_len(t->max)) {
+                    float hi = t->max.kind == L_MIN_CONTENT ? need[0] : need[1];
+                    t->limit = K_MAX(K_MAX(t->limit, t->size), t->size + (hi - K_MAX(have, lo)) / (float)growable);
+                }
+            }
+        }
+        if (span > 1 && span < a->n && span > 16) span = a->n - 1; /* very wide items: only the full ones still matter */
+    }
+    float used = gap * (float)(a->n - 1), fr = 0;
+    for (int i = 0; i < a->n; i++) {
+        used += a->v[i].size;
+        if (a->v[i].max.kind == L_FR) fr += a->v[i].max.v;
+    }
+    /* grow up to the limits */
+    for (int pass = 0; pass < 8; pass++) {
+        int open = 0;
+        float left = room < 0 ? 1e9f : room - used;
+        for (int i = 0; i < a->n; i++) open += a->v[i].limit > a->v[i].size + 0.01f;
+        if (!open || left <= 0.01f) break;
+        for (int i = 0; i < a->n; i++) {
+            Track *t = &a->v[i];
+            float add = K_MIN(t->limit - t->size, left / (float)open);
+            if (add <= 0) continue;
+            t->size += add;
+            used += add;
+        }
+    }
+    if (fr > 0) {
+        float unit = 0, left = room - gap * (float)(a->n - 1);
+        if (room >= 0) {
+            u8 fixed[MAX_TRACKS] = {0};
+            for (int pass = 0; pass < a->n + 1; pass++) {
+                float sum = 0, free = left;
+                int again = 0;
+                for (int i = 0; i < a->n; i++) {
+                    if (a->v[i].max.kind == L_FR && !fixed[i]) sum += a->v[i].max.v;
+                    else free -= a->v[i].size;
+                }
+                unit = K_MAX(free, 0) / K_MAX(sum, 1);
+                for (int i = 0; i < a->n; i++)
+                    if (a->v[i].max.kind == L_FR && !fixed[i] && a->v[i].size > unit * a->v[i].max.v) fixed[i] = 1, again = 1;
+                if (!again) break;
+            }
+        } else {
+            for (int i = 0; i < a->n; i++)
+                if (a->v[i].max.kind == L_FR) unit = K_MAX(unit, a->v[i].size / K_MAX(a->v[i].max.v, 1));
+            for (int i = 0; i < g->n; i++) {
+                const GItem *it = &g->items[i];
+                if (it->span[axis] == 1 && a->v[it->at[axis]].max.kind == L_FR)
+                    unit = K_MAX(unit, contribution(L, g, it, axis, 1) / K_MAX(a->v[it->at[axis]].max.v, 1));
+            }
+        }
+        for (int i = 0; i < a->n; i++)
+            if (a->v[i].max.kind == L_FR) a->v[i].size = K_MAX(a->v[i].size, unit * a->v[i].max.v);
+    } else if (stretch && room > used) {
+        int autos = 0;
+        for (int i = 0; i < a->n; i++) autos += a->v[i].max.kind == L_AUTO;
+        for (int i = 0; i < a->n; i++)
+            if (a->v[i].max.kind == L_AUTO) a->v[i].size += (room - used) / (float)autos;
+    }
+}
+
+/* Positions of the tracks; returns the length of them all. */
+static float line_up(Axis *a, float gap, float room, int how) {
+    float used = gap * (float)K_MAX(a->n - 1, 0), at = 0, between = 0, n = (float)K_MAX(a->n, 1);
+    for (int i = 0; i < a->n; i++) used += a->v[i].size;
+    float free = room >= 0 ? room - used : 0;
+    if (how == AL_CENTER) at = free / 2;
+    else if (how == AL_END || how == AL_RIGHT) at = free;
+    else if (how == AL_BETWEEN && free > 0 && a->n > 1) between = free / (n - 1);
+    else if (how == AL_AROUND && free > 0) between = free / n, at = between / 2;
+    else if (how == AL_EVENLY && free > 0) between = free / (n + 1), at = between;
+    for (int i = 0; i < a->n; i++) {
+        a->v[i].pos = at;
+        at += a->v[i].size + gap + between;
+    }
+    return used;
+}
+
+static Grid *start(Box *b, float w, float h) {
+    const Style *s = b->style;
+    Grid *g = k_alloc(sizeof(*g));
+    for (int i = 0; i < 2; i++) g->gap[i] = K_MAX(css_px(s->gap[i], w), 0);
+    read_template(&g->axis[0], &s->grid_rows, h, g->gap[0]);
+    read_template(&g->axis[1], &s->grid_columns, w, g->gap[1]);
+    for (Box *c = b->first; c; c = c->next) {
+        if (c->abs) {
+            c->static_x = web_inner_x(b);
+            c->static_y = web_inner_y(b);
+            continue;
+        }
+        GItem it;
+        memset(&it, 0, sizeof(it));
+        it.b = c;
+        it.order = c->style->order;
+        placement(s, g, &it);
+        K_PUSH(g->items, g->n, g->cap, it);
+    }
+    for (int i = 1; i < g->n; i++) {
+        GItem t = g->items[i];
+        int k = i;
+        for (; k && g->items[k - 1].order > t.order; k--) g->items[k] = g->items[k - 1];
+        g->items[k] = t;
+    }
+    int cols = 0;
+    for (int i = 0; i < s->grid_areas.n; i++) {
+        int k = 0;
+        for (const char *p = ((const char *const *)s->grid_areas.v)[i]; *p;) {
+            while (*p == ' ') p++;
+            k += *p != 0;
+            p += strcspn(p, " ");
+        }
+        cols = K_MAX(cols, k);
+    }
+    int need[2] = {s->grid_areas.n, cols};
+    implicit(&g->axis[0], &s->grid_auto_rows, need[0]);
+    implicit(&g->axis[1], &s->grid_auto_columns, need[1]);
+    g->axis[0].given = K_MAX(g->axis[0].given, K_MIN(need[0], MAX_TRACKS));
+    g->axis[1].given = K_MAX(g->axis[1].given, K_MIN(need[1], MAX_TRACKS));
+    place_all(s, g);
+    for (int i = 0; i < g->n; i++)
+        for (int k = 0; k < 2; k++) need[k] = K_MAX(need[k], g->items[i].at[k] + g->items[i].span[k]);
+    implicit(&g->axis[0], &s->grid_auto_rows, need[0]);
+    implicit(&g->axis[1], &s->grid_auto_columns, need[1]);
+    return g;
+}
+
+static void finish(Grid *g) {
+    k_free(g->items);
+    k_free(g);
+}
+
+void web_grid_intrinsic(Layout *L, Box *b, float *min, float *max) {
+    Grid *g = start(b, -1, -1);
+    size_tracks(L, g, 1, 0, 0);
+    *min = line_up(&g->axis[1], g->gap[1], -1, AL_START);
+    size_tracks(L, g, 1, -1, 0);
+    *max = K_MAX(line_up(&g->axis[1], g->gap[1], -1, AL_START), *min);
+    finish(g);
+}
+
+static float extent(const Axis *a, int at, int span) {
+    const Track *z = &a->v[K_MIN(at + span, a->n) - 1];
+    return z->pos + z->size - a->v[at].pos;
+}
+
+float web_layout_grid(Layout *L, Box *b, float w, float h, float fy) {
+    const Style *s = b->style;
+    Grid *g = start(b, w, h);
+    Axis *rows = &g->axis[0], *cols = &g->axis[1];
+    (void)fy;
+    size_tracks(L, g, 1, w, s->justify_content <= AL_STRETCH);
+    line_up(cols, g->gap[1], w, s->justify_content);
+    for (int pass = 0; pass < 2; pass++) { /* widths give heights, heights give the rows, rows stretch the items */
+        for (int i = 0; i < g->n; i++) {
+            GItem *it = &g->items[i];
+            Box *c = it->b;
+            const Style *cs = c->style;
+            Place p = web_place();
+            float cw = extent(cols, it->at[1], it->span[1]), ch = pass ? extent(rows, it->at[0], it->span[0]) : -1;
+            int js = cs->justify_self == AL_AUTO ? s->justify_items : cs->justify_self;
+            int as = cs->align_self == AL_AUTO ? s->align_items : cs->align_self;
+            web_resolve_edges(c, cw);
+            float mx = c->margin[1] + c->margin[3], my = c->margin[0] + c->margin[2];
+            int autos = cs->margin[1].kind == L_AUTO || cs->margin[3].kind == L_AUTO, plain = c->type != BOX_REPLACED;
+            p.shrink = 1;
+            p.cb_h = ch;
+            if (js <= AL_STRETCH && !autos && plain && cs->width.kind == L_AUTO) p.force_w = K_MAX(web_clamp_size(c, cw - mx, cw, ch, 0), 0);
+            if (pass && as <= AL_STRETCH && plain && cs->height.kind == L_AUTO) p.force_h = K_MAX(web_clamp_size(c, ch - my, cw, ch, 1), 0);
+            web_layout_box(L, c, cw, &p);
+            if (!pass) continue;
+            float x = c->margin[3], y = c->margin[0], fx = cw - c->w - mx, fh = ch - c->h - my, dx, dy;
+            if (autos) x += cs->margin[3].kind != L_AUTO ? 0 : cs->margin[1].kind == L_AUTO ? fx / 2 : fx;
+            else if (js == AL_CENTER) x += fx / 2;
+            else if (js == AL_END || js == AL_RIGHT) x += fx;
+            if (cs->margin[0].kind == L_AUTO) y += cs->margin[2].kind == L_AUTO ? fh / 2 : fh;
+            else if (as == AL_CENTER) y += fh / 2;
+            else if (as == AL_END) y += fh;
+            web_relative_offset(c, cw, ch, &dx, &dy);
+            x += cols->v[it->at[1]].pos;
+            if (s->direction == DIR_RTL) x = w - cols->v[it->at[1]].pos - cw + (x - cols->v[it->at[1]].pos);
+            c->x = web_inner_x(b) + x + dx;
+            c->y = web_inner_y(b) + rows->v[it->at[0]].pos + y + dy;
+        }
+        if (pass) break;
+        size_tracks(L, g, 0, h, s->align_content <= AL_STRETCH);
+        line_up(rows, g->gap[0], h, s->align_content);
+    }
+    float used = g->gap[0] * (float)K_MAX(rows->n - 1, 0);
+    for (int i = 0; i < rows->n; i++) used += rows->v[i].size;
+    finish(g);
+    return h >= 0 ? h : used;
+}

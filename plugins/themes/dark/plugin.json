@@ -1,0 +1,14 @@
+{
+  "id": "dark",
+  "type": "theme",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Dark",
+  "author": "Rīdā",
+  "description": {
+    "en": "Warm and dark, easy on the eyes at night.",
+    "es": "Cálido y oscuro, descansado para la noche."
+  },
+  "entry": "theme.json",
+  "preview": ["#141210", "#1C1917", "#EFE8E1", "#C37B52", "#1C1917"]
+}

@@ -1,0 +1,20 @@
+# A tag like v0.1.0 publishes the program.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: cmd
+        run: build.bat app
+      - name: Upload
+        shell: pwsh
+        run: gh release create $env:GITHUB_REF_NAME build/release/Rida.exe --title "Rīdā $env:GITHUB_REF_NAME" --generate-notes

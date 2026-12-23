@@ -1,0 +1,54 @@
+# How Rīdā is organised
+
+```
+kit/        what everything else stands on: memory, files, zip, images, fonts, drawing
+sdk/        the two headers a plugin needs
+app/        the program: window, interface, library, reader, store
+plugins/    formats, themes, languages, extensions; one folder each
+  shared/   code used by several formats: image codecs, HTML and CSS
+tools/      programs used while developing
+tests/      programs that check the rest
+```
+
+`build.c` finds sources by looking in the folders. Adding a file or a plugin
+needs no change anywhere.
+
+## Threads
+
+The UI thread builds the interface and hands it to the GPU. It never reads a
+document or the network: that is a job (`core/jobs.h`) with a function for the
+worker and another that gets the result back on the UI thread. There are three
+priorities, and the lowest never takes every worker, so that covers or a search
+cannot delay the page being read.
+
+## Drawing
+
+The interface is described again every frame (`ui/ui.h`) as a list of
+rectangles. `render/damage.c` compares the list with the last one and only the
+part that changed is drawn; if nothing changed, nothing is. No timer runs while
+nothing moves.
+
+Pages are cut in 512 pixel tiles (`doc/tiles.c`). Only the visible ones are asked
+for, plus what comes next once those are ready. Requests nobody wants any more
+are cancelled.
+
+## Pages that are not laid out yet
+
+A chapter of an EPUB is laid out when it is reached; until then its height is a
+guess. Whatever goes to a place (search, links, contents, the saved position)
+sets a goal (`reader_go`) that is computed again when the chapter is ready.
+Search reads text straight from the plugin, on workers, and never depends on
+what has been shown.
+
+## What is stored
+
+Everything is in `%APPDATA%\Rida`: `settings.json`, `books.json` (positions,
+bookmarks, notes, corrected titles, reading time), `addons/`, `fonts/` and
+`rida.log`. The content of documents is never modified. `Rida.exe --data FOLDER`
+uses another folder, and `--catalog FOLDER` reads the store from disk.
+
+## Style
+
+C99 with `-pedantic -Wall -Wextra` and no warnings. No dependencies, ever. Each
+file does one thing. Comments say why, not what. In the interface: no borders, no
+divider lines, and every icon is an SVG path.

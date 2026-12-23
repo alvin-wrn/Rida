@@ -1,0 +1,168 @@
+/* State shared by the files that make up the reading view. */
+#ifndef APP_READER_STATE_H
+#define APP_READER_STATE_H
+
+#include "doc/document.h"
+#include "doc/pagetext.h"
+#include "library/books.h"
+#include "views/reader.h"
+#include "views/reading_style.h"
+
+/* A page of the document. In a reflowable book it is a whole chapter. */
+typedef struct Page {
+    float w, h;      /* page units */
+    int leaf;        /* its first leaf */
+    u8 preparing, prepared;
+    u8 *blank;       /* rows (half units) with nothing on them: where to cut */
+    int nblank;
+} Page;
+
+/* What is placed on the screen: a page, or a slice of a chapter. */
+typedef struct Leaf {
+    int page, row;
+    float y0, y1;    /* part of the page, page units */
+    float x;         /* DIPs from the centre of the view */
+    double y;        /* DIPs from the start of the document */
+} Leaf;
+
+/* One leaf, or two side by side. */
+typedef struct Row {
+    int first, n;
+    double y;
+    float h, w;
+} Row;
+
+typedef struct OutlineItem {
+    char *title;
+    int level, page;
+    float y;
+} OutlineItem;
+
+typedef enum { FIT_NONE, FIT_WIDTH, FIT_PAGE } FitMode;
+typedef enum { PANEL_CONTENTS, PANEL_MARKS, PANEL_HIGHLIGHTS, PANEL_EXTENSION } PanelTab;
+
+typedef struct Reader {
+    Document *doc;
+    Book *book;
+    wchar_t *path;      /* also set while opening and after an error */
+    char title[300];
+    int reflow;
+
+    int opening, status; /* status: RidaStatus, -1 = no format for it */
+    double opening_since;
+    u32 serial;          /* identifies the latest request to open */
+    char password[128];
+
+    Page *pages;
+    int n;
+    Leaf *leaves;
+    int nleaves, cleaves;
+    Row *rows;
+    int nrows, crows;
+    int paged;           /* page by page instead of scrolling */
+    double total;
+    float zoom, font_scale;
+    FitMode fit;
+    double scroll, target;
+    float scroll_x;
+    int page;            /* the one being read */
+    R view;              /* where pages are shown, last frame */
+    float layout_w, layout_h;
+    int relayout;        /* a new layout is on its way */
+    double relayout_at;
+    double look_again; /* when to check again a file that was not there */
+    int gone;          /* times it was missing */
+
+    /* place to restore once sizes are known */
+    int anchor_page;
+    float anchor_offset; /* fraction of the page height */
+    /* destination inside a chapter not laid out yet: until it is, its height
+     * is a guess and so would be the place to scroll to */
+    int goal_page;       /* -1 = none */
+    float goal_y;        /* or, if goal_part >= 0, that fraction of the page */
+    float goal_part;
+    int goal_centered;
+
+    OutlineItem *outline;
+    int noutline, coutline;
+    int outline_guessed; /* deduced from the size of the text */
+    int sidebar;
+    PanelTab tab;
+    char panel[160];     /* key of the extension view, for PANEL_EXTENSION */
+    UiScroll panel_scroll;
+    int style_open;
+    UiScroll style_scroll;
+
+    TextPos sel_a, sel_b;
+    int selecting, has_selection;
+    R sel_bar;
+    int editing;         /* highlight whose note is being written, -1 */
+
+    int find_open, find_hit;
+    char find[128];
+    double find_at;      /* time to start searching, 0 = nothing to do */
+
+    double active_at;    /* last sign of the reader being there */
+    double shown_at;     /* bars stay a moment after it */
+} Reader;
+
+extern Reader rd;
+
+/* reader_layout.c */
+void reader_measure(void);               /* leaves and rows from sizes and zoom */
+void reader_sizes_from_plugin(void);
+void reader_anchor_save(void);
+void reader_anchor_restore(void);
+void reader_prepare(int page);
+int reader_ready(int page);
+void reader_fit(void);
+void reader_zoom(float factor, float at_y);
+void reader_check_layout(void);
+void reader_style_changed(int typography);
+R reader_leaf_rect(const Leaf *l);       /* on screen */
+R reader_page_rect(const Leaf *l);       /* the whole page, of which l is a part */
+int reader_row_at(double y);
+int reader_last_row(void);               /* last one on screen */
+double reader_locate(int page, float y);
+void reader_turn(int rows);
+void reader_go_centered(int page, float y);
+void reader_go_part(int page, float part); /* fraction of the page, at once */
+/* Pages for a fixed document; screens for one that adapts to the window. */
+void reader_place(int *now, int *total);
+void reader_go_place(int place);
+u32 reader_paper(void);
+void reader_layout_params(RidaLayout *l);
+
+/* reader_panel.c, reader_style.c */
+void reader_panel_draw(R r);
+void reader_style_draw(R r);
+
+/* reader_bar.c */
+void reader_toolbar_draw(R r);
+void reader_find_draw(R r);
+void reader_find_show(int hit);
+void reader_read_aloud(int on);
+R reader_overlay_hole(int i); /* floating bars, so that the page ignores clicks there */
+
+/* reader_input.c */
+void reader_keys(void);
+void reader_mouse(R r);
+void reader_find_open(void);
+void reader_jump(int page, float y); /* a reader_go that can be undone */
+int reader_can_return(void);
+void reader_return(void);
+
+/* reader_marks.c */
+void reader_selection_draw(void);
+void reader_selected(void); /* the selection changed: tell the extensions */
+void reader_select_none(void);
+void reader_select_all(void);
+void reader_copy(void);
+int reader_highlight_at(TextPos p); /* index, -1 */
+void reader_highlight_remove(int i);
+void reader_bookmark_toggle(void);
+void reader_bookmark_remove(int i);
+int reader_bookmark_here(void); /* index, -1 */
+extern const u32 highlight_colors[4];
+
+#endif

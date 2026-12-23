@@ -1,0 +1,186 @@
+/* The main window: title bar with the navigation, and the current view. */
+#include "addons/extensions.h"
+#include "addons/formats.h"
+#include "core/i18n.h"
+#include "core/paths.h"
+#include "core/settings.h"
+#include "library/inspect.h"
+#include "library/library.h"
+#include "platform/window.h"
+#include "ui/icon.h"
+#include "ui/titlebar.h"
+#include "views/reader.h"
+#include "views/reading_style.h"
+#include "views/views.h"
+
+static ViewId view = VIEW_LIBRARY, before_browser;
+static char ext_key[160];
+static int in_setup = -1;
+
+void app_go(ViewId v) {
+    if (v != view && view == VIEW_READER) reader_left();
+    view = v;
+    ui_focus(0);
+    ui_redraw();
+}
+
+void app_open_document(const wchar_t *path) {
+    reader_open(path);
+    app_go(VIEW_READER);
+}
+
+void app_browse(BrowseMode mode) {
+    if (view != VIEW_BROWSER) before_browser = view;
+    browser_start(mode);
+    app_go(VIEW_BROWSER);
+}
+
+void app_browse_end(void) { app_go(before_browser); }
+
+void app_show_book(Book *b) {
+    book_view_show(b);
+    app_go(VIEW_BOOK);
+}
+
+void app_show_addons(AddonKind kind) {
+    addons_show_kind(kind);
+    app_go(VIEW_ADDONS);
+}
+
+void app_setup_finished(void) {
+    in_setup = 0;
+    setting_set("setup", "done");
+    settings_save();
+    window_reshape(1180, 780, 1);
+    formats_update();
+    library_init();
+    extensions_start_all();
+    extensions_emit_text(RIDA_EVENT_APP_READY, NULL);
+}
+
+static int nav(R *in, const char *name, const char *icon, const char *label, int selected, int compact) {
+    float h, w = compact ? 40 : 46 + ui_text_width(label, FONT_BODY);
+    u32 id = ui_id(name, 0);
+    R r = r_inset(r_left(in, w), 2, 7);
+    int click = ui_click(id, r, &h);
+    titlebar_widget(r);
+    ui_fill(r, selected ? theme.accent_soft : ui_alpha(theme.hover, h), 8);
+    u32 c = selected ? theme.accent : ui_mix(theme.muted, theme.text, h);
+    if (compact) {
+        ui_icon(r, icon, 19, c);
+        if (ui.hot == id) ui_tooltip(r, label);
+        return click;
+    }
+    ui_icon(r_make(r.x + 6, r.y, 24, r.h), icon, 18, c);
+    ui_text(r_make(r.x + 33, r.y, r.w - 36, r.h), label, FONT_BODY, c, UI_LEFT);
+    return click;
+}
+
+/* An installed set that changed affects what the library can list. */
+static void follow_addons(void) {
+    static u32 seen;
+    static Theme last;
+    if (seen != addons_generation()) {
+        if (seen) {
+            formats_update();
+            library_rescan();
+        }
+        seen = addons_generation();
+    }
+    if (memcmp(&last, &theme, sizeof(theme))) {
+        last = theme;
+        reader_theme_changed();
+    }
+}
+
+void app_frame(void) {
+    R r = r_make(0, 0, ui.w, ui.h);
+    if (in_setup < 0) in_setup = setup_needed();
+    settings_save_later();
+    books_save_later();
+    if (in_setup) {
+        titlebar(&r, NULL);
+        setup_draw(r);
+        return;
+    }
+    follow_addons();
+    inspect_step();
+
+    /* shortcuts that work everywhere */
+    if (ui_key('O', 1)) app_browse(BROWSE_DOCUMENT);
+    if (ui_key('L', 1)) app_go(VIEW_LIBRARY);
+    if (ui_key(VK_OEM_COMMA, 1)) app_go(VIEW_SETTINGS);
+    const char *want = extension_requested_view();
+    ExtView pages[8], side[8];
+    int npages = extension_views(RIDA_VIEW_PAGE, pages, 8);
+    if (want) {
+        int ns = extension_views(RIDA_VIEW_SIDEBAR, side, 8);
+        for (int i = 0; i < npages; i++)
+            if (!strcmp(pages[i].key, want)) {
+                k_strlcpy(ext_key, want, sizeof(ext_key));
+                app_go(VIEW_EXTENSION);
+            }
+        for (int i = 0; i < ns; i++)
+            if (!strcmp(side[i].key, want)) {
+                reader_show_panel(want);
+                app_go(VIEW_READER);
+            }
+    }
+
+    if (!window_is_fullscreen()) {
+        int logo = 0, compact = ui.w < 820;
+        R in = titlebar(&r, &logo);
+        if (logo) app_go(VIEW_LIBRARY);
+        if (nav(&in, "nav.library", ICON_LIBRARY, T(LIBRARY), view == VIEW_LIBRARY || view == VIEW_BOOK, compact)) app_go(VIEW_LIBRARY);
+        if (reader_active() && nav(&in, "nav.reader", ICON_BOOK, T(READING), view == VIEW_READER, compact)) app_go(VIEW_READER);
+        for (int i = 0; i < npages; i++) {
+            char name[200] = "nav.";
+            k_strlcpy(name + 4, pages[i].key, sizeof(name) - 4);
+            int sel = view == VIEW_EXTENSION && !strcmp(ext_key, pages[i].key);
+            if (nav(&in, name, pages[i].icon ? pages[i].icon : ICON_EXTENSION, pages[i].title, sel, compact)) {
+                k_strlcpy(ext_key, pages[i].key, sizeof(ext_key));
+                app_go(VIEW_EXTENSION);
+            }
+        }
+        if (nav(&in, "nav.addons", ICON_ADDONS, T(ADDONS), view == VIEW_ADDONS, compact)) app_go(VIEW_ADDONS);
+        if (nav(&in, "nav.settings", ICON_SETTINGS, T(SETTINGS), view == VIEW_SETTINGS, compact)) app_go(VIEW_SETTINGS);
+        /* commands of extensions live next to the navigation */
+        ExtCommand cmds[6];
+        int n = extension_commands(RIDA_PLACE_MENU, cmds, 6), run = -1;
+        for (int i = 0; i < n && in.w > 240; i++) {
+            float h, w = ui_text_width(cmds[i].title, FONT_BODY) + 24;
+            R c = r_inset(r_left(&in, w), 2, 7);
+            if (ui_click(ui_id("nav.cmd", i), c, &h)) run = i;
+            titlebar_widget(c);
+            ui_fill(c, ui_alpha(theme.hover, h), 8);
+            ui_text(c, cmds[i].title, FONT_BODY, ui_mix(theme.muted, theme.text, h), UI_CENTER);
+        }
+        if (view == VIEW_READER) ui_text(r_inset(in, 16, 0), reader_title(), FONT_SMALL, theme.muted, UI_RIGHT);
+        if (run >= 0) extension_run(cmds[run]);
+    }
+
+    switch (view) {
+    case VIEW_LIBRARY: library_draw(r); break;
+    case VIEW_READER: reader_draw(r); break;
+    case VIEW_BOOK: book_draw(r); break;
+    case VIEW_ADDONS: addons_draw(r); break;
+    case VIEW_SETTINGS: settings_draw(r); break;
+    case VIEW_BROWSER:
+        if (ui_key(VK_ESCAPE, 0)) app_browse_end();
+        else browser_draw(r);
+        break;
+    case VIEW_EXTENSION: {
+        int shown = 0;
+        for (int i = 0; i < npages; i++)
+            if (!strcmp(pages[i].key, ext_key)) {
+                R c = r_center(r, K_MIN(r.w, 860), r.h);
+                extension_view_draw(pages[i], c);
+                shown = 1;
+            }
+        if (!shown) app_go(VIEW_LIBRARY);
+        break;
+    }
+    }
+    extension_shortcuts();
+    style_tint(r_make(0, 0, ui.w, ui.h));
+}

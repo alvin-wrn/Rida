@@ -1,0 +1,30 @@
+name: Check
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build everything
+        shell: cmd
+        run: build.bat
+      - name: No binaries among the sources
+        shell: pwsh
+        run: |
+          $bad = git ls-files | Where-Object { $_ -match '\.(dll|exe|lib|obj|o|a|zip)$' }
+          if ($bad) { Write-Error "Binaries are not accepted: $bad" }
+      - name: Translations and catalog
+        shell: cmd
+        run: build\release\tools\strings.exe && build\release\tools\mkindex.exe local build\catalog
+      - name: Tests
+        shell: pwsh
+        run: |
+          foreach ($t in Get-ChildItem build/release/tests/*.exe) {
+            & $t.FullName
+            if ($LASTEXITCODE) { Write-Error "$($t.Name) failed" }
+          }

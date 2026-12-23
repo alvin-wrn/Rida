@@ -1,0 +1,14 @@
+{
+  "id": "light",
+  "type": "theme",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Light",
+  "author": "Rīdā",
+  "description": {
+    "en": "Warm and light, like paper by a window.",
+    "es": "Cálido y claro, como papel junto a una ventana."
+  },
+  "entry": "theme.json",
+  "preview": ["#EFEAE5", "#F8F5F1", "#2A2420", "#C37B52", "#FFFDFA"]
+}

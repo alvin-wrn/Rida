@@ -1,0 +1,56 @@
+# On every change in main: builds the add-ons, uploads the versions that are not
+# published yet and writes the catalog the app reads.
+name: Publish add-ons
+on:
+  push:
+    branches: [main]
+    paths: ['plugins/**', 'kit/**', 'sdk/**', '!plugins/index.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publish
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: cmd
+        run: build.bat
+      - name: Upload new versions
+        shell: pwsh
+        run: |
+          gh release view plugins *> $null
+          if ($LASTEXITCODE) { gh release create plugins --title "Add-ons" --notes "Files downloaded by the app. Not meant to be downloaded by hand." --latest=false }
+          $there = @(gh release view plugins --json assets --jq '.assets[].name')
+          foreach ($m in Get-ChildItem plugins/formats/*/plugin.json, plugins/extensions/*/plugin.json) {
+            $j = Get-Content $m -Raw | ConvertFrom-Json
+            $dll = "build/release/plugins/$($j.id)/$($j.entry)"
+            $name = "$($j.id)-$($j.version).dll"
+            if ($there -contains $name) {
+              # what is published is what counts, not what was built now
+              gh release download plugins --pattern $name --output $dll --clobber
+            } else {
+              Copy-Item $dll $name
+              gh release upload plugins $name
+            }
+            if ($LASTEXITCODE) { Write-Error "$name failed" }
+          }
+          exit 0
+      - name: Write the catalog
+        shell: pwsh
+        run: |
+          build/release/tools/mkindex.exe
+          if ($LASTEXITCODE) { exit 1 }
+          git add plugins/index.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE) {
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Update the catalog"
+            git push
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          exit 0

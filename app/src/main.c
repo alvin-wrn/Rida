@@ -1,0 +1,94 @@
+/*
+ * Rida.exe [document] [--data FOLDER] [--catalog URL|FOLDER] [--render auto|gpu|cpu]
+ *
+ * --data and --catalog exist for development: a separate profile, and a catalog
+ * read from a local folder instead of the repository.
+ */
+#include "addons/addons.h"
+#include "addons/extensions.h"
+#include "addons/formats.h"
+#include "app_version.h"
+#include "core/crash.h"
+#include "core/fonts.h"
+#include "core/jobs.h"
+#include "core/log.h"
+#include "core/paths.h"
+#include "core/settings.h"
+#include "library/inspect.h"
+#include "library/library.h"
+#include "platform/watcher.h"
+#include "platform/window.h"
+#include "render/gfx.h"
+#include "views/reader.h"
+#include "views/reading_style.h"
+#include "views/views.h"
+
+#include <objbase.h>
+#include <shellapi.h>
+
+static void drop(const wchar_t *path) {
+    const wchar_t *ext = wcsrchr(path, L'.');
+    if (setup_needed()) return;
+    if (ext && (!_wcsicmp(ext, L".ttf") || !_wcsicmp(ext, L".otf"))) font_install(path);
+    else app_open_document(path);
+}
+
+static int closing(void) {
+    extensions_emit_text(RIDA_EVENT_APP_CLOSING, NULL);
+    reader_close(); /* remembers the position */
+    extensions_stop_all();
+    inspect_stop();
+    settings_save();
+    books_save();
+    return 1;
+}
+
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
+    int argc;
+    wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    const wchar_t *data = NULL, *document = NULL;
+    char *catalog = NULL;
+    int mode = -1;
+    (void)inst, (void)prev, (void)cmd, (void)show;
+    for (int i = 1; i < argc; i++) {
+        if (!wcscmp(argv[i], L"--data") && i + 1 < argc) data = argv[++i];
+        else if (!wcscmp(argv[i], L"--catalog") && i + 1 < argc) catalog = k_wide_to_utf8(argv[++i]);
+        else if (!wcscmp(argv[i], L"--render") && i + 1 < argc) i++, mode = !wcscmp(argv[i], L"cpu") ? GFX_CPU : !wcscmp(argv[i], L"gpu") ? GFX_GPU : GFX_AUTO;
+        else document = argv[i];
+    }
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    paths_init(data);
+    wchar_t full[1024];
+    if (document && !GetFullPathNameW(document, 1024, full, NULL)) document = NULL;
+    u64 id = k_hash(path_data_dir(), wcslen(path_data_dir()) * sizeof(wchar_t), 0) | 1;
+    if (window_hand_over(id, document ? full : NULL)) return 0;
+    crash_init();
+    settings_load();
+    style_load();
+    books_load();
+    app_log("Rida %s", APP_VERSION);
+    addons_load();
+    catalog_location(catalog);
+    int setup = setup_needed();
+    WindowEvents ev = {app_frame, drop, closing};
+    if (!window_create(&ev, setup ? 560 : 1180, setup ? 640 : 780, !setup)) return 1;
+    window_claim(id);
+    jobs_init();
+    app_log("%d workers", jobs_workers());
+    if (!gfx_init(window_handle(), mode >= 0 ? (GfxMode)mode : (GfxMode)(int)setting_num("renderer", GFX_AUTO))) return 1;
+    window_translucency((float)setting_num("opacity", 1), setting_num("blur", 0) != 0);
+    if (!setup) {
+        formats_update();
+        library_init();
+        extensions_start_all();
+        extensions_emit_text(RIDA_EVENT_APP_READY, NULL);
+        if (document) app_open_document(full);
+    }
+    int code = window_loop();
+    watcher_stop();
+    jobs_shutdown();
+    gfx_shutdown();
+    settings_save();
+    ExitProcess((UINT)code);
+}

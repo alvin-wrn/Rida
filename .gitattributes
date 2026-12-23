@@ -1,0 +1,6 @@
+# The catalog publishes the hash of these files: their bytes cannot depend on
+# the machine they are checked out on.
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.dll binary

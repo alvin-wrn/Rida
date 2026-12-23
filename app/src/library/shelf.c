@@ -1,0 +1,192 @@
+#include "library/shelf.h"
+
+#include "core/paths.h"
+
+#include <stdlib.h>
+
+#define DAY 86400u
+
+/* ---- searching text ---- */
+
+/* Letters with accents become the plain one, as people type them. */
+static u32 fold(u32 c) {
+    static const char latin[] = "aaaaaaaceeeeiiiidnooooo*ouuuuy*saaaaaaaceeeeiiiidnooooo/ouuuuy*y"; /* U+00C0.. */
+    static const char ext[] = "aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiiijjkkkllllllllllnnnnnnnnnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzz"; /* U+0100.. */
+    if (c < 128) return c >= 'A' && c <= 'Z' ? c + 32 : c;
+    if (c >= 0xC0 && c < 0x100) return (u32)latin[c - 0xC0] == '*' ? c : (u32)latin[c - 0xC0];
+    if (c >= 0x100 && c < 0x100 + sizeof(ext) - 1) return (u32)ext[c - 0x100];
+    if (c >= 0x410 && c <= 0x42F) return c + 32;
+    if (c >= 0x391 && c <= 0x3A9) return c + 32;
+    return c;
+}
+
+int text_contains(const char *s, const char *what) {
+    for (;; k_utf8_next(&s, NULL)) {
+        const char *a = s, *b = what;
+        while (*b && *a) {
+            const char *x = a, *y = b;
+            if (fold(k_utf8_next(&x, NULL)) != fold(k_utf8_next(&y, NULL))) break;
+            a = x, b = y;
+        }
+        if (!*b) return 1;
+        if (!*s) return 0;
+    }
+}
+
+/* Every word has to be somewhere: title, author, series, tags or file name. */
+static int matches(const LibItem *it, const char *query) {
+    char title[300], word[128];
+    const Book *b = it->book;
+    book_title(b, title, sizeof(title));
+    for (const char *p = query; *p;) {
+        size_t n = 0;
+        while (*p == ' ') p++;
+        while (*p && *p != ' ') {
+            if (n < sizeof(word) - 1) word[n++] = *p;
+            p++;
+        }
+        word[n] = 0;
+        if (n && !text_contains(title, word) && !text_contains(book_author(b), word) && !text_contains(book_series(b), word) &&
+            !text_contains(it->name, word) && !(b->tags && text_contains(b->tags, word)) && k_stricmp(it->ext, word))
+            return 0;
+    }
+    return 1;
+}
+
+/* ---- documents outside the library folders ---- */
+
+static LibItem **extra;
+static int nextra, cextra;
+
+const LibItem *shelf_item(Book *b) {
+    for (int i = 0; i < library_count(); i++)
+        if (library_at(i)->book == b) return library_at(i);
+    LibItem *it = NULL;
+    for (int i = 0; i < nextra; i++)
+        if (extra[i]->book == b) it = extra[i];
+    if (!it) {
+        it = k_alloc(sizeof(*it));
+        it->book = b;
+        K_PUSH(extra, nextra, cextra, it);
+    }
+    if (!it->path || wcscmp(it->path, b->path) || it->size != b->size || it->modified != b->modified) {
+        k_free(it->path);
+        k_free(it->name);
+        it->path = path_dup(b->path);
+        it->name = k_wide_to_utf8(path_file_name(b->path));
+        char *dot = strrchr(it->name, '.');
+        if (dot && dot != it->name) *dot = 0;
+        path_extension(b->path, it->ext, sizeof(it->ext));
+        it->size = b->size;
+        it->modified = b->modified;
+        it->key = k_hash(it->path, wcslen(it->path) * sizeof(wchar_t), it->size ^ it->modified);
+    }
+    return it;
+}
+
+/* ---- sections ---- */
+
+int book_on_shelf(const Book *b, Shelf s, u64 now) {
+    int started = b->opened && b->progress > 0;
+    switch (s) {
+    case SHELF_READING: return started && !b->finished;
+    case SHELF_FAVORITES: return b->favorite;
+    case SHELF_MOST_READ: return b->seconds >= 60;
+    case SHELF_NEW: return b->added + 30 * DAY > now;
+    case SHELF_UNREAD: return !b->opened && !b->finished;
+    case SHELF_FORGOTTEN: return started && !b->finished && b->opened + 30 * DAY < now;
+    case SHELF_FINISHED: return b->finished != 0;
+    default: return 1;
+    }
+}
+
+static Shelf ordering;
+static ShelfSort sorting;
+
+static int down(u64 a, u64 b) { return (a < b) - (a > b); }
+
+static int compare(const void *x, const void *y) {
+    const LibItem *p = *(const LibItem *const *)x, *q = *(const LibItem *const *)y;
+    const Book *a = p->book, *b = q->book;
+    char s[300], t[300];
+    int c = 0;
+    switch (ordering) {
+    case SHELF_READING: c = down(a->opened, b->opened); break;
+    case SHELF_MOST_READ: c = (a->seconds < b->seconds) - (a->seconds > b->seconds); break;
+    case SHELF_NEW: c = down(a->added, b->added); break;
+    case SHELF_FORGOTTEN: c = down(b->opened, a->opened); break; /* the longest forgotten first */
+    case SHELF_FINISHED: c = down(a->finished, b->finished); break;
+    default:
+        if (sorting == SORT_RECENT) c = down(a->opened, b->opened);
+        else if (sorting == SORT_ADDED) c = down(a->added, b->added);
+        else if (sorting == SORT_SIZE) c = down(a->size, b->size);
+        else if (sorting == SORT_AUTHOR) {
+            const char *m = book_author(a), *n = book_author(b);
+            c = !*m != !*n ? !*m - !*n : k_stricmp(m, n); /* without author, at the end */
+        }
+    }
+    if (c) return c;
+    book_title(a, s, sizeof(s));
+    book_title(b, t, sizeof(t));
+    c = k_stricmp(s, t);
+    return c ? c : wcscmp(p->path, q->path);
+}
+
+static int inside_folders(const Book *b) {
+    for (int i = 0; i < library_folder_count(); i++) {
+        size_t n = wcslen(library_folder(i));
+        if (!_wcsnicmp(b->path, library_folder(i), n)) return 1;
+    }
+    return 0;
+}
+
+/* Every document: those in the folders, and those opened from elsewhere. */
+static const LibItem **all;
+static int nall, call;
+static int counts[SHELVES];
+static u32 seen_library, seen_books;
+
+static void refresh(void) {
+    if (all && seen_library == library_generation() && seen_books == books_version()) return;
+    seen_library = library_generation();
+    seen_books = books_version();
+    u64 now = time_now();
+    nall = 0;
+    for (int i = 0; i < library_count(); i++) K_PUSH(all, nall, call, library_at(i));
+    for (int i = 0; i < books_count(); i++) {
+        Book *b = books_at(i);
+        /* missing from its folder means deleted */
+        if (b->opened && !b->missing && b->path[0] && !inside_folders(b)) K_PUSH(all, nall, call, shelf_item(b));
+    }
+    memset(counts, 0, sizeof(counts));
+    for (int i = 0; i < nall; i++)
+        for (int s = 0; s < SHELVES; s++) counts[s] += book_on_shelf(all[i]->book, (Shelf)s, now);
+}
+
+int shelf_count(Shelf s) {
+    refresh();
+    return counts[s];
+}
+
+int shelf_list(Shelf s, ShelfSort sort, const char *query, const LibItem *const **v) {
+    static const LibItem **list;
+    static int n, cap;
+    static char last_query[128];
+    static Shelf last_shelf = SHELVES;
+    static ShelfSort last_sort;
+    static u32 lib, books;
+    refresh();
+    if (last_shelf != s || last_sort != sort || strcmp(last_query, query) || lib != seen_library || books != seen_books) {
+        u64 now = time_now();
+        n = 0;
+        for (int i = 0; i < nall; i++)
+            if (book_on_shelf(all[i]->book, s, now) && (!query[0] || matches(all[i], query))) K_PUSH(list, n, cap, all[i]);
+        ordering = s;
+        sorting = sort;
+        if (n) qsort(list, (size_t)n, sizeof(*list), compare);
+        last_shelf = s, last_sort = sort, lib = seen_library, books = seen_books;
+        k_strlcpy(last_query, query, sizeof(last_query));
+    }
+    *v = list;
+    return n;
+}

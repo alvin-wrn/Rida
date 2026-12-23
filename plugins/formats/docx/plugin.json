@@ -1,0 +1,15 @@
+{
+  "id": "docx",
+  "type": "format",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Word",
+  "author": "Rīdā",
+  "description": {
+    "en": "Word documents (docx), arranged for reading.",
+    "es": "Documentos de Word (docx), dispuestos para leer."
+  },
+  "entry": "docx.dll",
+  "extensions": ["docx"],
+  "icon": "M7 3.5h6.5L18.5 8.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM13.5 3.5v5h5M8.500 12l1.200 5 2.300-4.500 2.300 4.500 1.200-5"
+}

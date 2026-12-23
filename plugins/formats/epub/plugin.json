@@ -1,0 +1,15 @@
+{
+  "id": "epub",
+  "type": "format",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "EPUB",
+  "author": "Rīdā",
+  "description": {
+    "en": "Digital books, version 2 and 3, that adapt to the window.",
+    "es": "Libros digitales, versión 2 y 3, que se adaptan a la ventana."
+  },
+  "entry": "epub.dll",
+  "extensions": ["epub"],
+  "icon": "M12 6.500C10 5 7 4.500 3.500 4.700v13.600c3.500-.2 6.500.3 8.500 1.800 2-1.500 5-2 8.500-1.800V4.700C17 4.500 14 5 12 6.500zM12 6.500v13.600"
+}
