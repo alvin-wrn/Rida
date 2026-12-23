@@ -23,7 +23,7 @@
   "id": "docx",
   "type": "format",
   "api": 1,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "name": "Word",
   "author": "Rīdā",
   "description": {
@@ -35,15 +35,15 @@
   "icon": "M7 3.5h6.5L18.5 8.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM13.5 3.5v5h5M8.500 12l1.200 5 2.300-4.500 2.300 4.500 1.200-5",
   "readme": "formats/docx/README.md",
   "files": [
-    {"path": "plugin.json", "url": "formats/docx/plugin.json", "sha256": "beca055f52bcea3dbc0e5e421a611f242c34b00a520f929208cdfe16a94fa336", "size": 471},
-    {"path": "docx.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/docx-1.1.0.dll", "sha256": "749b00937a2335ac0d76fa8ecd4ac730d4642f4e489aba38a920e1c5f383cdd5", "size": 920576}
+    {"path": "plugin.json", "url": "formats/docx/plugin.json", "sha256": "5623346ed2f0e583b1d6a0e15c23ea4d608e9a338615385514e65934821faecc", "size": 471},
+    {"path": "docx.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/docx-1.1.1.dll", "sha256": "30dfb2556c4ca8d3ada44f039443f3f1a19ceb4a2a2f87d5227f647e3e5f65a7", "size": 921600}
   ]
 },
 {
   "id": "epub",
   "type": "format",
   "api": 1,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "name": "EPUB",
   "author": "Rīdā",
   "description": {
@@ -55,15 +55,15 @@
   "icon": "M12 6.500C10 5 7 4.500 3.500 4.700v13.600c3.500-.2 6.500.3 8.500 1.800 2-1.500 5-2 8.500-1.800V4.700C17 4.500 14 5 12 6.500zM12 6.500v13.600",
   "readme": "formats/epub/README.md",
   "files": [
-    {"path": "plugin.json", "url": "formats/epub/plugin.json", "sha256": "8be6bd0d6e9802b10db552de936dc0b2e95a877c6c0f813592cc49a8734a0de5", "size": 486},
-    {"path": "epub.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/epub-1.1.0.dll", "sha256": "fdc92e20a2971ffc8f1b4b07ca1e3a247f3fd9f6e1480946637a0cb9c03cfdb1", "size": 918528}
+    {"path": "plugin.json", "url": "formats/epub/plugin.json", "sha256": "a0921cad7af43b7319c14a95f24e4140f477fa78c444a4975d3de88fce300a89", "size": 486},
+    {"path": "epub.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/epub-1.1.1.dll", "sha256": "7cfe204d387be9a09e9bd3d0459c54f7bc42f1108391dbe70d90defe9ed2b6a7", "size": 919040}
   ]
 },
 {
   "id": "html",
   "type": "format",
   "api": 1,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "HTML",
   "author": "Rīdā",
   "description": {
@@ -75,15 +75,15 @@
   "icon": "M8.500 7 3.500 12l5 5M15.500 7l5 5-5 5M13.500 5l-3 14",
   "readme": "formats/html/README.md",
   "files": [
-    {"path": "plugin.json", "url": "formats/html/plugin.json", "sha256": "75c6dce16893f59ba292722c0e725eabbfa208dd45e4e67d4ff3667815d5430a", "size": 425},
-    {"path": "html.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/html-1.0.0.dll", "sha256": "d5f9542f3db7505b0a8754b2bab21fd740266717f422dd9e8904490b46dcfbbd", "size": 904192}
+    {"path": "plugin.json", "url": "formats/html/plugin.json", "sha256": "c5b84bdf0fd4cfe25b5f8cd75f9653b7f4d02c9446bf1a39eaa90c755c774a35", "size": 425},
+    {"path": "html.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/html-1.0.1.dll", "sha256": "13af46dcf4a9e7e6da421afc0b8182993d653726f5933356627d446c5dddfcb7", "size": 904704}
   ]
 },
 {
   "id": "markdown",
   "type": "format",
   "api": 1,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Markdown",
   "author": "Rīdā",
   "description": {
@@ -95,8 +95,8 @@
   "icon": "M4 5.500h16a1.500 1.500 0 0 1 1.500 1.500v10a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 17V7A1.500 1.500 0 0 1 4 5.500zM6 15V9l2.750 3L11.500 9v6M16 9v6M13.750 12.750 16 15l2.250-2.250",
   "readme": "formats/markdown/README.md",
   "files": [
-    {"path": "plugin.json", "url": "formats/markdown/plugin.json", "sha256": "cb9bf081bfefb04b290643db6035326458e0adfc4f446d5ff6f2028d9764630e", "size": 554},
-    {"path": "markdown.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/markdown-1.0.0.dll", "sha256": "8c47e03463428b117ba31b011af6cff92d83f4de42bb08e6d19f6a4941eaf0e9", "size": 941056}
+    {"path": "plugin.json", "url": "formats/markdown/plugin.json", "sha256": "d8a25f11e5b0dbc5b50cf8a775cf2350b6b22fa29083e8824bdc5f8343ae7df5", "size": 554},
+    {"path": "markdown.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/markdown-1.0.1.dll", "sha256": "3380913b4fdf2a0482d54124abf806463333c6cf1f3d7b5c547acc5378de79ee", "size": 942080}
   ]
 },
 {
