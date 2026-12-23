@@ -52,7 +52,7 @@ float web_clamp_size(const Box *b, float v, float cb_w, float cb_h, int axis) {
 
 float web_replaced_size(const Box *b, float cb_w, float cb_h, float *out_h) {
     const Style *s = b->style;
-    const Replaced *r = b->repl;
+    Replaced *r = b->repl;
     float ex = web_edges(b, 0), ey = web_edges(b, 1), ratio = s->aspect > 0 ? s->aspect : r->ratio;
     float w = web_definite(b, s->width, cb_w, 0), h = web_definite(b, s->height, cb_h, 1);
     int auto_w = w < 0, auto_h = h < 0;
@@ -82,7 +82,9 @@ float web_replaced_size(const Box *b, float cb_w, float cb_h, float *out_h) {
     }
     /* a picture taller than the screen could never be seen whole: both sides
      * shrink together, so that nothing gets distorted */
+    r->centred = 0;
     if (r->cap > 0 && h + ey > r->cap && h > 0) {
+        r->centred = w + ex > cb_w * 0.9f;
         lim = K_MAX(r->cap - ey, 1);
         w *= lim / h;
         h = lim;
@@ -130,6 +132,7 @@ void web_intrinsic(Layout *L, Box *b) {
     const Style *s = b->style;
     float min = 0, max = 0;
     b->intrinsic_ok = 1;
+    b->settled = 0;
     web_resolve_edges(b, 0);
     if (++L->depth > WEB_MAX_NESTING) {
         L->depth--;
@@ -213,6 +216,7 @@ float web_box_baseline(const Box *b, int last) {
 /* Moves everything inside a box down. */
 void web_shift_content(Box *b, float dy) {
     if (dy == 0) return;
+    b->settled = 0;
     if (b->lines && b->inl) {
         for (int i = 0; i < b->inl->nlines; i++) b->inl->lines[i].y += dy, b->inl->lines[i].baseline += dy;
         for (int i = 0; i < b->inl->nfrags; i++) {

@@ -367,6 +367,8 @@ float web_layout_table(Layout *L, Box *b, float cb_w, const Place *p, float fy) 
     float *row_y = k_alloc((size_t)(t->rows + 1) * sizeof(float)), *row_h = k_alloc((size_t)(t->rows + 1) * sizeof(float));
     int paged = L->page_h > 0 && fy >= 0;
     t->header_h = 0;
+    int first_tall = 0; /* most tables have no cells of several rows: do not look for them at every row */
+    while (first_tall < t->ncells && t->cells[first_tall]->cell->rowspan < 2) first_tall++;
     for (int r = 0; r < t->rows; r++) {
         Box *row = t->row_box[r];
         float h = lay_row(L, b, r, y, fy), push;
@@ -391,7 +393,7 @@ float web_layout_table(Layout *L, Box *b, float cb_w, const Place *p, float fy) 
         row_y[r] = y;
         row_h[r] = h;
         /* cells that end here and started above may need more */
-        for (int i = 0; i < t->ncells; i++) {
+        for (int i = first_tall; i < t->ncells; i++) {
             const Cell *k = t->cells[i]->cell;
             if (k->row > r) break;
             if (k->rowspan < 2 || k->row + k->rowspan - 1 != r) continue;
@@ -424,17 +426,17 @@ float web_layout_table(Layout *L, Box *b, float cb_w, const Place *p, float fy) 
     float left = t->cols ? K_MIN(t->col_x[0], t->col_x[t->cols - 1]) : 0;
     float width = t->cols ? K_MAX(t->col_x[0] + t->col_w[0], t->col_x[t->cols - 1] + t->col_w[t->cols - 1]) - left : 0;
     for (Box *g = b->first; g; g = g->next) {
-        float g0 = 1e9f, g1 = -1e9f;
-        for (int r = 0; r < t->rows; r++) {
-            if (t->row_box[r]->parent != g) continue;
-            g0 = K_MIN(g0, row_y[r]);
-            g1 = K_MAX(g1, row_y[r] + row_h[r]);
-        }
         g->x = left;
         g->w = width;
-        g->y = g1 >= g0 ? g0 : inner;
-        g->h = K_MAX(g1 - g0, 0);
+        g->y = inner;
+        g->h = -1; /* no rows seen */
     }
+    for (int r = 0; r < t->rows; r++) { /* the rows of a group are together */
+        Box *g = t->row_box[r]->parent;
+        if (g->h < 0) g->y = row_y[r];
+        g->h = row_y[r] + row_h[r] - g->y;
+    }
+    for (Box *g = b->first; g; g = g->next) g->h = K_MAX(g->h, 0);
     for (int r = 0; r < t->rows; r++) {
         Box *row = t->row_box[r];
         float base = 0;

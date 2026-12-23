@@ -364,6 +364,8 @@ static float set_line(Lines *q, Atom *v, int alt, int from, int to, float y, flo
     else if (last && s->text_align_last != TA_AUTO) align = s->text_align_last;
     if (align == TA_START || align == TA_MATCH_PARENT || align == TA_AUTO) align = rtl ? TA_RIGHT : TA_LEFT;
     if (align == TA_END) align = rtl ? TA_LEFT : TA_RIGHT;
+    for (int i = from; i < end && align != TA_CENTER; i++)
+        if (v[i].type == ATOM_OBJECT && v[i].box->type == BOX_REPLACED && v[i].box->repl->centred) align = TA_CENTER;
     float space_add = 0, cjk_add = 0;
     if (align == TA_JUSTIFY) {
         for (int i = end; gaps && i-- > from;) /* no room after the last one */
@@ -678,9 +680,9 @@ float web_layout_lines(Layout *L, Box *b, float w, Bfc *bfc, float bx, float by)
                     hyphen = brk_hyphen;
                     break;
                 }
-                float next = web_float_next(bfc, by + y);
-                if (r - l < w - 0.01f && next > by + y) { /* try again below the floats */
-                    y = next - by;
+                float next = web_float_next(bfc, by + y) - by; /* far down, rounding may leave it where we are */
+                if (r - l < w - 0.01f && next > y) { /* try again below the floats */
+                    y = next;
                     room(&q, y, &l, &r);
                     k = from - 1;
                     x = indent;

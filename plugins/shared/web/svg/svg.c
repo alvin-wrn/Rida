@@ -269,7 +269,8 @@ static int paint_for(const Svg *s, const CssPaint *p, const Style *st, const KPa
     if (p->url) {
         const WebNode *g = find(s, p->url);
         if (g && gradient(s, g, st, path, m, alpha, out)) return 1;
-        if (g || p->none) return 0; /* a pattern: not supported */
+        /* patterns are not supported: the colour given to fall back on, if any */
+        if (p->none || (g && strcmp(g->name, "pattern"))) return 0;
     }
     *out = k_solid(web_color(p->color, st));
     out->alpha = K_CLAMP(alpha, 0, 1);

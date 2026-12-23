@@ -86,6 +86,7 @@ typedef struct Replaced {
     float w, h;        /* natural size, 0 = unknown */
     float ratio;       /* w / h, 0 = none */
     float cap;         /* tallest it may be drawn, whatever the author says; 0 = no limit */
+    u8 centred;        /* filled the line before the limit shrank it: the room left goes to both sides */
     const WebNode *svg;
 } Replaced;
 enum { REPL_IMAGE, REPL_SVG, REPL_PLACEHOLDER };
@@ -143,6 +144,7 @@ struct Box {
     u8 tcy;            /* horizontal in vertical: kept upright */
     u8 intrinsic_ok, center_blocks;
     u8 forced;         /* must start a new page */
+    u8 settled;        /* laid out with the conditions in `asked` */
     Style *style;
     const Style *first_line;
     WebNode *node;     /* element, or the parent element for text */
@@ -155,6 +157,7 @@ struct Box {
     Strut below;       /* bottom margin, with those of its last children */
     float push;        /* how far its first line had to move to the next page */
     float min_w, max_w; /* intrinsic widths of the border box */
+    float asked[5];    /* containing width and height, forced width and height, shrink */
     const char *text;
     u32 text_len;
     Inline *inl;
@@ -242,6 +245,7 @@ typedef struct Layout {
     int depth;
     int notes_ok;
     int budget;        /* boxes laid out so far, to stop runaway documents */
+    int columns;       /* multi-column blocks around this one */
 } Layout;
 
 typedef struct Place {

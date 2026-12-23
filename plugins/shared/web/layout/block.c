@@ -3,7 +3,7 @@
 
 /* ---- pages ------------------------------------------------------------------- */
 
-int web_page_of(const Layout *L, float fy) { return L->page_h > 0 ? (int)(K_MAX(fy, 0) / L->page_h + 0.0005f) : 0; }
+int web_page_of(const Layout *L, float fy) { return L->page_h > 0 ? (int)(K_CLAMP(fy / L->page_h, 0, 1e6f) + 0.0005f) : 0; }
 
 static float page_end(const Layout *L, int page) {
     const WebDoc *d = L->d;
@@ -106,13 +106,29 @@ static void place_marker(Layout *L, Box *b) {
     m->x = b->style->direction == DIR_RTL ? b->w - b->border[1] - b->pad[1] : web_inner_x(b) - m->w;
 }
 
+/* Flex and grid containers size their items in several passes, which at every
+ * level of nesting multiplies the work. A box asked for what it already has can
+ * stay as it is; that includes forcing on it the height it came to by itself. */
+static int settled(Layout *L, Box *b, float cb_w, const Place *p) {
+    float now[5] = {cb_w, p->cb_h, p->force_w, p->force_h, (float)p->shrink};
+    const Style *s = b->style;
+    int can = !p->bfc && p->fy < 0 && L->page_h <= 0;
+    if (can && b->settled && now[0] == b->asked[0] && now[2] == b->asked[2] && now[4] == b->asked[4] &&
+        (now[3] == b->asked[3] || (b->asked[3] < 0 && now[3] == b->h)) &&
+        (now[1] == b->asked[1] || !(css_has_pct(s->height) || css_has_pct(s->min_height) || css_has_pct(s->max_height)))) return 1;
+    b->settled = (u8)can;
+    memcpy(b->asked, now, sizeof(now));
+    return 0;
+}
+
 void web_layout_box(Layout *L, Box *b, float cb_w, const Place *p) {
     const Style *s = b->style;
     web_resolve_edges(b, cb_w);
+    if (b->type != BOX_REPLACED && settled(L, b, cb_w, p)) return;
     memset(&b->below, 0, sizeof(b->below));
     web_strut_add(&b->below, b->margin[2]);
     b->push = 0;
-    if (L->depth >= WEB_MAX_NESTING || ++L->budget > 20000000) { /* nesting multiplies the work: stop somewhere */
+    if (L->depth >= WEB_MAX_NESTING || ++L->budget > 4000000) { /* nesting multiplies the work: stop somewhere */
         b->w = b->h = 0;
         return;
     }
@@ -186,7 +202,7 @@ static float block_x(const Box *parent, Box *c, float x0, float x1) {
     if (room > 0 && (left || right)) {
         if (left) c->margin[3] = right ? room / 2 : room;
         if (right) c->margin[1] = left ? room / 2 : room;
-    } else if (parent->style->text_align == TA_CENTER_BLOCKS && room > 0) {
+    } else if (room > 0 && (parent->style->text_align == TA_CENTER_BLOCKS || (c->type == BOX_REPLACED && c->repl->centred))) {
         return x0 + c->margin[3] + room / 2;
     } else if (parent->style->direction == DIR_RTL) {
         return x1 - c->margin[1] - c->w;

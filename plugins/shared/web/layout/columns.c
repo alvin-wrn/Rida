@@ -8,6 +8,7 @@ static float strip(Layout *L, Box *b, float w, float page_h) {
     memset(&f, 0, sizeof(f));
     in.page_h = page_h;
     in.notes_ok = 0;
+    in.columns++;
     f.fy = page_h > 0 ? -web_inner_y(b) : -1;
     /* the context's origin is the border box, the strip starts at the content */
     if (page_h > 0) f.fy = 0;
@@ -36,6 +37,7 @@ float web_layout_columns(Layout *L, Box *b, float w, float cb_h, float fy) {
         n = n > 0 ? K_MIN(n, fit) : fit;
     }
     n = K_CLAMP(n, 1, 100);
+    if (L->columns > 1) n = 1; /* balancing lays the content out many times: not at every level */
     c->w = K_MAX((w - gap * (float)(n - 1)) / (float)n, 1);
     c->gap = gap;
     c->x = web_inner_x(b);

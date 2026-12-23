@@ -213,5 +213,5 @@ float web_line_height(WebDoc *d, const Style *s) {
         web_font_extent(d, s, &a, &b, &g);
         h = (a + b + g) * s->line_factor;
     }
-    return K_MAX(h, s->line_min);
+    return K_CLAMP(K_MAX(h, s->line_min), 0, 1e5f);
 }

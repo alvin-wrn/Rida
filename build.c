@@ -320,6 +320,10 @@ int main(int argc, char **argv) {
             Unit *u = unit(name, path);
             add(&u->src, files.v[i]);
             strcpy(u->libs, "-lgdi32 " SYSTEM_LIBS);
+            if (!strcmp(name, "web_test")) { /* checks the shared HTML engine */
+                strcpy(u->flags, "-Iplugins/shared");
+                u->uses_plugin_lib = 1;
+            }
         }
     }
     if (!nunits) {
