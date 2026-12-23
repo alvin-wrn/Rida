@@ -119,9 +119,8 @@ enum { REPEAT, NO_REPEAT, REPEAT_SPACE, REPEAT_ROUND };
 typedef struct CssTrack {
     CssLen min, max;
     const char *names; /* line names before this track, separated by spaces; may be NULL */
-    u8 autos;          /* 1 auto-fill, 2 auto-fit: this track repeats; SUBGRID: only the names count */
+    u8 autos;          /* 1 auto-fill, 2 auto-fit: this track repeats */
 } CssTrack;
-enum { SUBGRID = 3 };
 
 typedef struct CssGridLine { const char *name; int n; u8 span, set; } CssGridLine;
 
@@ -180,7 +179,6 @@ enum { LS_NONE, LS_DISC, LS_CIRCLE, LS_SQUARE, LS_DECIMAL, LS_DECIMAL_ZERO, LS_L
        LS_DISCLOSURE_CLOSED, LS_DISCLOSURE_OPEN, LS_STRING, LS_NAMED /* @counter-style */, LS_SYMBOLS };
 enum { BX_BORDER, BX_PADDING, BX_CONTENT, BX_TEXT };
 enum { EM_NONE, EM_DOT, EM_CIRCLE, EM_DOUBLE_CIRCLE, EM_TRIANGLE, EM_SESAME, EM_STRING };
-enum { CT_NORMAL, CT_INLINE, CT_SIZE };
 
 typedef struct CssVar CssVar;
 struct CssVar {
@@ -272,9 +270,7 @@ typedef struct Style {
     CssGridLine grid_line[4]; /* row-start, column-start, row-end, column-end */
     float initial_letter;
     /* SVG */
-    CssList container_name;   /* const char * */
-    u8 container_type;
-    CssColor stop_color, flood_color, lighting_color;
+    CssColor stop_color, flood_color;
     float stop_opacity, flood_opacity;
     CssVAlign baseline_shift;
     u8 fixed_stroke, mask_alpha, transform_fill_box;

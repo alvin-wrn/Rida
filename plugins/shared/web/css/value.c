@@ -43,12 +43,6 @@ static int to_px(CssCtx *cx, const CssTok *t, float *out) {
     case U_VH: k = h; break;
     case U_VMIN: k = K_MIN(w, h); break;
     case U_VMAX: k = K_MAX(w, h); break;
-    case U_CQW: case U_CQH: case U_CQMIN: case U_CQMAX: {
-        cx->used_container = 1;
-        if (cx->container) w = cx->container[0] / 100, h = cx->container[1] / 100;
-        k = t->unit == U_CQW ? w : t->unit == U_CQH ? h : t->unit == U_CQMIN ? K_MIN(w, h) : K_MAX(w, h);
-        break;
-    }
     default: return 0;
     }
     *out = t->num * k;

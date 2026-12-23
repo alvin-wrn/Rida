@@ -124,7 +124,6 @@ KW(k_blend, "normal", "multiply", "screen", "overlay", "darken", "lighten", "col
 KW(k_cap, "butt", "round", "square");
 KW(k_join, "miter", "round", "bevel");
 KW(k_anchor, "start", "middle", "end");
-KW(k_container, "normal", "inline-size", "size");
 KW(k_mask_mode, "match-source", "alpha", "luminance");
 KW(k_composite, "add", "subtract", "intersect", "exclude");
 
@@ -863,22 +862,7 @@ P(p_tracks) {
     if (n == 1 && (css_is(t, "none") || css_is(t, "auto"))) return 1;
     Tracks *k = k_alloc(sizeof(*k));
     k->cx = cx;
-    int ok = 1;
-    if (css_is(t, "subgrid")) { /* only names follow, one group per line */
-        for (int i = 1, e; (i < n || i == 1) && ok && k->n < K_COUNT(k->v); i = e) {
-            CssTrack *r = &k->v[k->n++];
-            memset(r, 0, sizeof(*r));
-            r->autos = SUBGRID;
-            e = i < n ? css_skip(t, n, i) : i + 1;
-            if (i >= n) break;
-            ok = t[i].type == T_LBRACK;
-            for (int j = i + 1; j < e - 1; j++) k_buf_byte(&k->names, ' '), k_buf_str(&k->names, t[j].s);
-            r->names = k_arena_strdup(cx->arena, k_buf_cstr(&k->names));
-            k->names.len = 0;
-        }
-    } else {
-        ok = track_list(k, t, n, 0, 0);
-    }
+    int ok = track_list(k, t, n, 0, 0);
     if (ok && k->n) {
         l->v = memcpy(k_arena_alloc(cx->arena, (size_t)k->n * sizeof(CssTrack)), k->v, (size_t)k->n * sizeof(CssTrack));
         l->n = k->n;
@@ -924,20 +908,6 @@ P(p_grid_flow) {
         else if (css_is(&t[i], "dense")) v[1] = 1;
         else if (!css_is(&t[i], "row")) return 0;
     }
-    return n;
-}
-
-P(p_names) { /* container-name */
-    CssList *l = out;
-    (void)arg;
-    if (css_is(t, "none")) return 1;
-    const char **v = k_arena_alloc(cx->arena, (size_t)n * sizeof(*v));
-    for (int i = 0; i < n; i++) {
-        if (t[i].type != T_IDENT) return 0;
-        v[i] = t[i].s;
-    }
-    l->v = v;
-    l->n = n;
     return n;
 }
 
@@ -1203,13 +1173,10 @@ const CssProp css_props[] = {
     {"grid-column-start", F(grid_line[1]), p_grid_line, NULL, "auto"},
     {"grid-row-end", F(grid_line[2]), p_grid_line, NULL, "auto"},
     {"grid-column-end", F(grid_line[3]), p_grid_line, NULL, "auto"},
-    {"container-type", F(container_type), p_kw, k_container, "normal"},
-    {"container-name", F(container_name), p_names, NULL, "none"},
     {"stop-color", F(stop_color), p_color, NULL, "black"},
     {"stop-opacity", F(stop_opacity), p_alpha, NULL, "1"},
     {"flood-color", F(flood_color), p_color, NULL, "black"},
     {"flood-opacity", F(flood_opacity), p_alpha, NULL, "1"},
-    {"lighting-color", F(lighting_color), p_color, NULL, "white"},
     {"baseline-shift", F(baseline_shift), p_shift, NULL, "baseline"},
     {"vector-effect", F(fixed_stroke), p_flag, "non-scaling-stroke", "none"},
     {"transform-box", F(transform_fill_box), p_flag, "fill-box", "view-box"},
@@ -1354,7 +1321,7 @@ static INIT_ONCE initial_once = INIT_ONCE_STATIC_INIT;
 
 static BOOL CALLBACK build_initial(PINIT_ONCE o, PVOID p, PVOID *c) {
     static KArena arena; /* lives as long as the process */
-    CssCtx cx = {&arena, &initial, &initial, &neutral, 16, 0, 0, 0, NULL, 0};
+    CssCtx cx = {&arena, &initial, &initial, &neutral, 16, 0, 0, 0};
     (void)o, (void)p, (void)c;
     initial.font_size = 16;
     initial.font_weight = 400;
@@ -1376,7 +1343,7 @@ int css_valid(int prop, const CssTok *t, int n) {
     prop &= ~CSS_LOGICAL;
     Style s = *css_initial_style();
     union { CssLen l[4]; CssImage im; CssPair p[4]; void *ptr; char bytes[256]; } tmp;
-    CssCtx cx = {&a, css_initial_style(), &s, &neutral, 16, 0, prop == 0, 0, NULL, 0};
+    CssCtx cx = {&a, css_initial_style(), &s, &neutral, 16, 0, prop == 0, 0};
     memset(&tmp, 0, sizeof(tmp));
     int ok = n > 0 && css_props[prop].parse(&cx, t, n, css_props[prop].arg, &tmp) == n;
     k_arena_free(&a);

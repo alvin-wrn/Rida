@@ -98,11 +98,9 @@ static void free_box(Box *b) {
     k_free(b->table->heads);
 }
 
-static void drop_layout(WebDoc *d) {
+static void free_layout(WebDoc *d) {
     if (d->root_box) free_box(d->root_box);
-    d->root_box = NULL;
     for (int i = 0; i < d->nforeign; i++) free_box(d->foreign[i]);
-    d->nforeign = 0;
     for (Inline *i = d->inlines, *next; i; i = next) {
         next = i->next;
         k_free(i->text);
@@ -115,51 +113,21 @@ static void drop_layout(WebDoc *d) {
         k_free(i->first_moves);
         k_free(i);
     }
-    d->inlines = NULL;
-    d->ninline_abs = d->nnotes = d->nreserve = d->text_size = 0;
-}
-
-/* Notes the sizes of the containers; 1 if any is not what the styles assumed. */
-static int measure_containers(WebDoc *d) {
-    int changed = 0;
-    for (WebNode *n = d->root; n; n = web_next_node(n, d->root)) {
-        const Box *b = n->box;
-        if (!n->name || !n->style || !n->style->container_type || !b) continue;
-        float w = b->w - web_edges(b, 0), h = b->h - web_edges(b, 1), *v = (float *)n->container;
-        int turned = b->style->orient;
-        if (turned) {
-            float t = w;
-            w = h, h = t;
-        }
-        if (n->style->container_type == CT_INLINE) *(turned ? &w : &h) = turned ? d->view.width : d->view.height;
-        if (v && fabsf(v[0] - w) < 0.5f && fabsf(v[1] - h) < 0.5f) continue;
-        n->container = v = k_arena_alloc(&d->arena, 2 * sizeof(*v));
-        v[0] = w;
-        v[1] = h;
-        changed = 1;
-    }
-    return changed;
 }
 
 static void style_and_layout(WebDoc *d, CssCascade *c) {
-    /* sizes of containers reach the styles one level of nesting per turn */
-    for (int turn = 0; turn < 4; turn++) {
-        int again = css_cascade_run(c, d->root, d->url);
-        web_turn_styles(d);
-        web_svg_fonts(d);
-        if (d->is_image) {
-            web_build_foreign(d);
-            web_layout_foreign(d);
-            return;
-        }
-        choose_canvas(d);
-        web_build_boxes(d);
-        web_layout_doc(d);
+    css_cascade_run(c, d->root, d->url);
+    web_turn_styles(d);
+    web_svg_fonts(d);
+    if (d->is_image) {
+        web_build_foreign(d);
         web_layout_foreign(d);
-        if (!again || turn == 3 || !measure_containers(d)) return;
-        drop_layout(d);
-        for (WebNode *n = d->root; n; n = web_next_node(n, d->root)) n->box = NULL;
+        return;
     }
+    choose_canvas(d);
+    web_build_boxes(d);
+    web_layout_doc(d);
+    web_layout_foreign(d);
 }
 
 WebDoc *web_doc_open(WebEnv *env, const char *url, const u8 *data, size_t n, const WebView *view) {
@@ -203,7 +171,7 @@ WebDoc *web_doc_open(WebEnv *env, const char *url, const u8 *data, size_t n, con
 
 void web_doc_free(WebDoc *d) {
     if (!d) return;
-    drop_layout(d);
+    free_layout(d);
     web_free_shapers(d);
     for (int i = 0; i < d->nown_sheets; i++) css_sheet_free(d->own_sheets[i]);
     k_free(d->own_sheets);

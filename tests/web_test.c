@@ -430,20 +430,11 @@ static void cascade(void) {
         {"@layer x{p{%}}@layer y{p{background:revert-layer}}", "<p id=t>", 1},
         {"p{%}@media print{@layer x{p{background:red}}}", "<p id=t>", 1},
         /* scope */
-        {"@scope (.a) to (.b){p{%}}", "<div class=a><p id=t></div>", 1},
-        {"@scope (.a) to (.b){p{%}}", "<div class=a><div class=b><p id=t></div></div>", 0},
-        {"@scope (.a){:scope > p{%}}", "<div class=a><p id=t></div>", 1},
-        {"@scope (.b){p{%}}@scope (.a){p{background:red}}", "<div class=a><div class=b><p id=t></div></div>", 1}, /* the nearest wins */
         /* the rest */
         {"p:nth-child(2 of .a){%}", "<b></b><p class=a></p><i></i><p class=a id=t>", 1},
         {"p:nth-child(2 of .a){%}", "<b></b><p class=a></p><p class=b id=t>", 0},
         {"p{background:red;all:unset;display:block;%}", "<p id=t>", 1},
         {"@supports selector(:has(b)) and (width:round(up,3px,2px)){p{%}}", "<p id=t>", 1},
-        {"@container (min-width:300px){p{%}}", "<div style='container-type:inline-size;width:350px'><p id=t></div>", 1},
-        {"@container (min-width:300px){p{%}}", "<div style='container-type:inline-size;width:250px'><p id=t></div>", 0},
-        {"@container (min-width:300px){p{%}}", "<p id=t>", 0},
-        {"@container box (width > 200px) and (height < 50px){p{%}}", "<div style='container:box/size;width:210px;height:40px'><div style='container-type:size'><p id=t></div></div>", 1},
-        {"@container style(--k:1){p{%}}", "<div style='--k:1'><p id=t></div>", 1},
     };
     for (int i = 0; i < K_COUNT(rules); i++) {
         KBuf b = {0};
@@ -468,12 +459,6 @@ static void cascade(void) {
         CHECK(is(&p, 0x020202, 0, 10, 10, 10));
         CHECK(is(&p, 0x030303, 0, 30, 400, 5));
         CHECK(is(&p, 0x040404, 0, 35, 400, 10));
-        DONE;
-    }
-    { /* what a container is worth reaches lengths, and containers inside containers */
-        PAGE("<style>.o{container-type:inline-size;width:200px}.i{container-type:inline-size;width:50cqw}.b{width:50cqi;height:10px;background:#010101}"
-             "@container (width:100px){.b{height:20px}}</style><div class=o><div class=i><div class=b></div></div></div>");
-        CHECK(is(&p, 0x010101, 0, 0, 50, 20));
         DONE;
     }
     { /* ours and the element's own come back */
@@ -769,7 +754,7 @@ static void repaired(void) {
 static void nesting(void) {
     static const char *const units[] = {"<div>", "<b>", "<table><tr><td>", "<ul><li>", "<ruby>", "<div style='display:flex'>", "<div style='float:left'>",
                                         "<div style='columns:2'>", "<svg><g>", "<span style='display:inline-block'>", "<div style='position:absolute'>", "<div style='display:grid'>", "<div style='display:flex;flex-direction:column'>a", "<div style='display:grid'>a",
-                                        "<div style='display:grid;grid:subgrid/subgrid'>", "<div style='display:grid;grid-template-columns:subgrid'>", "<b><p>", "<a><i></a>", "<ruby>a<rtc>b"};
+                                        "<b><p>", "<a><i></a>", "<ruby>a<rtc>b"};
     for (int i = 0; i < K_COUNT(units); i++) {
         KBuf b = {0};
         for (int k = 0; k < 20000; k++) k_buf_str(&b, units[i]);
@@ -812,8 +797,8 @@ static void fuzz(int rounds) {
         "<div style='background:radial-gradient(circle at 10% 0,red,blue 50%,lime),url(dot.svg) space;padding:9px'>bg</div>", "<!-- c --><![CDATA[x]]>&#0;&#x110000;&notit;",
         "<p style='width:calc(1px/0);height:-5px;margin:1e30px;line-height:1e20'>big</p>", "<table style='border-collapse:collapse;width:100%'><caption>c<col span=1000><td style='border:9px double'>"};
     static const char *const more[] = {
-        "<style>div{&:has(> p,~ b){color:red}@layer a.b{p{top:1px}}@scope (p) to (b){:scope{left:0}}& i{all:revert}}@layer c;@import 'x' layer(d);</style>",
-        "<style>@container n (width>9px) or style(--a:1){p{width:50cqw}}div{container:n/inline-size;--a:1}p:nth-child(2n of .a,b){order:1}</style>",
+        "<style>div{&:has(> p,~ b){color:red}@layer a.b{p{top:1px}}:scope{left:0}& i{all:revert}}@layer c;@import 'x' layer(d);</style>",
+        "<style>p:nth-child(2n of .a,b){order:1}@container (width>9px){p{top:1px}}@scope (p){b{top:1px}}</style>",
         "<style>@counter-style q{system:additive;additive-symbols:9 a,1 b;range:2 7,infinite 0;pad:9 z;fallback:q;negative:( )}ol{list-style:q}</style>",
         "<p style='width:round(up,mod(9px,4px),2px);rotate:1deg;color:color-mix(in oklch longer hue,red 20%,light-dark(blue,#fff0));height:calc(1px*atan2(1,0)/1deg)'>m</p>",
         "<p style=\"font-family:'Nirmala UI'\">\xE0\xA4\xB0\xE0\xA5\x8D\xE0\xA4\x95\xE0\xA4\xBF\xE0\xA6\x95\xE0\xA7\x8D\xE0\xA6\xB7\xE0\xA7\x8C\xE0\xB5\x8A\xE0\xB4\x95\xE0\xB5\x8D\xE0\xB4\xB0\xE2\x80\x8D\xE0\xA5\x8D</p>",
@@ -881,7 +866,7 @@ int main(int argc, char **argv) {
     painted_effects();
     drawings();
     repaired();
-    subgrids();
+    grids();
     directions();
     equations();
     nesting();

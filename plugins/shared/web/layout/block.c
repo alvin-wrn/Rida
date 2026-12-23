@@ -211,7 +211,6 @@ void web_layout_box(Layout *L, Box *b, float cb_w, const Place *p) {
         place_marker(L, b);
         if (content <= 0) content = b->marker_box->h;
     }
-    if (s->container_type == CT_SIZE) content = 0;
     b->h = h >= 0 ? h : web_clamp_size(b, content + ey, cb_w, p->cb_h, 1);
     if (b->cell) b->cell->content_h = content + ey;
     web_layout_abs(L, b);

@@ -269,7 +269,7 @@ static int selector(Sel *s, CssSelector *out) {
     char comb = 0;
     memset(out, 0, sizeof(*out));
     if (s->m->relative) {
-        int starts = delim(s, 0, '>') || delim(s, 0, '+') || delim(s, 0, '~'), named = s->m->relative == REL_SCOPE;
+        int starts = delim(s, 0, '>') || delim(s, 0, '+') || delim(s, 0, '~'), named = 0;
         for (int i = 0; i < s->n && s->m->relative == REL_NESTED; i++) named |= delim(s, i, '&');
         if (starts || !named) {
             out->right = implied(s, out);
@@ -444,7 +444,6 @@ static int simple_match(const CssSimple *v, const WebNode *n, CssFind *f) {
     case S_HAS: return has_match(v, n, f);
     case S_ANCHOR: return n == f->anchor;
     case S_SCOPE:
-        if (f->scope) return n == f->scope;
         return n->tag == TAG_html;
     case S_ROOT: return n->tag == TAG_html;
     case S_EMPTY:

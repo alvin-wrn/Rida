@@ -18,24 +18,13 @@ typedef struct GItem {
     Box *b;
     int at[2], span[2];    /* row, column; at < 0 = automatic */
     int order;
-    float edge[2];         /* what is around it besides its margins: subgrids; or pushes it down to a baseline */
-    u8 lent[2];            /* its own items take part in the tracks instead */
+    float drop;            /* pushes it down to a baseline */
 } GItem;
-
-#define MAX_SUBGRIDS 6
-/* What a grid lends to one inside it, per axis. */
-typedef struct SubGrid {
-    int n[2];              /* 0 = that axis is its own */
-    float *size[2], gap[2];
-    int measuring;         /* the rows are not known yet */
-} SubGrid;
 
 typedef struct Grid {
     Axis axis[2];          /* rows, columns */
     GItem *items;
     int n, cap;
-    GItem *guests[2];      /* items of subgrids, for the size of the tracks */
-    int nguests[2], cguests[2];
     float gap[2];
 } Grid;
 
@@ -208,29 +197,27 @@ static void implicit(Axis *a, const CssList *list, int need) {
 
 /* ---- sizes ------------------------------------------------------------------------------------ */
 
-static float contribution(Layout *L, const Grid *g, const GItem *it, int axis, int max) {
+static float contribution(Layout *L, const GItem *it, int axis, int max) {
     Box *c = it->b;
     if (axis) {
         web_intrinsic(L, c);
-        return (max ? c->max_w : c->min_w) + c->margin[1] + c->margin[3] + it->edge[1];
+        return (max ? c->max_w : c->min_w) + c->margin[1] + c->margin[3];
     }
-    (void)g;
-    return c->h + c->margin[0] + c->margin[2] + it->edge[0];
+    return c->h + c->margin[0] + c->margin[2] + it->drop;
 }
 
 static void size_tracks(Layout *L, Grid *g, int axis, float room, int stretch) {
     Axis *a = &g->axis[axis];
     float gap = g->gap[axis];
-    int total = g->n + g->nguests[axis];
     for (int i = 0; i < a->n; i++) {
         Track *t = &a->v[i];
         t->size = css_is_len(t->min) && !(css_has_pct(t->min) && room < 0) ? K_MAX(css_px(t->min, room), 0) : 0;
         t->limit = css_is_len(t->max) && !(css_has_pct(t->max) && room < 0) ? K_MAX(css_px(t->max, room), t->size) : -1;
     }
     for (int span = 1; span <= a->n; span++) {
-        for (int i = 0; i < total; i++) {
-            const GItem *it = i < g->n ? &g->items[i] : &g->guests[axis][i - g->n];
-            if (it->span[axis] != span || it->at[axis] + span > a->n || it->lent[axis]) continue;
+        for (int i = 0; i < g->n; i++) {
+            const GItem *it = &g->items[i];
+            if (it->span[axis] != span || it->at[axis] + span > a->n) continue;
             float have = gap * (float)(span - 1);
             int flexible = 0, growable = 0;
             for (int k = it->at[axis]; k < it->at[axis] + span; k++) {
@@ -240,7 +227,7 @@ static void size_tracks(Layout *L, Grid *g, int axis, float room, int stretch) {
                 growable += !css_is_len(t->min) || (css_has_pct(t->min) && room < 0);
             }
             if (!growable || (flexible && span > 1)) continue;
-            float need[2] = {contribution(L, g, it, axis, 0), contribution(L, g, it, axis, 1)};
+            float need[2] = {contribution(L, it, axis, 0), contribution(L, it, axis, 1)};
             for (int k = it->at[axis]; k < it->at[axis] + span; k++) {
                 Track *t = &a->v[k];
                 if (css_is_len(t->min) && !(css_has_pct(t->min) && room < 0)) continue;
@@ -292,10 +279,10 @@ static void size_tracks(Layout *L, Grid *g, int axis, float room, int stretch) {
         } else {
             for (int i = 0; i < a->n; i++)
                 if (a->v[i].max.kind == L_FR) unit = K_MAX(unit, a->v[i].size / K_MAX(a->v[i].max.v, 1));
-            for (int i = 0; i < total; i++) {
-                const GItem *it = i < g->n ? &g->items[i] : &g->guests[axis][i - g->n];
-                if (it->span[axis] == 1 && !it->lent[axis] && it->at[axis] < a->n && a->v[it->at[axis]].max.kind == L_FR)
-                    unit = K_MAX(unit, contribution(L, g, it, axis, 1) / K_MAX(a->v[it->at[axis]].max.v, 1));
+            for (int i = 0; i < g->n; i++) {
+                const GItem *it = &g->items[i];
+                if (it->span[axis] == 1 && it->at[axis] < a->n && a->v[it->at[axis]].max.kind == L_FR)
+                    unit = K_MAX(unit, contribution(L, it, axis, 1) / K_MAX(a->v[it->at[axis]].max.v, 1));
             }
         }
         for (int i = 0; i < a->n; i++)
@@ -325,101 +312,18 @@ static float line_up(Axis *a, float gap, float room, int how) {
     return used;
 }
 
-static int is_sub(const Box *b, int axis) { return b->sub && b->sub->n[axis] > 0; }
-
-static int wants_sub(const Box *b, int axis) {
-    const CssList *l = axis ? &b->style->grid_columns : &b->style->grid_rows;
-    return b->type == BOX_GRID && l->n && ((const CssTrack *)l->v)[0].autos == SUBGRID;
-}
-
-static Grid *start(Layout *L, Box *b, float w, float h);
-
 static void finish(Grid *g) {
     k_free(g->items);
-    k_free(g->guests[0]);
-    k_free(g->guests[1]);
     k_free(g);
 }
 
-/* An item that is a subgrid: its items count for the tracks of this one. */
-static void adopt(Layout *L, Grid *g, GItem *it) {
-    Box *c = it->b;
-    int want[2] = {wants_sub(c, 0), wants_sub(c, 1)};
-    int level = 0;
-    if ((!want[0] && !want[1]) || L->depth > WEB_MAX_NESTING) return;
-    for (const Box *up = c->parent; up; up = up->parent) level += up->sub != NULL;
-    if (level >= MAX_SUBGRIDS) return; /* each level doubles the work */
-    if (!c->sub) c->sub = k_arena_alloc(&L->d->arena, sizeof(*c->sub));
-    for (int i = 0; i < 2; i++) {
-        int n = want[i] ? it->span[i] : 0;
-        c->sub->gap[i] = g->gap[i];
-        if (c->sub->n[i] == n) continue;
-        c->sub->n[i] = n;
-        c->sub->size[i] = NULL;
-        c->settled = 0;
-    }
-    L->depth++;
-    Grid *in = start(L, c, -1, -1);
-    L->depth--;
-    web_resolve_edges(c, 0);
-    for (int i = 0; i < 2; i++) {
-        if (!want[i]) continue;
-        float around[2] = {i ? c->margin[3] + c->border[3] + c->pad[3] : c->margin[0] + c->border[0] + c->pad[0],
-                           i ? c->margin[1] + c->border[1] + c->pad[1] : c->margin[2] + c->border[2] + c->pad[2]};
-        it->lent[i] = in->n > 0;
-        for (int k = 0; k < in->n + in->nguests[i]; k++) {
-            GItem one = k < in->n ? in->items[k] : in->guests[i][k - in->n];
-            if (one.lent[i]) continue;
-            one.edge[i] += one.at[i] == 0 ? around[0] : (in->gap[i] - g->gap[i]) / 2;
-            one.edge[i] += one.at[i] + one.span[i] == it->span[i] ? around[1] : (in->gap[i] - g->gap[i]) / 2;
-            one.at[i] += it->at[i];
-            K_PUSH(g->guests[i], g->nguests[i], g->cguests[i], one);
-        }
-    }
-    finish(in);
-}
-
-/* The sizes of its part of the tracks, for a subgrid about to be laid out. */
-static void lend(Layout *L, const Grid *g, const GItem *it, int rows_known) {
-    Box *c = it->b;
-    if (!c->sub) return;
-    for (int i = 0; i < 2; i++) {
-        const Track *v = &g->axis[i].v[it->at[i]];
-        int n = c->sub->n[i];
-        if (!n || it->at[i] + n > g->axis[i].n) continue;
-        if (!i && c->sub->measuring != !rows_known) c->settled = 0;
-        if (!i && !rows_known) continue;
-        float *size = c->sub->size[i], own = c->style->gap[i].kind == L_NORMAL ? g->gap[i] : K_MAX(css_px(c->style->gap[i], 0), 0);
-        if (!size) size = c->sub->size[i] = k_arena_alloc(&L->d->arena, (size_t)n * sizeof(*size)), c->settled = 0;
-        for (int k = 0; k < n; k++) {
-            float after = k + 1 < n ? v[k + 1].pos - v[k].pos - v[k].size : 0, before = k ? v[k].pos - v[k - 1].pos - v[k - 1].size : 0;
-            float now = v[k].size + (k ? (before - own) / 2 : 0) + (k + 1 < n ? (after - own) / 2 : 0);
-            if (!k) now -= i ? c->margin[3] + c->border[3] + c->pad[3] : c->margin[0] + c->border[0] + c->pad[0];
-            if (k == n - 1) now -= i ? c->margin[1] + c->border[1] + c->pad[1] : c->margin[2] + c->border[2] + c->pad[2];
-            now = K_MAX(now, 0);
-            if (now != size[k]) size[k] = now, c->settled = 0;
-        }
-    }
-    c->sub->measuring = !rows_known;
-}
-
-static Grid *start(Layout *L, Box *b, float w, float h) {
+static Grid *start(Box *b, float w, float h) {
     const Style *s = b->style;
     Grid *g = k_alloc(sizeof(*g));
     for (int i = 0; i < 2; i++) {
         const CssList *l = i ? &s->grid_columns : &s->grid_rows;
-        g->gap[i] = is_sub(b, i) && s->gap[i].kind == L_NORMAL ? b->sub->gap[i] : K_MAX(css_px(s->gap[i], w), 0);
-        if (!is_sub(b, i)) {
-            if (l->n && ((const CssTrack *)l->v)[0].autos != SUBGRID) read_template(&g->axis[i], l, i ? w : h, g->gap[i]);
-            continue;
-        }
-        Axis *a = &g->axis[i]; /* borrowed */
-        a->n = a->given = K_MIN(b->sub->n[i], MAX_TRACKS);
-        for (int k = 0; k <= a->n && k < l->n; k++) a->names[k] = ((const CssTrack *)l->v)[k].names;
-        for (int k = 0; k < a->n; k++) {
-            if (b->sub->size[i] && (i || !b->sub->measuring)) a->v[k].min.v = a->v[k].max.v = b->sub->size[i][k];
-            else a->v[k].min.kind = a->v[k].max.kind = L_AUTO;
-        }
+        g->gap[i] = K_MAX(css_px(s->gap[i], w), 0);
+        if (l->n) read_template(&g->axis[i], l, i ? w : h, g->gap[i]);
     }
     for (Box *c = b->first; c; c = c->next) {
         if (c->abs) {
@@ -458,17 +362,7 @@ static Grid *start(Layout *L, Box *b, float w, float h) {
     place_all(s, g);
     for (int i = 0; i < g->n; i++)
         for (int k = 0; k < 2; k++) need[k] = K_MAX(need[k], g->items[i].at[k] + g->items[i].span[k]);
-    for (int i = 0; i < 2; i++) {
-        if (!is_sub(b, i)) {
-            implicit(&g->axis[i], i ? &s->grid_auto_columns : &s->grid_auto_rows, need[i]);
-            continue;
-        }
-        for (int k = 0; k < g->n; k++) { /* it cannot make more: what goes over stays in the last */
-            GItem *it = &g->items[k];
-            it->at[i] = K_MIN(it->at[i], g->axis[i].n - 1);
-            it->span[i] = K_MIN(it->span[i], g->axis[i].n - it->at[i]);
-        }
-    }
+    for (int i = 0; i < 2; i++) implicit(&g->axis[i], i ? &s->grid_auto_columns : &s->grid_auto_rows, need[i]);
     /* auto-fit: what nothing uses at the end is not there */
     for (int i = 0; i < 2; i++) {
         const CssList *l = i ? &s->grid_columns : &s->grid_rows;
@@ -479,7 +373,6 @@ static Grid *start(Layout *L, Box *b, float w, float h) {
             a->n = a->given = K_MIN(a->n, used);
         }
     }
-    for (int i = 0; i < g->n; i++) adopt(L, g, &g->items[i]);
     return g;
 }
 
@@ -488,7 +381,7 @@ static void baselines(const Style *s, Grid *g) {
     for (int i = 0; i < g->n; i++) {
         GItem *it = &g->items[i];
         float lowest = 0;
-        it->edge[0] = 0;
+        it->drop = 0;
         for (int k = 0; k < g->n; k++) {
             const Box *c = g->items[k].b;
             int as = c->style->align_self == AL_AUTO ? s->align_items : c->style->align_self;
@@ -496,9 +389,9 @@ static void baselines(const Style *s, Grid *g) {
             float base = web_box_baseline(c, 0);
             base = c->margin[0] + (base < 0 ? c->h : base);
             lowest = K_MAX(lowest, base);
-            if (k == i) it->edge[0] = -base;
+            if (k == i) it->drop = -base;
         }
-        if (it->edge[0] < 0) it->edge[0] += lowest;
+        if (it->drop < 0) it->drop += lowest;
     }
 }
 
@@ -510,7 +403,7 @@ static int shares_baseline(const Style *s, const Grid *g) {
 }
 
 void web_grid_intrinsic(Layout *L, Box *b, float *min, float *max) {
-    Grid *g = start(L, b, -1, -1);
+    Grid *g = start(b, -1, -1);
     size_tracks(L, g, 1, 0, 0);
     *min = line_up(&g->axis[1], g->gap[1], -1, AL_START);
     size_tracks(L, g, 1, -1, 0);
@@ -525,7 +418,7 @@ static float extent(const Axis *a, int at, int span) {
 
 float web_layout_grid(Layout *L, Box *b, float w, float h, float fy) {
     const Style *s = b->style;
-    Grid *g = start(L, b, w, h);
+    Grid *g = start(b, w, h);
     Axis *rows = &g->axis[0], *cols = &g->axis[1];
     (void)fy;
     size_tracks(L, g, 1, w, s->justify_content <= AL_STRETCH);
@@ -546,7 +439,6 @@ float web_layout_grid(Layout *L, Box *b, float w, float h, float fy) {
             p.cb_h = ch;
             if (js <= AL_STRETCH && !autos && plain && cs->width.kind == L_AUTO) p.force_w = K_MAX(web_clamp_size(c, cw - mx, cw, ch, 0), 0);
             if (pass && as <= AL_STRETCH && plain && cs->height.kind == L_AUTO) p.force_h = K_MAX(web_clamp_size(c, ch - my, cw, ch, 1), 0);
-            lend(L, g, it, pass);
             web_layout_box(L, c, cw, &p);
             if (!pass) continue;
             float x = c->margin[3], y = c->margin[0], fx = cw - c->w - mx, fh = ch - c->h - my, dx, dy;
@@ -556,14 +448,14 @@ float web_layout_grid(Layout *L, Box *b, float w, float h, float fy) {
             if (cs->margin[0].kind == L_AUTO) y += cs->margin[2].kind == L_AUTO ? fh / 2 : fh;
             else if (as == AL_CENTER) y += fh / 2;
             else if (as == AL_END) y += fh;
-            else if (as == AL_BASELINE) y += it->edge[0];
+            else if (as == AL_BASELINE) y += it->drop;
             web_relative_offset(c, cw, ch, &dx, &dy);
             x += cols->v[it->at[1]].pos;
             if (s->direction == DIR_RTL) x = w - cols->v[it->at[1]].pos - cw + (x - cols->v[it->at[1]].pos);
             c->x = web_inner_x(b) + x + dx;
             c->y = web_inner_y(b) + rows->v[it->at[0]].pos + y + dy;
         }
-        if (pass || (b->sub && b->sub->measuring && b->sub->n[0])) break;
+        if (pass) break;
         if (shares_baseline(s, g)) baselines(s, g);
         size_tracks(L, g, 0, h, s->align_content <= AL_STRETCH);
         line_up(rows, g->gap[0], h, s->align_content);

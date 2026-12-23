@@ -15,7 +15,7 @@ typedef enum {
 
 typedef enum {
     U_NONE, U_PX, U_PT, U_PC, U_IN, U_CM, U_MM, U_Q, U_EM, U_REM, U_EX, U_CH, U_IC, U_LH, U_RLH, U_VW, U_VH, U_VMIN, U_VMAX,
-    U_DEG, U_RAD, U_GRAD, U_TURN, U_DPI, U_DPCM, U_DPPX, U_FR, U_S, U_MS, U_CQW, U_CQH, U_CQMIN, U_CQMAX, U_REX, U_CAP, U_UNKNOWN
+    U_DEG, U_RAD, U_GRAD, U_TURN, U_DPI, U_DPCM, U_DPPX, U_FR, U_S, U_MS, U_REX, U_CAP, U_UNKNOWN
 } CssUnit;
 
 typedef struct CssTok {
@@ -97,15 +97,14 @@ struct CssSelector {
 typedef struct CssSelMode {
     int forgiving;            /* drops bad ones instead of failing */
     int relative;             /* REL_* */
-    const CssSelList *parent; /* what & stands for; NULL = the scope */
+    const CssSelList *parent; /* what & stands for; NULL = the root */
     int depth;
 } CssSelMode;
-enum { REL_NONE, REL_NESTED /* inside a rule: "& " is understood */, REL_SCOPE /* may start with a combinator */, REL_HAS };
+enum { REL_NONE, REL_NESTED /* inside a rule: "& " is understood */, REL_HAS };
 
 int css_parse_selectors(KArena *a, const CssTok *t, int n, const CssSelMode *m, CssSelList *out);
 
 typedef struct CssFind {
-    const WebNode *scope;     /* :scope; NULL = the root */
     const WebNode *anchor;    /* what :has() is about */
     int budget;
     int *walk;                /* nodes :has() may still visit in this document */
@@ -131,17 +130,10 @@ struct CssLayer {
     int id;                   /* index in the sheet */
 };
 
-typedef struct CssScope CssScope;
-struct CssScope {
-    CssSelList root, limit;   /* root.n = 0: the whole document */
-    const CssScope *outer;
-};
-
 /* The at-rules around a rule. */
 typedef struct CssWhere {
-    const CssMedia *media, *container;
+    const CssMedia *media;
     const CssLayer *layer;
-    const CssScope *scope;
 } CssWhere;
 
 typedef struct CssRule {
@@ -209,10 +201,6 @@ CssBlock *css_block_parse(KArena *a, const char *text, size_t n, const char *bas
 /* ---- media queries (media.c) ---- */
 
 int css_media_match(const CssMedia *m, const WebView *v);
-/* @container: n is the element being styled; its ancestors have their style. */
-int css_container_match(const CssMedia *m, const WebNode *n, const WebView *v);
-/* Size of the nearest container of n, or NULL. */
-const float *css_container_of(const WebNode *n, const char *name, int both_axes);
 int css_supports(const CssTok *t, int n);
 
 /* ---- properties (props.c, shorthand.c, value.c) ---- */
@@ -227,8 +215,6 @@ typedef struct CssCtx {
     int author;         /* the declaration comes from the book, not from our defaults */
     int font_size_prop; /* em means the parent's size */
     int depth;
-    const float *container; /* width and height for cqw and friends; NULL = the page */
-    int used_container;
 } CssCtx;
 
 typedef int (*CssParser)(CssCtx *cx, const CssTok *t, int n, const void *arg, void *out);
@@ -290,9 +276,8 @@ CssCascade *css_cascade_new(KArena *a, const WebView *v);
 int css_cascade_layers(CssCascade *c, const CssSheet *s, int until, int outer, const CssLayer *last);
 /* Sheets must outlive the cascade. Origins: 0 = ours, 1 = author. */
 void css_cascade_add(CssCascade *c, const CssSheet *s, int origin, int outer);
-/* Computes n->style and n->pseudo for a whole tree. Returns 1 if the result
- * depends on the size of a container, known only after layout. */
-int css_cascade_run(CssCascade *c, WebNode *root, const char *base_url);
+/* Computes n->style and n->pseudo for a whole tree. */
+void css_cascade_run(CssCascade *c, WebNode *root, const char *base_url);
 void css_cascade_free(CssCascade *c);
 u8 css_blockify(u8 display);
 /* Style of an anonymous box: inherited values from `parent`, the rest initial. */

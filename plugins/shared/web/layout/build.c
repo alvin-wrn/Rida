@@ -991,7 +991,7 @@ static Box *make(Build *b, WebNode *n, Style *s) {
                  : d == DISP_GRID || d == DISP_INLINE_GRID ? BOX_GRID : d == DISP_CELL ? BOX_CELL : BOX_BLOCK;
     x = new_box(b, type, s, n);
     Saved old = enter(b, x);
-    x->bfc = type != BOX_BLOCK || x->abs || x->flt || d == DISP_FLOW_ROOT || d == DISP_INLINE_BLOCK || s->container_type ||
+    x->bfc = type != BOX_BLOCK || x->abs || x->flt || d == DISP_FLOW_ROOT || d == DISP_INLINE_BLOCK ||
              (s->overflow_x != OVER_VISIBLE && s->overflow_x != OVER_CLIP) || n->tag == TAG_fieldset;
     if (type == BOX_TABLE) {
         TableBuild t;

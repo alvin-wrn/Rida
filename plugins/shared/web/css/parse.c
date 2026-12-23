@@ -216,28 +216,6 @@ static const CssLayer *layer(Sheet *p, const CssTok *t, int n, const CssLayer *o
     return outer;
 }
 
-/* @scope (root) to (limit) */
-static const CssScope *scope(Sheet *p, const CssTok *t, int n, const Place *w) {
-    CssScope *s = k_arena_alloc(p->a, sizeof(*s));
-    CssSelMode m = {0, w->parent ? REL_NESTED : REL_SCOPE, w->parent, 0};
-    int i = 0, e;
-    s->outer = w->at.scope;
-    if (i < n && t[i].type == T_LPAREN) {
-        e = css_skip(t, n, i);
-        if (!css_parse_selectors(p->a, t + 1, e - 2, &m, &s->root)) return NULL;
-        i = e;
-    } else if (w->parent) {
-        s->root = *w->parent;
-    }
-    if (i + 1 < n && css_is(&t[i], "to") && t[i + 1].type == T_LPAREN) {
-        e = css_skip(t, n, i + 1);
-        m.parent = NULL;
-        m.relative = REL_SCOPE;
-        if (!css_parse_selectors(p->a, t + i + 2, e - i - 3, &m, &s->limit)) return NULL;
-    }
-    return s;
-}
-
 static void import(Sheet *p, const CssTok *in, int n, const Place *w) {
     CssImport im = {in->s, w->at.media, NULL, 0};
     int i = 1, use = 1;
@@ -274,15 +252,8 @@ static void at_rule(Sheet *p, const CssTok *t, int prelude, int body, int body_n
     } else if (!k_stricmp(name, "media")) {
         q.at.media = condition(p, in, n, w->at.media);
         contents(p, b, body_n, &q);
-    } else if (!k_stricmp(name, "container")) {
-        q.at.container = condition(p, in, n, w->at.container);
-        contents(p, b, body_n, &q);
     } else if (!k_stricmp(name, "supports")) {
         if (css_supports(in, n)) contents(p, b, body_n, &q);
-    } else if (!k_stricmp(name, "scope")) {
-        q.at.scope = scope(p, in, n, w);
-        q.parent = NULL;
-        if (q.at.scope) contents(p, b, body_n, &q);
     } else if (!k_stricmp(name, "document") || !k_stricmp(name, "starting-style")) {
         if (k_stricmp(name, "starting-style")) contents(p, b, body_n, &q);
     } else if (!k_stricmp(name, "font-face")) {
@@ -333,7 +304,7 @@ static void contents(Sheet *p, const CssTok *t, int n, Place *w) {
         if (at) {
             at_rule(p, t + i, e - i, body - i, body_n, w);
         } else if (e > i) {
-            CssSelMode m = {0, w->parent ? REL_NESTED : w->at.scope ? REL_SCOPE : REL_NONE, w->parent, 0};
+            CssSelMode m = {0, w->parent ? REL_NESTED : REL_NONE, w->parent, 0};
             CssSelList *l = k_arena_alloc(p->a, sizeof(*l));
             if (css_parse_selectors(p->a, t + i, e - i, &m, l)) {
                 Place q = *w;

@@ -188,7 +188,6 @@ struct Box {
     Cell *cell;
     Slices *slices;
     struct Outline *outline; /* of a float with a shape */
-    struct SubGrid *sub; /* tracks lent by the grid it is in */
     struct MathBox *math;
     Box *marker_box;   /* list marker outside the text */
     Box *abs_list, *abs_next; /* out-of-flow boxes that this one contains */

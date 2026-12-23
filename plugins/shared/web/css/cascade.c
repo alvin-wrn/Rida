@@ -15,7 +15,7 @@ typedef struct Match {
     const CssBlock *block;
     u32 spec;
     int order, origin, pseudo;
-    int layer, hops;  /* rank of the layer; distance to the root of the scope */
+    int layer;        /* its rank */
 } Match;
 
 /* Cascade layers of all the sheets. The first one is "no layer". */
@@ -31,7 +31,6 @@ typedef struct Shared {
     const Style *parent;
     const CssBlock **blocks;
     int n, kind;
-    const float *container;
     Style *style;
 } Shared;
 
@@ -58,7 +57,6 @@ struct CssCascade {
     Layer *layers;
     int nlayers, clayers;
     int walk;      /* see CssFind */
-    int queries, containers, used_container; /* what makes the styles depend on layout */
 };
 
 CssCascade *css_cascade_new(KArena *a, const WebView *v) {
@@ -123,7 +121,6 @@ void css_cascade_add(CssCascade *c, const CssSheet *s, int origin, int outer) {
             last = r->at;
             last_ok = css_media_match(last->media, c->view);
             layer = last->layer ? K_MAX(ids[last->layer->id], 0) : outer;
-            c->queries |= last_ok && last->container;
         }
         if (!last_ok) continue;
         int b = r->sel->key ? (int)(r->sel->key % BUCKETS) : BUCKETS;
@@ -135,40 +132,13 @@ void css_cascade_add(CssCascade *c, const CssSheet *s, int origin, int outer) {
 
 /* ---- matching ---------------------------------------------------------------- */
 
-/* Whether n is in the scope: the distance to its nearest root, or -1. With a
- * selector, the nearest one from which it matches. */
-static int in_scope(const CssScope *sc, const WebNode *n, const CssSelector *s, CssFind *f) {
-    int hops = 0;
-    for (const WebNode *r = n; r; r = r->parent, hops++) {
-        int cut = 0;
-        f->budget = 2000;
-        f->scope = NULL;
-        if (sc->root.n ? !css_match_list(&sc->root, r, f) : r->parent != NULL) continue;
-        if (sc->outer && in_scope(sc->outer, r, NULL, f) < 0) continue;
-        f->scope = r;
-        for (const WebNode *x = n; x && x != r && sc->limit.n && !cut; x = x->parent) cut = css_match_list(&sc->limit, x, f);
-        if (!cut && (!s || css_match(s, n, f))) return hops;
-    }
-    return -1;
-}
-
 static void collect(CssCascade *c, const WebNode *n, int bucket, u32 key) {
-    CssFind f = {NULL, NULL, 0, &c->walk};
+    CssFind f = {NULL, 0, &c->walk};
     for (int i = c->bucket[bucket]; i >= 0; i = c->entries[i].next) {
         const Entry *e = &c->entries[i];
         const CssSelector *s = e->rule->sel;
-        const CssWhere *at = e->rule->at;
-        int hops = 1000;
-        if (s->key != key) continue;
-        if (at->scope) {
-            hops = in_scope(at->scope, n, s, &f);
-            f.scope = NULL;
-            if (hops < 0) continue;
-        } else if (!css_match(s, n, &f)) {
-            continue;
-        }
-        if (at->container && !css_container_match(at->container, n, c->view)) continue;
-        Match m = {e->rule->block, s->spec, i, e->origin, s->pseudo, c->layers[e->layer].rank, hops};
+        if (s->key != key || !css_match(s, n, &f)) continue;
+        Match m = {e->rule->block, s->spec, i, e->origin, s->pseudo, c->layers[e->layer].rank};
         K_PUSH(c->m, c->nm, c->cm, m);
     }
 }
@@ -177,7 +147,6 @@ static int before(const Match *a, const Match *b) {
     if (a->origin != b->origin) return a->origin < b->origin;
     if (a->layer != b->layer) return a->layer < b->layer;
     if (a->spec != b->spec) return a->spec < b->spec;
-    if (a->hops != b->hops) return a->hops > b->hops;
     return a->order < b->order;
 }
 
@@ -488,8 +457,7 @@ static void add_block(Blocks *l, const CssBlock *b, int layer) {
 }
 
 /* `hints` and `inl` may be NULL. */
-static Style *compute(CssCascade *c, const Style *parent, int kind, int pseudo, const CssBlock *hints, const CssBlock *inl,
-                      const float *container) {
+static Style *compute(CssCascade *c, const Style *parent, int kind, int pseudo, const CssBlock *hints, const CssBlock *inl) {
     Blocks l;
     const CssBlock **list = l.v;
     l.n = l.flow = 0;
@@ -508,13 +476,13 @@ static Style *compute(CssCascade *c, const Style *parent, int kind, int pseudo, 
     u64 h = k_hash(list, (size_t)k * sizeof(*list), (u64)(size_t)parent + (u64)kind);
     Shared **slot = &c->shared[h % 1024];
     for (Shared *s = *slot; s; s = s->next)
-        if (s->parent == parent && s->kind == kind && s->n == k && s->container == container && !memcmp(s->blocks, list, (size_t)k * sizeof(*list))) return s->style;
+        if (s->parent == parent && s->kind == kind && s->n == k && !memcmp(s->blocks, list, (size_t)k * sizeof(*list))) return s->style;
 
     Style *s = k_arena_alloc(c->a, sizeof(*s));
     start_style(c, s, parent);
     Winner win[MAX_PROPS];
     memset(win, 0, sizeof(win));
-    CssCtx cx = {c->a, parent, s, c->view, c->root_size, 0, 0, 0, container, 0};
+    CssCtx cx = {c->a, parent, s, c->view, c->root_size, 0, 0, 0};
     for (int i = 0; i < k; i++) run_block(&cx, &l, i, 0, win);
     /* among the important ones the first layer wins, but style="" always does */
     int loose = k - (inl != NULL);
@@ -530,8 +498,6 @@ static Style *compute(CssCascade *c, const Style *parent, int kind, int pseudo, 
         if (w.d) apply(c, &cx, &l, i, &w, w.at >= l.author);
         else unset(&cx, i, css_prop_inherited(i));
     }
-    c->used_container |= cx.used_container;
-    c->containers |= s->container_type;
     finish(s, parent);
     prefer(c, s, parent, kind);
 
@@ -540,7 +506,6 @@ static Style *compute(CssCascade *c, const Style *parent, int kind, int pseudo, 
     e->blocks = memcpy(k_arena_alloc(c->a, (size_t)k * sizeof(*list) + 1), list, (size_t)k * sizeof(*list));
     e->n = k;
     e->kind = kind;
-    e->container = container;
     e->style = s;
     e->next = *slot;
     *slot = e;
@@ -556,11 +521,10 @@ Style *css_anonymous_style(KArena *a, const Style *parent, u8 display) {
     return s;
 }
 
-int css_cascade_run(CssCascade *c, WebNode *root, const char *base_url) {
+void css_cascade_run(CssCascade *c, WebNode *root, const char *base_url) {
     rank_layers(c, 0, 0);
     memset(c->shared, 0, sizeof(c->shared));
     c->walk = 20000000;
-    c->containers = c->used_container = 0;
     Style *base = k_arena_alloc(c->a, sizeof(*base));
     *base = *css_initial_style();
     base->color.v = c->view->fg;
@@ -589,14 +553,13 @@ int css_cascade_run(CssCascade *c, WebNode *root, const char *base_url) {
         CssBlock *h = hints.len ? intern(c, (char *)hints.data, hints.len) : NULL, *inl = NULL;
         const char *st = web_attr(n, "style");
         if (st && *st) inl = intern(c, st, strlen(st));
-        const float *box = c->containers ? css_container_of(n, NULL, 0) : NULL;
-        n->style = compute(c, parent, node_kind(n), 0, h, inl, box);
+        n->style = compute(c, parent, node_kind(n), 0, h, inl);
         if (n == root) c->root_size = n->style->font_size;
         u32 seen = 0;
         for (int i = 0; i < c->nm; i++) seen |= 1u << c->m[i].pseudo;
         for (int p = 1; p < PSEUDO_COUNT && seen > 1; p++) {
             if (!(seen >> p & 1)) continue;
-            Style *s = compute(c, n->style, NODE_OTHER, p, NULL, NULL, box);
+            Style *s = compute(c, n->style, NODE_OTHER, p, NULL, NULL);
             if ((p == PSEUDO_BEFORE || p == PSEUDO_AFTER) && (s->content.n < 0 || s->display == DISP_NONE)) continue;
             if (!n->pseudo) n->pseudo = k_arena_alloc(c->a, sizeof(*n->pseudo));
             n->pseudo->v[p] = s;
@@ -604,5 +567,4 @@ int css_cascade_run(CssCascade *c, WebNode *root, const char *base_url) {
         n = n->tag == TAG_head || n->style->display == DISP_NONE ? web_skip_node(n, root) : web_next_node(n, root);
     }
     k_buf_free(&hints);
-    return c->containers && (c->queries || c->used_container);
 }

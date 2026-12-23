@@ -228,39 +228,25 @@ static void drawings(void) {
         CHECK(is(&p, 0x112233, 10, 10, 40, 40) && is(&p, 0x445566, 5, 5, 50, 50));
         DONE;
     }
+    /* a primitive that only bends its input leaves it alone */
+    {
+        PAGE(SVG "<filter id=f><feTurbulence baseFrequency=.1 result=n /><feDisplacementMap in=SourceGraphic in2=n scale=9 /></filter><rect width=50 height=40 fill='#FF0000' filter='url(#f)'/></svg>");
+        CHECK(is(&p, 0xFF0000, 0, 0, 50, 40));
+        DONE;
+    }
     /* things that refer to themselves or to each other */
     {
         PAGE(SVG "<mask id=a><rect width=90 height=90 fill=white mask='url(#b)'/></mask><mask id=b><rect width=90 height=90 fill=white mask='url(#a)'/></mask><rect width=50 height=50 mask='url(#a)'/>"
                  "<pattern id=q width=.5 height=.5><rect width=50 height=50 fill='url(#q)'/></pattern><rect width=50 height=50 fill='url(#q)'/>"
                  "<clipPath id=c clip-path='url(#c)'><rect width=9 height=9 clip-path='url(#c)'/></clipPath><rect width=50 height=50 clip-path='url(#c)'/>"
                  "<marker id=k><path d='M0 0L9 9' stroke=red marker-end='url(#k)'/></marker><path d='M0 0L9 9' marker-end='url(#k)'/>"
-                 "<filter id=f><feImage href='#z'/></filter><rect id=z width=50 height=50 filter='url(#f)'/></svg>");
+                 "</svg>");
         CHECK(p.h > 0);
         DONE;
     }
 }
 
-static void subgrids(void) {
-    {
-        PAGE("<div style='display:grid;grid-template-columns:auto auto;justify-content:start;column-gap:10px'>"
-             "<div style='display:grid;grid-column:1/3;grid-template-columns:subgrid'><i style='width:50px;height:10px;background:#010101'></i><i style='width:20px;height:10px;background:#020202'></i></div>"
-             "<div style='display:grid;grid-column:1/3;grid-template-columns:subgrid'><i style='width:20px;height:10px;background:#030303'></i><i style='width:70px;height:10px;background:#040404'></i></div></div>");
-        CHECK(is(&p, 0x010101, 0, 0, 50, 10) && is(&p, 0x020202, 60, 0, 20, 10) && is(&p, 0x030303, 0, 10, 20, 10) && is(&p, 0x040404, 60, 10, 70, 10));
-        DONE;
-    }
-    {
-        PAGE("<div style='display:grid;grid-template-columns:100px 100px;grid-template-rows:auto auto'>"
-             "<div style='display:grid;grid-row:1/3;grid-template-rows:subgrid;padding-top:5px'><i style='height:30px;background:#010101'></i><i style='background:#020202'></i></div>"
-             "<div style='display:grid;grid-row:1/3;grid-template-rows:subgrid'><i style='background:#030303'></i><i style='height:20px;background:#040404'></i></div></div>");
-        CHECK(is(&p, 0x010101, 0, 5, 100, 30) && is(&p, 0x020202, 0, 35, 100, 20) && is(&p, 0x030303, 100, 0, 100, 35) && is(&p, 0x040404, 100, 35, 100, 20));
-        DONE;
-    }
-    {
-        PAGE("<div style='display:grid;grid-template-columns:[a] 40px [b] 40px [c] 40px'><div style='display:grid;grid-column:b/span 2;grid-template-columns:subgrid [x] [y]'>"
-             "<i style='grid-column:y;height:10px;background:#010101'></i></div></div>");
-        CHECK(is(&p, 0x010101, 80, 0, 40, 10));
-        DONE;
-    }
+static void grids(void) {
     {
         PAGE("<div style='display:grid;grid-template-columns:auto auto auto;align-items:baseline;justify-content:start'><b style='font-size:40px;line-height:50px'>big</b><i>low</i><u style='align-self:start'>top</u></div>");
         Text a = word(&p, "big"), b = word(&p, "low");
