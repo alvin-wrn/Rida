@@ -1,7 +1,9 @@
 /* Opening documents and putting the reading view together. */
 #include "views/reader.h"
 
+#include "addons/addons.h"
 #include "addons/extensions.h"
+#include "addons/formats.h"
 #include "core/i18n.h"
 #include "core/jobs.h"
 #include "core/log.h"
@@ -13,6 +15,7 @@
 #include "platform/window.h"
 #include "ui/icon.h"
 #include "views/reader_state.h"
+#include "views/views.h"
 
 #include <math.h>
 
@@ -395,6 +398,33 @@ static void message(R r, const char *icon, const char *title, const char *detail
     ui_text(r_top(&c, 26), detail, FONT_BODY, theme.muted, UI_CENTER);
 }
 
+/* No format in use reads this kind of file: one that is switched off may, and
+ * otherwise the store has them. When that changes the document opens by itself. */
+static void no_format(R r) {
+    char ext[16], s[200];
+    const Addon *off = NULL;
+    path_extension(rd.path, ext, sizeof(ext));
+    for (int i = 0; i < addons_count() && !off; i++) {
+        const Addon *a = addons_at(i);
+        for (int k = 0; a->kind == ADDON_FORMAT && !addon_enabled(a) && k < a->nextensions; k++)
+            if (!k_stricmp(a->extensions[k], ext)) off = a;
+    }
+    message(r, ICON_WARNING, T(READER_ERROR), off ? tr_fill(s, sizeof(s), T(READER_ERROR_OFF), off->name, NULL) : T(READER_ERROR_PLUGIN));
+    const char *label = off ? T(TURN_ON) : T(FORMATS);
+    float w = ui_button_width(label);
+    R b = r_make(r.x + (r.w - w) / 2, r.y + r.h / 2 + 45, w, 36);
+    if (!ui_button(ui_id("reader.format", 0), b, label, BTN_PRIMARY, 1)) return;
+    if (off) addon_enable(off->id, 1);
+    else app_show_addons(ADDON_FORMAT);
+}
+
+void reader_formats_changed(void) {
+    char ext[16];
+    if (rd.doc || rd.status != -1 || !rd.path) return;
+    path_extension(rd.path, ext, sizeof(ext));
+    if (format_knows(ext)) reader_open(rd.path);
+}
+
 static void ask_password(R r) {
     R c = r_center(r, K_MIN(r.w - 40, 420), 150);
     ui_text(r_top(&c, 40), T(READER_PASSWORD), FONT_STRONG, theme.text, UI_CENTER);
@@ -550,9 +580,11 @@ void reader_draw(R r) {
             else ui.animating = 1;
         } else if (rd.status == RIDA_ERR_PASSWORD) {
             ask_password(r);
+        } else if (rd.status == -1) {
+            no_format(r);
         } else if (rd.status != RIDA_OK) {
             message(r, ICON_WARNING, T(READER_ERROR),
-                    rd.status == -1 ? T(READER_ERROR_PLUGIN) : rd.status == RIDA_ERR_IO ? T(READER_ERROR_IO)
+                    rd.status == RIDA_ERR_IO ? T(READER_ERROR_IO)
                     : rd.status == RIDA_ERR_UNSUPPORTED ? T(READER_ERROR_UNSUPPORTED) : T(READER_ERROR_FORMAT));
         } else {
             message(r, ICON_BOOK, T(READER_EMPTY), T(LIBRARY_EMPTY_HINT));

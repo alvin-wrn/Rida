@@ -92,6 +92,7 @@
     X(READER_ERROR_FORMAT, "The file is damaged or is not what its name says.")         \
     X(READER_ERROR_IO, "The file could not be read. It may have been moved.")           \
     X(READER_ERROR_UNSUPPORTED, "It uses a feature, such as copy protection, that is not supported.") \
+    X(READER_ERROR_OFF, "{0} can open it, but it is turned off.") \
     X(READER_ERROR_PLUGIN, "No installed format can open this kind of file.")           \
     X(READER_PASSWORD, "This document is protected. Enter its password.")               \
     X(READER_PASSWORD_HINT, "Password")                                                 \

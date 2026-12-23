@@ -9,7 +9,8 @@
 void reader_open(const wchar_t *path);
 void reader_close(void);
 void reader_draw(R r);
-void reader_theme_changed(void); /* reflowable books follow the theme */
+void reader_theme_changed(void);
+void reader_formats_changed(void); /* a document that no format could open, may now */ /* reflowable books follow the theme */
 void reader_path_changed(const wchar_t *from, const wchar_t *to); /* renamed by us */
 void reader_left(void);          /* another view is shown */
 void reader_check_file(void);    /* something changed on disk */

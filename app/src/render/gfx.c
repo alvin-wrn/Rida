@@ -1,6 +1,7 @@
 /* Chooses a back end and keeps the interface working if the GPU goes away. */
 #include "render/gfx.h"
 
+#include "core/jobs.h"
 #include "core/log.h"
 
 static const GfxBackend *backend;
@@ -102,15 +103,54 @@ void gfx_power_changed(void) {
     if (mode == GFX_AUTO) choose_again = 1;
 }
 
-static void change(void) {
-    const GfxAdapter *a = mode == GFX_CPU ? NULL : pick();
-    choose_again = 0;
-    if (a ? backend == &gfx_d3d11 && !strcmp(a->name, adapter) : backend == &gfx_cpu) return;
+static void replace(void) {
     stop();
     generation++;
     start_best();
+    gfx_d3d11_adopt(NULL); /* in case it was not used */
     if (width) backend->resize(width, height);
+    InvalidateRect(window, NULL, FALSE);
 }
+
+typedef struct Waking { LUID luid; void *made; } Waking;
+static int waking;
+
+static void wake_work(void *arg) {
+    Waking *w = arg;
+    w->made = gfx_d3d11_prepare(&w->luid);
+}
+
+/* If something else was chosen meanwhile, it is thrown away. */
+static void wake_done(void *arg) {
+    Waking *w = arg;
+    const GfxAdapter *a = mode == GFX_CPU ? NULL : pick();
+    waking = 0;
+    gfx_d3d11_adopt(w->made);
+    if (backend && a && a->luid.LowPart == w->luid.LowPart && a->luid.HighPart == w->luid.HighPart) {
+        replace();
+    } else {
+        gfx_d3d11_adopt(NULL);
+        choose_again = 1;
+        InvalidateRect(window, NULL, FALSE);
+    }
+    k_free(w);
+}
+
+static void change(void) {
+    if (waking) return; /* it looks again when it ends */
+    const GfxAdapter *a = mode == GFX_CPU ? NULL : pick();
+    choose_again = 0;
+    if (a ? backend == &gfx_d3d11 && !strcmp(a->name, adapter) : backend == &gfx_cpu) return;
+    if (!a) {
+        replace();
+        return;
+    }
+    Waking *w = k_alloc(sizeof(*w));
+    w->luid = a->luid;
+    waking = 1;
+    job_run(JOB_NOW, wake_work, wake_done, w);
+}
+
 const char *gfx_name(void) { return backend ? backend->name : ""; }
 const char *gfx_adapter(void) { return adapter; }
 void gfx_set_adapter(const char *name) { k_strlcpy(adapter, name, sizeof(adapter)); }

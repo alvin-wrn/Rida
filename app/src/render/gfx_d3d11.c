@@ -210,28 +210,58 @@ void gfx_d3d11_use(const LUID *luid) {
     if (luid) wanted = *luid;
 }
 
-static IDXGIAdapter1 *find_wanted(void) {
-    IDXGIFactory1 *f = particular ? factory_new() : NULL;
+static IDXGIAdapter1 *find_card(const LUID *luid) {
+    IDXGIFactory1 *f = luid ? factory_new() : NULL;
     IDXGIAdapter1 *a = NULL;
     for (UINT i = 0; f && SUCCEEDED(IDXGIFactory1_EnumAdapters1(f, i, &a)); i++) {
         DXGI_ADAPTER_DESC1 d;
-        if (SUCCEEDED(IDXGIAdapter1_GetDesc1(a, &d)) && same(d.AdapterLuid, wanted)) break;
+        if (SUCCEEDED(IDXGIAdapter1_GetDesc1(a, &d)) && same(d.AdapterLuid, *luid)) break;
         RELEASE(a);
     }
     RELEASE(f);
     return a;
 }
 
-static int init(HWND window) {
+typedef struct Prepared { ID3D11Device *dev; ID3D11DeviceContext *ctx; } Prepared;
+static Prepared *prepared;
+
+static int make(const LUID *luid, ID3D11Device **device, ID3D11DeviceContext **context) {
     if (!lib) lib = LoadLibraryExW(L"d3d11.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     PFN_D3D11_CREATE_DEVICE create = lib ? (PFN_D3D11_CREATE_DEVICE)(void (*)(void))GetProcAddress(lib, "D3D11CreateDevice") : NULL;
     if (!create) return 0;
     static const D3D_FEATURE_LEVEL want[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
-    IDXGIAdapter1 *card = find_wanted();
+    IDXGIAdapter1 *card = find_card(luid);
     HRESULT made = create((IDXGIAdapter *)card, card ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, NULL,
-                          D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED, want, 3, D3D11_SDK_VERSION, &dev, NULL, &ctx);
+                          D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_SINGLETHREADED, want, 3, D3D11_SDK_VERSION, device, NULL, context);
     RELEASE(card);
-    if (FAILED(made)) return 0;
+    return SUCCEEDED(made);
+}
+
+void *gfx_d3d11_prepare(const LUID *luid) {
+    Prepared *p = k_alloc(sizeof(*p));
+    if (make(luid, &p->dev, &p->ctx)) return p;
+    k_free(p);
+    return NULL;
+}
+
+void gfx_d3d11_adopt(void *made) {
+    if (prepared) {
+        RELEASE(prepared->ctx);
+        RELEASE(prepared->dev);
+        k_free(prepared);
+    }
+    prepared = made;
+}
+
+static int init(HWND window) {
+    if (prepared) {
+        dev = prepared->dev;
+        ctx = prepared->ctx;
+        k_free(prepared);
+        prepared = NULL;
+    } else if (!make(particular ? &wanted : NULL, &dev, &ctx)) {
+        return 0;
+    }
     static const D3D11_INPUT_ELEMENT_DESC el[] = {
         {"DST", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
         {"UV", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1},

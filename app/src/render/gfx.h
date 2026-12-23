@@ -83,6 +83,10 @@ const char *gfx_adapter(void);    /* graphics card, "" on the CPU */
 void gfx_set_adapter(const char *name);
 int gfx_d3d11_list(GfxAdapter *v, int max); /* gfx_d3d11.c */
 int gfx_d3d11_of_screen(HMONITOR m, LUID *luid);
+/* Waking up a card may take more than a second. A worker makes the device, NULL
+ * if it cannot; the next init takes it (or, with NULL, makes its own). */
+void *gfx_d3d11_prepare(const LUID *luid);
+void gfx_d3d11_adopt(void *prepared);
 void gfx_d3d11_use(const LUID *luid);       /* card for the next init; NULL = any */
 /* Goes up when the device is recreated: textures from before are gone. */
 u32 gfx_generation(void);

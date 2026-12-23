@@ -78,6 +78,7 @@
   "READER_ERROR_FORMAT": "El archivo está dañado o no es lo que dice su nombre.",
   "READER_ERROR_IO": "No se pudo leer el archivo. Puede que se haya movido.",
   "READER_ERROR_UNSUPPORTED": "Usa una característica no admitida, como la protección anticopia.",
+  "READER_ERROR_OFF": "{0} puede abrirlo, pero está desactivado.",
   "READER_ERROR_PLUGIN": "Ningún formato instalado puede abrir este tipo de archivo.",
   "READER_PASSWORD": "Este documento está protegido. Escribe su contraseña.",
   "READER_PASSWORD_HINT": "Contraseña",

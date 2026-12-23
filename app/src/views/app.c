@@ -84,6 +84,7 @@ static void follow_addons(void) {
         if (seen) {
             formats_update();
             library_rescan();
+            reader_formats_changed();
         }
         seen = addons_generation();
     }

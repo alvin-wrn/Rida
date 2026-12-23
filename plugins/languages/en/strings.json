@@ -78,6 +78,7 @@
   "READER_ERROR_FORMAT": "The file is damaged or is not what its name says.",
   "READER_ERROR_IO": "The file could not be read. It may have been moved.",
   "READER_ERROR_UNSUPPORTED": "It uses a feature, such as copy protection, that is not supported.",
+  "READER_ERROR_OFF": "{0} can open it, but it is turned off.",
   "READER_ERROR_PLUGIN": "No installed format can open this kind of file.",
   "READER_PASSWORD": "This document is protected. Enter its password.",
   "READER_PASSWORD_HINT": "Password",
