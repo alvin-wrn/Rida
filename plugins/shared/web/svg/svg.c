@@ -334,7 +334,6 @@ static void foreign(Svg *s, const WebNode *n, KMat m) {
     KClipState save = k_canvas_save(s->p->c);
     s->p->m = k_mat_mul(k_mat(1, 0, 0, 1, x, y), m);
     if (n->style->overflow_x != OVER_VISIBLE) clip_box(s->p, s->p->m, 0, 0, w, h);
-    if (s->d->vertical) s->p->m = k_mat_mul(k_mat(0, 1, -1, 0, w, 0), s->p->m);
     web_painter_update(s->p);
     web_paint_box(s->p, n->box, 0, 0);
     s->p->m = was;
@@ -419,7 +418,7 @@ void svg_element(Svg *s, const WebNode *n, KMat m) {
             svg_contents(s, n, m);
             p->m = m;
         }
-        web_effect_end(p, &fx, box);
+        web_effect_end(p, &fx);
         p->vw = vw;
         p->vh = vh;
         p->m = was;

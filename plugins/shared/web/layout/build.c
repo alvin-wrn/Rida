@@ -39,6 +39,8 @@ typedef struct Build {
     Box *cb, *sc;     /* containing block of absolute boxes; stacking context */
     const WebNode *link;
     int images;
+    int orient, turns; /* how boxes are being laid out, and how many times that changed */
+    int fresh;         /* the next box is all that its contents know of the page */
     struct { const Style *from; Style *style; u8 display; } anon[64];
 } Build;
 
@@ -52,7 +54,7 @@ static void place(Build *b, Flow *f, Box *x);
 static Box *new_box(Build *b, BoxType type, Style *s, WebNode *n) {
     Box *x = k_arena_alloc(&b->d->arena, sizeof(*x));
     x->type = (u8)type;
-    x->style = s;
+    x->style = s->orient == b->orient ? s : web_oriented(&b->d->arena, s, b->orient);
     x->node = n;
     x->link = b->link;
     if (type != BOX_TEXT && n && !n->box) n->box = x;
@@ -231,13 +233,13 @@ static Replaced *replaced(Build *b, int kind, const char *url) {
     r->url = url;
     /* leaves room for the margins of the page: a chapter that is only a cover
      * then fits in one screen */
-    if (!v->fixed && v->page_height <= 0 && v->height > 0 && !b->d->vertical) r->cap = K_MAX(v->height - 2 * v->margin_y - 8, v->height / 2);
+    if (!v->fixed && v->page_height <= 0 && v->height > 0 && !b->orient) r->cap = K_MAX(v->height - 2 * v->margin_y - 8, v->height / 2);
     return r;
 }
 
 /* Pictures stay upright on a page laid out sideways: for layout, their sides swap. */
 static void turn(const Build *b, Replaced *r) {
-    if (!b->d->vertical) return;
+    if (!b->orient) return;
     float w = r->w;
     r->w = r->h;
     r->h = w;
@@ -315,12 +317,18 @@ static Saved enter(Build *b, Box *x) {
     const Style *s = x->style;
     Saved old = {b->cb, b->sc};
     int fixed = s->position == POS_FIXED;
+    if (b->fresh) {
+        b->fresh = 0;
+        x->positioned = x->stacking = 1;
+        b->cb = b->sc = x;
+        return old;
+    }
     x->positioned = s->position != POS_STATIC && s->position != POS_FOOTNOTE;
     x->abs = s->position == POS_ABSOLUTE || fixed;
     x->flt = s->flt;
     x->stacking = (x->positioned && !s->z_index.is_auto) || s->transform.n || web_has_effect(s);
     if (x->abs) {
-        Box *cb = fixed ? b->d->root_box : b->cb;
+        Box *cb = fixed && !b->turns ? b->d->root_box : b->cb;
         if (cb->type == BOX_INLINE) {
             K_PUSH(b->d->inline_abs, b->d->ninline_abs, b->d->cinline_abs, x);
         } else {
@@ -924,6 +932,50 @@ static void form_text(Build *b, Flow *f, WebNode *n, Style *s) {
     if (pick && pick->first && !pick->first->name) add_text(b, f, pick->first->text, pick->first->text_len, s, n);
 }
 
+/* Goes over to another direction for the contents of `outer`. */
+static Saved begin_turn(Build *b, Box *outer, int orient) {
+    Saved old = {b->cb, b->sc};
+    outer->anon = outer->bfc = 1;
+    outer->turn = (u8)web_turn_between(b->orient, orient);
+    b->orient = orient;
+    b->turns++;
+    return old;
+}
+
+static void end_turn(Build *b, Saved old, int orient) {
+    b->orient = orient;
+    b->turns--;
+    leave(b, old);
+}
+
+static Box *turned(Build *b, WebNode *n, const Style *s) {
+    Style *in = k_arena_alloc(&b->d->arena, sizeof(*in));
+    Style *out = web_outer_style(&b->d->arena, s, b->orient, in);
+    Box *before = n->box, *x = new_box(b, BOX_TURN, out, n);
+    int was = b->orient;
+    n->box = before; /* the element is the one inside */
+    Saved all = enter(b, x), old = begin_turn(b, x, s->orient);
+    b->fresh = 1;
+    Box *y = make(b, n, in);
+    y->bfc = 1;
+    append(x, y);
+    end_turn(b, old, was);
+    leave(b, all);
+    return x;
+}
+
+/* A cell stays as it is, what turns is what it has inside. */
+static Box *turned_contents(Build *b, Box *x, const Style *s, Saved *old) {
+    Box *t = new_box(b, BOX_TURN, css_anonymous_style(&b->d->arena, x->style, DISP_BLOCK), x->node);
+    append(x, t);
+    *old = begin_turn(b, t, s->orient);
+    Box *y = new_box(b, BOX_BLOCK, css_anonymous_style(&b->d->arena, s, DISP_BLOCK), x->node);
+    y->anon = y->bfc = y->positioned = y->stacking = 1;
+    b->cb = b->sc = y;
+    append(t, y);
+    return y;
+}
+
 /* A box for anything that is not a plain inline element, contents included. */
 static Box *make(Build *b, WebNode *n, Style *s) {
     Box *x = replaced_element(b, n, s);
@@ -932,7 +984,8 @@ static Box *make(Build *b, WebNode *n, Style *s) {
         x->bfc = 1;
         return x;
     }
-    int d = s->display;
+    int d = s->display, was = b->orient;
+    if (s->orient != b->orient && d != DISP_CELL) return turned(b, n, s);
     BoxType type = d == DISP_TABLE || d == DISP_INLINE_TABLE ? BOX_TABLE : d == DISP_FLEX || d == DISP_INLINE_FLEX ? BOX_FLEX
                  : d == DISP_GRID || d == DISP_INLINE_GRID ? BOX_GRID : d == DISP_CELL ? BOX_CELL : BOX_BLOCK;
     x = new_box(b, type, s, n);
@@ -953,7 +1006,9 @@ static Box *make(Build *b, WebNode *n, Style *s) {
     } else {
         Flow f = {0};
         f.block = x;
+        Saved outside;
         if (type == BOX_CELL) setup_cell(b, x);
+        if (s->orient != was) f.block = turned_contents(b, x, s, &outside);
         if (s->column_count > 1 || s->column_width.kind != L_AUTO) {
             x->slices = k_arena_alloc(&b->d->arena, sizeof(Slices));
             x->bfc = 1;
@@ -966,6 +1021,7 @@ static Box *make(Build *b, WebNode *n, Style *s) {
         else children(b, &f, n);
         pseudo(b, &f, n, PSEUDO_AFTER);
         finish_flow(&f);
+        if (s->orient != was) end_turn(b, outside, was);
         if (n->pseudo && n->pseudo->v[PSEUDO_FIRST_LETTER]) first_letter(b, x, n->pseudo->v[PSEUDO_FIRST_LETTER]);
         if (n->pseudo && n->pseudo->v[PSEUDO_FIRST_LINE]) {
             Box *l = x;
@@ -1033,8 +1089,17 @@ static void inline_element(Build *b, Flow *f, WebNode *n, Style *s) {
         place(b, f, x);
         return;
     }
-    if (b->d->vertical && s->combine_upright && n->first) {
-        x = make(b, n, s);
+    if (s->orient != b->orient || (b->orient && b->orient != OR_CCW && s->combine_upright && n->first)) {
+        int turn = s->orient != b->orient;
+        Style *own = k_arena_alloc(&b->d->arena, sizeof(*own));
+        *own = *s;
+        if (turn) own->display = DISP_INLINE_BLOCK;
+        else own->text_orientation = TO_SIDEWAYS; /* the whole box is turned back */
+        x = make(b, n, own);
+        if (turn) {
+            place(b, f, x);
+            return;
+        }
         x->tcy = 1;
         place(b, f, x);
         return;
@@ -1110,14 +1175,18 @@ static void foreign(Build *b) {
         s->opacity = 1;
         s->transform.n = s->filter.n = s->mask_image.n = 0; /* the drawing sees to these */
         s->clip_path = NULL;
+        b->orient = OR_NONE;
         Box *x = new_box(b, BOX_BLOCK, s, n);
         x->bfc = x->positioned = x->stacking = 1;
         n->box = x;
         b->cb = b->sc = x;
         Flow f = {0};
-        f.block = x;
+        Saved outside;
+        int turn = web_orient(s->writing_mode);
+        f.block = turn ? turned_contents(b, x, web_oriented(&d->arena, s, turn), &outside) : x;
         children(b, &f, n);
         finish_flow(&f);
+        if (turn) end_turn(b, outside, OR_NONE);
         K_PUSH(d->foreign, d->nforeign, d->cforeign, x);
     }
 }
@@ -1134,6 +1203,7 @@ void web_build_boxes(WebDoc *d) {
     Build *b = k_alloc(sizeof(*b)); /* the anonymous style cache is too big for the stack */
     b->d = d;
     Style *s = d->root->style;
+    b->orient = d->vertical;
     s->display = DISP_BLOCK;
     s->flt = FLOAT_NONE;
     s->position = POS_RELATIVE;

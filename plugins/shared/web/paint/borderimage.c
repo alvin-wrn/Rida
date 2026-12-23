@@ -100,10 +100,10 @@ static void piece(Painter *p, const KImage *im, KRect cut, RectF to, CssRepeat r
     k_image_free(part);
 }
 
-int web_paint_border_image(Painter *p, const Style *s, RectF box, const float border[4], int left, int right) {
+int web_paint_border_image(Painter *p, const Style *s, RectF box, const float border[4], int gone) {
     RectF a = {box.x, box.y, box.w, box.h};
     float iw, ih, kx, ky, cut[4], w[4], out[4], k = 1;
-    for (int i = 0; i < 4; i++) out[i] = (i == 1 && !right) || (i == 3 && !left) ? 0 : web_image_outset(s, border, i);
+    for (int i = 0; i < 4; i++) out[i] = gone >> i & 1 ? 0 : web_image_outset(s, border, i);
     a.x -= out[3], a.y -= out[0], a.w += out[1] + out[3], a.h += out[0] + out[2];
     KImage *im = source(p, s, a, &iw, &ih, &kx, &ky);
     if (!im) return 0;
@@ -115,7 +115,7 @@ int web_paint_border_image(Painter *p, const Style *s, RectF box, const float bo
         float own = K_MIN(c.kind == L_FR ? c.v : css_px(c, natural), natural);
         cut[i] = own * scale;
         w[i] = l.kind == L_FR ? l.v * border[i] : l.kind == L_AUTO ? own : css_px(l, room);
-        if ((i == 1 && !right) || (i == 3 && !left)) w[i] = 0;
+        if (gone >> i & 1) w[i] = 0;
     }
     if (w[1] + w[3] > a.w) k = K_MIN(k, a.w / (w[1] + w[3]));
     if (w[0] + w[2] > a.h) k = K_MIN(k, a.h / (w[0] + w[2]));

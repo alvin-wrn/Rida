@@ -22,7 +22,8 @@ typedef enum {
     BOX_INLINE, BOX_TEXT, BOX_BR, BOX_WBR, BOX_TAB,
     BOX_TABLE, BOX_ROW_GROUP, BOX_ROW, BOX_CELL,
     BOX_FLEX, BOX_GRID, BOX_REPLACED,
-    BOX_RUBY      /* one base with its annotation: children are two blocks */
+    BOX_RUBY,     /* one base with its annotation: children are two blocks */
+    BOX_TURN      /* its only child is written in another direction: see turn.c */
 } BoxType;
 
 /* An element of a line: one glyph, or a mark for something else. */
@@ -141,6 +142,7 @@ typedef struct Slices {
     float next;        /* from the first row to the second */
     Rows rows;
     int rtl;
+    float mirror;      /* height of a box whose top and bottom were exchanged, else 0 */
 } Slices;
 
 typedef struct Strut { float pos, neg; } Strut; /* margins being collapsed */
@@ -163,6 +165,7 @@ struct Box {
     u8 forced;         /* must start a new page */
     u8 settled;        /* laid out with the conditions in `asked` */
     u8 flip;           /* ruby: annotated on the other side */
+    u8 turn;           /* BOX_TURN: quarters of a turn, clockwise */
     Style *style;
     const Style *first_line;
     WebNode *node;     /* element, or the parent element for text */
@@ -232,7 +235,7 @@ struct WebDoc {
     const WebNode *svg; /* the document is just this drawing */
     Box **foreign;     /* HTML inside drawings */
     int nforeign, cforeign;
-    int vertical;      /* laid out rotated: see web_doc_paint */
+    int vertical;      /* OR_* of the page */
     int text_size, pictures; /* to tell picture pages apart */
     CssSheet **own_sheets; /* from <style> */
     int nown_sheets, cown_sheets;
@@ -348,6 +351,21 @@ void web_place_float(Layout *L, Box *c, float cb_w, Bfc *bfc, float left, float 
 
 void web_shape(WebDoc *d, Box *b); /* builds b->inl from the inline children */
 void web_free_shapers(WebDoc *d);
+
+/* ---- writing modes (turn.c) ---- */
+
+int web_orient(int writing_mode);                 /* OR_* */
+int web_turn_between(int outer, int inner);
+void web_turn_styles(WebDoc *d);
+Style *web_oriented(KArena *a, const Style *s, int orient); /* a copy */
+Style *web_outer_style(KArena *a, const Style *s, int orient, Style *inner);
+KMat web_upright_mat(int orient, float w, float h);
+void web_upright_sides(int orient, const float in[4], float out[4]);
+KMat web_turn_mat(const Box *b);
+KMat web_strip_mat(const WebDoc *d, int k, float *from);
+int web_strip_at(const WebDoc *d, float y, float h);
+void web_layout_turn(Layout *L, Box *b, float cb_w, const Place *p);
+void web_exchange_ends(WebDoc *d);                       /* after layout: left-to-right lines */
 
 /* ---- strut ---- */
 

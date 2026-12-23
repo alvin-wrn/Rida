@@ -94,7 +94,7 @@ static void decorate(Painter *p, const Box *text, const Frag *f, float x, float 
                         : K_CLAMP(-m->underline_pos, 0.08f, 0.2f) * s->font_size;
             u32 color = web_color(s->deco_color, s);
             float fx = x + f->x, fy = y + f->y;
-            if (p->d->vertical) under = -s->font_size * 0.95f; /* on the right of the column */
+            if ((s->orient == OR_RL && s->writing_mode != WM_SIDEWAYS_RL) || s->orient == OR_LR) under = -s->font_size * 0.95f; /* on the right of the column */
             if (lines & DECO_UNDERLINE) decoration_line(p, fx, fy + under, f->w, t, s->deco_style, color);
             if (lines & DECO_OVERLINE) decoration_line(p, fx, fy - K_CLAMP(m->ascent, 0.5f, 1.2f) * s->font_size, f->w, t, s->deco_style, color);
             if (lines & DECO_THROUGH) decoration_line(p, fx, fy - K_CLAMP(m->x_height, 0.35f, 0.6f) * s->font_size * 0.55f, f->w, t, s->deco_style, color);

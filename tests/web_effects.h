@@ -280,7 +280,61 @@ static void subgrids(void) {
     }
 }
 
+/* Text in another direction than the page: positions and sizes. */
+static void directions(void) {
+    {
+        PAGE("<div style='writing-mode:vertical-rl;height:100px;background:#010101'><i style='display:block;width:20px;height:50px;margin-right:7px;background:#020202'></i><i style='display:block;width:30px;background:#030303'></i></div>"
+             "<i style='display:block;height:10px;background:#040404'></i>");
+        CHECK(is(&p, 0x010101, 30, 0, 27, 100) && is(&p, 0x020202, 30, 0, 20, 50) && is(&p, 0x030303, 0, 0, 30, 100) && is(&p, 0x040404, 0, 100, 400, 10));
+        DONE;
+    }
+    {
+        PAGE("<div style='writing-mode:vertical-lr;height:100px;border-left:5px solid #050505;padding:3px 0 0 4px;background:#010101'><i style='display:block;width:20px;height:50px;margin-left:7px;background:#020202'></i>"
+             "<i style='display:block;width:30px;background:#030303'></i></div>");
+        CHECK(is(&p, 0x050505, 0, 0, 5, 103) && is(&p, 0x020202, 16, 3, 20, 50) && is(&p, 0x030303, 36, 3, 30, 100));
+        DONE;
+    }
+    {
+        PAGE("<div style='writing-mode:vertical-rl;height:100px'><div style='writing-mode:horizontal-tb;width:80px'><i style='display:block;width:20px;height:10px;background:#010101'></i><i style='display:block;height:10px;background:#020202'></i></div></div>");
+        CHECK(is(&p, 0x010101, 0, 0, 20, 10) && is(&p, 0x020202, 0, 10, 80, 10));
+        DONE;
+    }
+    { /* words where they are seen: down, down, up */
+        PAGE("<table style='border-spacing:0'><tr><td style='padding:0;writing-mode:vertical-rl'>first word<td style='padding:0;writing-mode:vertical-lr'>uno dos<br>tres<td style='padding:0;writing-mode:sideways-lr'>bottom top</table>");
+        Text a = word(&p, "first"), b = word(&p, "word"), c = word(&p, "uno"), d = word(&p, "tres"), e = word(&p, "bottom"), f = word(&p, "top");
+        CHECK(a.found && b.y >= a.y + a.h - 1 && fabsf(a.x - b.x) < 1 && a.h > a.w);
+        CHECK(d.x >= c.x + 20 && d.x < c.x + 28 && c.x > a.x);
+        CHECK(e.y >= f.y + f.h - 1 && e.x > d.x);
+        DONE;
+    }
+    { /* columns, floats and what is placed by hand */
+        PAGE("<div style='writing-mode:vertical-lr;width:200px;height:100px;position:relative'><i style='position:absolute;left:150px;top:20px;width:10px;height:15px;background:#010101'></i>"
+             "<i style='float:left;width:30px;height:40px;background:#020202'></i><i style='display:flow-root;width:20px;background:#030303'></i></div>");
+        CHECK(is(&p, 0x010101, 150, 20, 10, 15) && is(&p, 0x020202, 0, 0, 30, 40) && is(&p, 0x030303, 0, 40, 20, 60));
+        DONE;
+    }
+    { /* a gradient keeps its direction, a picture the way it stands */
+        PAGE("<div style='writing-mode:vertical-rl;width:100px;height:50px;background:linear-gradient(to right,#ff0000 50%,#0000ff 50%);border-radius:20px 0 0 0'></div>");
+        CHECK(near_color(&p, 30, 40, 0xFF0000, 3) && near_color(&p, 70, 40, 0x0000FF, 3) && near_color(&p, 1, 1, 0xFFFFFF, 3) && near_color(&p, 98, 1, 0x0000FF, 3));
+        DONE;
+    }
+    { /* a whole page from left to right: starts on the left */
+        PAGE("<style>body{writing-mode:vertical-lr}</style><p>alfa</p><p>beta</p>");
+        Text a = word(&p, "alfa"), b = word(&p, "beta");
+        CHECK(a.found && a.x < 40 && b.x > a.x + 20 && fabsf(a.y - b.y) < 1);
+        DONE;
+    }
+    {
+        PAGE("<table style='border-spacing:0'><tr><td style='padding:0'><i style='display:block;width:5px;height:90px;background:#010101'></i><td style='padding:0'>mid</table>");
+        CHECK(fabsf(word(&p, "mid").y + word(&p, "mid").h / 2 - 45) < 5);
+        DONE;
+    }
+}
+
 static const char *const effect_bits[] = {
+    "<div style='writing-mode:vertical-lr;columns:2;height:50px;border:3px solid'>a<ul><li>b</ul><table border=1><caption>c<tr><td style='writing-mode:sideways-lr'>d</table><p style='float:right;writing-mode:horizontal-tb'>e</div>",
+    "<div style='writing-mode:sideways-rl;display:flex;position:fixed;top:1px'>a<b style='writing-mode:vertical-lr;transform:rotate(9deg);clip-path:circle(9px)'>b<i style='position:absolute'>c</i></b><ruby style='writing-mode:horizontal-tb'>d<rt>e</ruby></div>",
+    "<style>body{writing-mode:vertical-lr}p{writing-mode:sideways-lr;filter:blur(1px);outline:2px solid}</style>",
     "<div style='display:grid;grid:auto auto/repeat(3,auto);align-items:baseline'><div style='display:grid;grid:subgrid/subgrid [a] [b];grid-area:1/2/3/4'><i style='grid-column:a/b;margin:3px'>s</i>t<b>u</b></div>v</div>",
     "<p><b>a<i>b</p><p>c</b>d<a href=x>e<table><tr><td>f</a>g<a href=y>h</table>i</i><ruby>r<rt>s<rtc>t<rt>u</ruby>",
     "<p style='clip-path:polygon(0 0,50% 99px,9px 9px) margin-box;filter:blur(2px) drop-shadow(1px 1px 3px red) url(#f) hue-rotate(1turn)'>fx</p>",

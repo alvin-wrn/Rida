@@ -30,7 +30,7 @@ void web_space(const Painter *p, KMat *m, RectF *box) {
     box->x = box->y = 0;
 }
 
-static void clip_shape(Painter *p, const Style *s, RectF box, const Box *b) {
+static void clip_shape(Painter *p, const Style *s, RectF box, const Box *b, int orient) {
     const CssShape *c = s->clip_path;
     KMat m;
     if (c->kind == SHAPE_URL) {
@@ -39,14 +39,23 @@ static void clip_shape(Painter *p, const Style *s, RectF box, const Box *b) {
         return;
     }
     KPath path = {0};
-    web_shape_path(&path, c, s, box, b->margin, b->border, b->pad, p->d->vertical && p->vw <= 0);
+    float margin[4], border[4], pad[4];
+    web_upright_sides(orient, b->margin, margin);
+    web_upright_sides(orient, b->border, border);
+    web_upright_sides(orient, b->pad, pad);
+    web_shape_path(&path, c, s, box, margin, border, pad);
     if (path.nverbs) k_canvas_clip_path(p->c, &path, p->m, c->evenodd);
     else p->c->clip.x1 = p->c->clip.x0;
     k_path_free(&path);
 }
 
 int web_effect_begin(Painter *p, const Style *s, RectF box, const Box *b, KRect r, Effect *e) {
-    e->s = s;
+    Upright u;
+    int orient = s->orient;
+    web_stand_up(p, s, box, b->border, b->pad, &u);
+    s = e->s = u.s;
+    box = e->box = u.r;
+    e->m = p->m;
     e->old = p->c;
     e->on = 1;
     e->layered = 0;
@@ -55,8 +64,9 @@ int web_effect_begin(Painter *p, const Style *s, RectF box, const Box *b, KRect 
     KRect wide;
     r.x0--, r.y0--, r.x1++, r.y1++;
     k_canvas_clip_rect(p->c, r);
-    if (s->clip_path) clip_shape(p, s, box, b);
-    if (s->mask_image.n && p->c->clip.x0 < p->c->clip.x1) web_paint_mask(p, s, box, b->border, b->pad);
+    if (s->clip_path) clip_shape(p, s, box, b, orient);
+    if (s->mask_image.n && p->c->clip.x0 < p->c->clip.x1) web_paint_mask(p, s, box, u.border, u.pad);
+    web_lay_down(p, &u);
     if (p->c->clip.x0 >= p->c->clip.x1 || p->c->clip.y0 >= p->c->clip.y1 || s->opacity <= 0) return 0;
     if (s->opacity < 1 || s->blend || s->filter.n) {
         if (reach > 0) { /* what is outside the clip leaks into it */
@@ -98,9 +108,14 @@ static void filters(Painter *p, const Style *s, KCanvas *l, RectF box) {
     }
 }
 
-void web_effect_end(Painter *p, Effect *e, RectF box) {
+void web_effect_end(Painter *p, Effect *e) {
     if (e->layered) {
-        if (e->s->filter.n) filters(p, e->s, &e->layer, box);
+        if (e->s->filter.n) {
+            KMat was = p->m;
+            p->m = e->m;
+            filters(p, e->s, &e->layer, e->box);
+            p->m = was;
+        }
         p->c = e->old;
         k_canvas_layer_end(p->c, &e->layer, e->s->opacity, (KBlend)e->s->blend);
     }

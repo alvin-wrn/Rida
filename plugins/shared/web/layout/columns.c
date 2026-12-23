@@ -55,6 +55,7 @@ static void balance(Layout *L, Box *b, float w, Rows *rows, float *last, float l
 
 int web_slice_at(const Slices *s, float y) {
     if (s->n <= 1) return 0;
+    if (s->mirror > 0) y = s->mirror - y - 0.02f;
     Layout L;
     memset(&L, 0, sizeof(L));
     L.page_h = 1;
@@ -72,6 +73,7 @@ Slice web_slice(const Slices *s, int k) {
         q.from = (r->first + (float)(row - 1) * r->mid) * (float)per;
     }
     q.from += (float)col * q.h;
+    if (s->mirror > 0) q.from = s->mirror - q.from - q.h, q.y = s->mirror - q.y - q.h;
     return q;
 }
 

@@ -18,8 +18,7 @@ static float shadow_reach(const CssList *l) {
     return m;
 }
 
-static void transformed(const Box *b, float r[4]) {
-    KMat m = web_box_transform(b);
+static void apply(KMat m, float r[4]) {
     float o[4] = {1e9f, 1e9f, -1e9f, -1e9f};
     for (int i = 0; i < 4; i++) {
         KPt q = k_mat_apply(m, r[i & 1 ? 2 : 0], r[i & 2 ? 3 : 1]);
@@ -40,6 +39,13 @@ static void ink(Box *b, int depth) {
     float r[4] = {0, 0, b->w, b->h};
     if (depth > WEB_MAX_NESTING * 2) return;
     if (b->type == BOX_INLINE || b->type == BOX_TEXT) memset(r, 0, sizeof(r));
+    if (b->type == BOX_TURN) {
+        ink(b->first, depth + 1);
+        memcpy(r, b->first->ink, sizeof(r));
+        apply(web_turn_mat(b), r);
+        memcpy(b->ink, r, sizeof(r));
+        return;
+    }
     for (Box *c = b->first; c; c = c->next) add_child(r, c, depth);
     if (b->marker_box) add_child(r, b->marker_box, depth);
     if (b->table) {
@@ -64,7 +70,7 @@ static void ink(Box *b, int depth) {
         float w = (float)K_MIN(c->n, c->rows.per) * (c->w + c->gap), first = r[0], lastx = r[2];
         Slice end = web_slice(c, c->n - 1);
         r[0] = K_MIN(0, first) - (c->rtl ? w : 0);
-        r[1] = 0;
+        r[1] = K_MIN(0, end.y);
         r[2] = K_MAX(b->w, lastx) + w;
         r[3] = K_MAX(b->h, end.y + end.h);
     }
@@ -81,7 +87,7 @@ static void ink(Box *b, int depth) {
         float m = web_filter_reach(s);
         cover(r, r[0] - m, r[1] - m, r[2] + m, r[3] + m);
     }
-    if (s->transform.n && b->type != BOX_INLINE && b->type != BOX_TEXT) transformed(b, r);
+    if (s->transform.n && b->type != BOX_INLINE && b->type != BOX_TEXT) apply(web_box_transform(b), r);
     memcpy(b->ink, r, sizeof(r));
 }
 

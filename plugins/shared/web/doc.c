@@ -86,41 +86,6 @@ static void choose_canvas(WebDoc *d) {
     if (body && body->style && has_background(body->style)) d->canvas_style = body->style;
 }
 
-/* ---- vertical writing ------------------------------------------------------------ */
-
-/* Layout always works with horizontal lines. For vertical text the sides of
- * every style are renamed: the right of the page is the top of the layout. */
-static void turn_style(Style *s) {
-    static const int from[4] = {1, 2, 3, 0}; /* logical top, right, bottom, left */
-    if (s->turned) return;
-    Style o = *s;
-    s->turned = 1;
-    for (int i = 0; i < 4; i++) {
-        s->margin[i] = o.margin[from[i]];
-        s->padding[i] = o.padding[from[i]];
-        s->border_width[i] = o.border_width[from[i]];
-        s->border_style[i] = o.border_style[from[i]];
-        s->border_color[i] = o.border_color[from[i]];
-        s->inset[i] = o.inset[from[i]];
-    }
-    s->width = o.height;
-    s->height = o.width;
-    s->min_width = o.min_height;
-    s->min_height = o.min_width;
-    s->max_width = o.max_height;
-    s->max_height = o.max_width;
-    if (o.aspect > 0) s->aspect = 1 / o.aspect;
-}
-
-static void turn_tree(WebDoc *d) {
-    for (WebNode *n = d->root; n; n = web_next_node(n, d->root)) {
-        if (!n->name || !n->style || n->ns) continue;
-        turn_style(n->style);
-        for (int p = 0; n->pseudo && p < PSEUDO_COUNT; p++)
-            if (n->pseudo->v[p]) turn_style(n->pseudo->v[p]);
-    }
-}
-
 /* ---- opening ------------------------------------------------------------------------ */
 
 static void free_box(Box *b) {
@@ -161,11 +126,12 @@ static int measure_containers(WebDoc *d) {
         const Box *b = n->box;
         if (!n->name || !n->style || !n->style->container_type || !b) continue;
         float w = b->w - web_edges(b, 0), h = b->h - web_edges(b, 1), *v = (float *)n->container;
-        if (d->vertical) {
+        int turned = b->style->orient;
+        if (turned) {
             float t = w;
             w = h, h = t;
         }
-        if (n->style->container_type == CT_INLINE) *(d->vertical ? &w : &h) = d->vertical ? d->view.width : d->view.height;
+        if (n->style->container_type == CT_INLINE) *(turned ? &w : &h) = turned ? d->view.width : d->view.height;
         if (v && fabsf(v[0] - w) < 0.5f && fabsf(v[1] - h) < 0.5f) continue;
         n->container = v = k_arena_alloc(&d->arena, 2 * sizeof(*v));
         v[0] = w;
@@ -179,17 +145,14 @@ static void style_and_layout(WebDoc *d, CssCascade *c) {
     /* sizes of containers reach the styles one level of nesting per turn */
     for (int turn = 0; turn < 4; turn++) {
         int again = css_cascade_run(c, d->root, d->url);
-        const WebNode *body = web_find_tag(d->root, TAG_body);
+        web_turn_styles(d);
         web_svg_fonts(d);
         if (d->is_image) {
             web_build_foreign(d);
             web_layout_foreign(d);
             return;
         }
-        if (!d->view.fixed && d->view.page_height <= 0)
-            d->vertical = d->root->style->writing_mode != WM_HORIZONTAL || (body && body->style && body->style->writing_mode != WM_HORIZONTAL);
         choose_canvas(d);
-        if (d->vertical) turn_tree(d);
         web_build_boxes(d);
         web_layout_doc(d);
         web_layout_foreign(d);
@@ -227,6 +190,7 @@ WebDoc *web_doc_open(WebEnv *env, const char *url, const u8 *data, size_t n, con
     css_cascade_free(l.c);
     k_free(text);
     d->view.user_css = NULL;
+    web_exchange_ends(d);
     web_compute_ink(d);
     if (d->is_image) {
         d->memory += d->arena.total;

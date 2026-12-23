@@ -68,7 +68,7 @@ static void in_box(const CssShape *s, const Style *st, RectF r, RectF box, const
     }
 }
 
-void web_shape_path(KPath *out, const CssShape *s, const Style *st, RectF box, const float margin[4], const float border[4], const float pad[4], int vertical) {
+void web_shape_path(KPath *out, const CssShape *s, const Style *st, RectF box, const float margin[4], const float border[4], const float pad[4]) {
     RectF r = box;
     float inset[4] = {0, 0, 0, 0};
     if (s->box == REF_MARGIN) {
@@ -79,15 +79,7 @@ void web_shape_path(KPath *out, const CssShape *s, const Style *st, RectF box, c
         for (int i = 0; i < 4; i++) inset[i] = border[i] + (s->box == REF_PADDING ? 0 : pad[i]);
         grow_box(&r, inset, -1);
     }
-    if (!vertical || s->kind == SHAPE_BOX) {
-        in_box(s, st, r, box, inset, out);
-        return;
-    }
-    KPath up = {0}; /* as seen on the page, then laid on its side */
-    RectF page = {0, 0, r.h, r.w};
-    in_box(s, st, page, page, inset, &up);
-    k_path_append(out, &up, k_mat(0, -1, 1, 0, r.x, r.y + r.h));
-    k_path_free(&up);
+    in_box(s, st, r, box, inset, out);
 }
 
 /* ---- floats ------------------------------------------------------------------------- */
@@ -169,21 +161,34 @@ const Outline *web_float_outline(WebDoc *d, Box *b) {
     if (b->outline && b->outline->w == b->w && b->outline->h == b->h) return b->outline;
     Lines l = {b->outline ? b->outline : k_arena_alloc(&d->arena, sizeof(Outline)), 0};
     KPath p = {0};
-    RectF box = {b->margin[3], b->margin[0], b->w, b->h};
+    int orient = b->style->orient;
+    const Style *st = b->style->upright ? b->style->upright : b->style; /* made as seen on the page, then turned */
+    float w = b->w + b->margin[1] + b->margin[3], h = b->h + b->margin[0] + b->margin[2], margin[4], border[4], pad[4];
+    if (orient == OR_LR) { /* laid out from the left, and not exchanged yet */
+        static const u8 from[4] = {3, 2, 1, 0};
+        for (int i = 0; i < 4; i++) margin[i] = b->margin[from[i]], border[i] = b->border[from[i]], pad[i] = b->pad[from[i]];
+    } else {
+        web_upright_sides(orient, b->margin, margin);
+        web_upright_sides(orient, b->border, border);
+        web_upright_sides(orient, b->pad, pad);
+    }
+    RectF box = {margin[3], margin[0], orient ? b->h : b->w, orient ? b->w : b->h};
     memset(l.o, 0, sizeof(*l.o));
     l.o->w = b->w;
     l.o->h = b->h;
     l.o->margin = K_MAX(css_px(b->style->shape_margin, b->w), 0);
     if (s->kind == SHAPE_IMAGE) {
         float in[4];
-        for (int i = 0; i < 4; i++) in[i] = b->border[i] + b->pad[i];
+        for (int i = 0; i < 4; i++) in[i] = border[i] + pad[i];
         grow_box(&box, in, -1);
         if (box.w > 0 && box.h > 0) picture(&l, d, b, s, box);
     } else {
-        web_shape_path(&p, s, b->style, box, b->margin, b->border, b->pad, d->vertical);
+        web_shape_path(&p, s, st, box, margin, border, pad);
         flatten(&l, &p);
         k_path_free(&p);
     }
+    KMat m = orient == OR_LR ? k_mat(0, 1, 1, 0, 0, 0) : web_upright_mat(orient, w, h);
+    for (int i = 0; i < l.o->n && orient; i++) l.o->v[i] = k_mat_apply(m, l.o->v[i].x, l.o->v[i].y);
     KPt *kept = k_arena_alloc(&d->arena, (size_t)l.o->n * sizeof(*kept) + 1);
     if (l.o->n) memcpy(kept, l.o->v, (size_t)l.o->n * sizeof(*kept));
     k_free(l.o->v);

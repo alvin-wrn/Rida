@@ -880,6 +880,7 @@ int main(int argc, char **argv) {
     drawings();
     repaired();
     subgrids();
+    directions();
     nesting();
     fuzz(argc > 1 ? atoi(argv[1]) : 1500);
     printf("%d checks, %d failed\n", checks, bad);

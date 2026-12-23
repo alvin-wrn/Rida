@@ -168,6 +168,14 @@ void web_intrinsic(Layout *L, Box *b) {
         case BOX_TABLE: web_table_intrinsic(L, b, &min, &max); break;
         case BOX_FLEX: web_flex_intrinsic(L, b, &min, &max); break;
         case BOX_GRID: web_grid_intrinsic(L, b, &min, &max); break;
+        case BOX_TURN: { /* the lines in it make its width: they have to be laid out */
+            Place p = web_place();
+            web_layout_turn(L, b, 1e5f, &p);
+            b->settled = 0;
+            min = max = b->w;
+            if (!(b->turn & 1)) web_intrinsic(L, b->first), min = b->first->min_w, max = b->first->max_w;
+            break;
+        }
         case BOX_RUBY:
             for (Box *c = b->first; c; c = c->next) {
                 web_intrinsic(L, c);
@@ -192,7 +200,7 @@ void web_intrinsic(Layout *L, Box *b) {
 /* ---- baselines ----------------------------------------------------------------------- */
 
 float web_box_baseline(const Box *b, int last) {
-    if (b->type == BOX_REPLACED) return -1;
+    if (b->type == BOX_REPLACED || b->type == BOX_TURN) return -1;
     if (b->lines) {
         const Inline *in = b->inl;
         if (!in || !in->nlines) return -1;

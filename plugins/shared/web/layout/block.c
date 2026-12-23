@@ -169,8 +169,9 @@ void web_layout_box(Layout *L, Box *b, float cb_w, const Place *p) {
         L->depth--;
         return;
     }
-    if (b->type == BOX_RUBY) {
-        web_layout_ruby(L, b);
+    if (b->type == BOX_RUBY || b->type == BOX_TURN) {
+        if (b->type == BOX_RUBY) web_layout_ruby(L, b);
+        else web_layout_turn(L, b, cb_w, p);
         L->depth--;
         return;
     }
@@ -330,7 +331,7 @@ float web_layout_flow(Layout *L, Box *b, float w, float cb_h, Bfc *bfc, float bx
                         if (need < 0) {
                             web_intrinsic(L, c);
                             web_resolve_edges(c, w);
-                            need = c->type == BOX_TABLE || c->type == BOX_REPLACED ? c->max_w : K_MAX(c->min_w, K_MIN(c->max_w, 80));
+                            need = c->type == BOX_TABLE || c->type == BOX_REPLACED || c->type == BOX_TURN ? c->max_w : K_MAX(c->min_w, K_MIN(c->max_w, 80));
                             need = K_MIN(need, w);
                         }
                     }
@@ -345,7 +346,7 @@ float web_layout_flow(Layout *L, Box *b, float w, float cb_h, Bfc *bfc, float bx
                 p.fy = paged ? bfc->fy + by + y0 + pos : -1;
                 p.force_w = -1;
                 float m1 = c->margin[1], m3 = c->margin[3];
-                if ((left > 0 || right < w) && c->type != BOX_TABLE && c->type != BOX_REPLACED && c->style->width.kind == L_AUTO)
+                if ((left > 0 || right < w) && c->type != BOX_TABLE && c->type != BOX_REPLACED && c->type != BOX_TURN && c->style->width.kind == L_AUTO)
                     p.force_w = K_MAX(web_clamp_size(c, right - left - m1 - m3, w, cb_h, 0), 0);
                 web_layout_box(L, c, w, &p);
                 c->margin[3] = m3;
@@ -508,9 +509,8 @@ void web_layout_foreign(WebDoc *d) {
         web_svg_extent(b->node, view, size);
         memset(&L, 0, sizeof(L));
         L.d = d;
-        int turned = d->vertical;
-        p.force_w = K_CLAMP(size[turned], 0, 1e5f);
-        p.force_h = K_CLAMP(size[!turned], 0, 1e5f);
+        p.force_w = K_CLAMP(size[0], 0, 1e5f);
+        p.force_h = K_CLAMP(size[1], 0, 1e5f);
         p.cb_h = p.force_h;
         mark_through(b, 0);
         web_layout_box(&L, b, p.force_w, &p);

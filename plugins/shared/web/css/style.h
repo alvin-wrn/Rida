@@ -159,7 +159,8 @@ enum { OW_NORMAL, OW_BREAK_WORD, OW_ANYWHERE };
 enum { WB_NORMAL, WB_BREAK_ALL, WB_KEEP_ALL, WB_BREAK_WORD };
 enum { HY_MANUAL, HY_NONE, HY_AUTO };
 enum { DIR_LTR, DIR_RTL };
-enum { WM_HORIZONTAL, WM_VERTICAL_RL, WM_VERTICAL_LR };
+enum { WM_HORIZONTAL, WM_VERTICAL_RL, WM_VERTICAL_LR, WM_SIDEWAYS_RL, WM_SIDEWAYS_LR };
+enum { OR_NONE, OR_RL, OR_LR, OR_CCW }; /* how a box is laid out: see layout/turn.c */
 enum { TO_MIXED, TO_UPRIGHT, TO_SIDEWAYS };
 enum { CAPS_NORMAL, CAPS_SMALL, CAPS_ALL_SMALL, CAPS_PETITE, CAPS_ALL_PETITE, CAPS_UNICASE, CAPS_TITLING };
 enum { COLLAPSE_SEPARATE, COLLAPSE_COLLAPSE };
@@ -286,7 +287,8 @@ typedef struct Style {
     CssList border_image;     /* CssImage */
     const CssSides *bi_slice, *bi_width, *bi_outset;
     CssRepeat bi_repeat;
-    u8 turned;                /* sides already renamed for vertical text (doc.c) */
+    u8 turned, orient;        /* OR_*: the sides above were renamed for vertical text (layout/turn.c) */
+    const struct Style *upright; /* as it was before, for painting; NULL = this one */
 } Style;
 
 typedef struct Pseudos {

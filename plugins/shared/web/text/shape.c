@@ -298,7 +298,7 @@ static void text(Shaper *s, Box *box) {
     const char *p = box->text, *end = p + box->text_len, *lang = lang_of(box->node);
     int ws = st->white_space, collapse = ws == WS_NORMAL || ws == WS_NOWRAP || ws == WS_PRE_LINE;
     int keep_lines = ws != WS_NORMAL && ws != WS_NOWRAP, first = s->n, face = -1;
-    int upright_ok = s->d->vertical && st->text_orientation != TO_SIDEWAYS;
+    int turned = st->orient && st->writing_mode < WM_SIDEWAYS_RL && st->text_orientation != TO_SIDEWAYS;
     float letter = css_px(st->letter_spacing, 0);
     int fancy = web_wants_features(st), words = 0, real_caps = 0, in_word = 0, letters = 0;
     u64 cuts = 0;
@@ -414,8 +414,8 @@ static void text(Shaper *s, Box *box) {
         const KFont *font = s->d->faces[f]->font;
         int g = k_font_glyph(font, cp);
         if (!g && c == LB_CM && cp != 0x200D && cp != 0x200C) continue; /* an unsupported mark is better invisible than a box */
-        int upright = upright_ok && (web_is_upright(cp) || st->text_orientation == TO_UPRIGHT);
-        if (s->d->vertical && web_is_cjk(cp)) {
+        int upright = turned && (web_is_upright(cp) || st->text_orientation == TO_UPRIGHT);
+        if (turned && web_is_cjk(cp)) {
             int vert = k_font_vertical(font, g);
             if (vert != g) g = vert, upright = 1;
         }

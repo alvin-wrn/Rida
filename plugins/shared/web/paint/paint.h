@@ -31,17 +31,31 @@ void web_fill(Painter *p, RectF r, const KPaint *paint);
 void web_paint_box(Painter *p, const Box *b, float x, float y);
 static inline u32 web_color(CssColor c, const Style *s) { return c.current ? (s->color.v & 0xFFFFFF) | ((u32)(((c.v >> 24 ? c.v >> 24 : 255) * (s->color.v >> 24)) / 255) << 24) : c.v; }
 
+/* A box with vertical text is decorated standing up, whatever way it was laid
+ * out: until web_lay_down, use what is in here instead. */
+typedef struct Upright {
+    const Style *s;
+    RectF r;
+    const float *border, *pad;
+    float sides[2][4];
+    KMat was;
+} Upright;
+void web_stand_up(Painter *p, const Style *s, RectF r, const float *border, const float *pad, Upright *u);
+void web_lay_down(Painter *p, const Upright *u);
+
 /* effect.c: what is done to a box as a whole */
 typedef struct Effect {
     KClipState save;
     KCanvas layer, *old;
     const Style *s;
     int on, layered;
+    KMat m;          /* the space of the box, standing up */
+    RectF box;
 } Effect;
 int web_has_effect(const Style *s);
 /* box: border box; ink: everything it paints, in pixels. Returns 0 if nothing would show. */
 int web_effect_begin(Painter *p, const Style *s, RectF box, const Box *b, KRect ink, Effect *e);
-void web_effect_end(Painter *p, Effect *e, RectF box);
+void web_effect_end(Painter *p, Effect *e);
 void web_space(const Painter *p, KMat *m, RectF *box);
 float web_filter_reach(const Style *s);  /* how far filters paint around, in pixels */
 
@@ -52,7 +66,7 @@ void web_fx_color_matrix(int op, float v, float m[20]); /* FILTER_* */
 void web_fx_shadow(u32 *px, int w, int h, float dx, float dy, float sigma, u32 color);
 
 /* layout/shape.c */
-void web_shape_path(KPath *out, const CssShape *s, const Style *st, RectF box, const float margin[4], const float border[4], const float pad[4], int vertical);
+void web_shape_path(KPath *out, const CssShape *s, const Style *st, RectF box, const float margin[4], const float border[4], const float pad[4]);
 
 /* background.c */
 Corners web_corners(const Style *s, float w, float h);
@@ -63,14 +77,14 @@ void web_paint_background(Painter *p, const Style *s, RectF box, const float bor
 int web_clips_to_text(const Style *s);   /* part of the background is seen through the letters: `text` paints that part */
 void web_paint_mask(Painter *p, const Style *s, RectF box, const float border[4], const float pad[4]); /* narrows the clip */
 void web_paint_canvas(Painter *p, const Style *s, RectF page);
-void web_paint_image_fit(Painter *p, const Box *b, const char *url, RectF content);
+void web_paint_image_fit(Painter *p, const Style *s, const char *url, RectF content);
 int web_gradient_paint(const CssImage *im, const Style *s, RectF area, KMat m, KPaint *out); /* free with web_gradient_free */
 void web_gradient_free(KPaint *paint);
 
 /* border.c */
-void web_paint_border(Painter *p, const Style *s, RectF box, const float border[4], int left, int right);
+void web_paint_border(Painter *p, const Style *s, RectF box, const float border[4], int cut); /* cut: bits of the sides where an inline box goes on in another line */
 /* borderimage.c: 0 when there is no picture and the plain border is to be drawn */
-int web_paint_border_image(Painter *p, const Style *s, RectF box, const float border[4], int left, int right);
+int web_paint_border_image(Painter *p, const Style *s, RectF box, const float border[4], int cut);
 float web_image_outset(const Style *s, const float border[4], int side);
 void web_paint_edge(Painter *p, RectF line, int side, int style, u32 color);
 void web_paint_outline(Painter *p, const Style *s, RectF box);

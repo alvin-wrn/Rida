@@ -208,20 +208,10 @@ static void draw(Painter *p, const WebImage *im, RectF r) {
     }
 }
 
-void web_paint_image_fit(Painter *p, const Box *b, const char *url, RectF in) {
-    const Style *s = b->style;
+void web_paint_image_fit(Painter *p, const Style *s, const char *url, RectF in) {
     const WebImage *im = web_env_image(p->d->env, url);
     if (!im) return;
     float iw = im->w, ih = im->h;
-    if (p->d->vertical) { /* pictures stay upright on a page laid out sideways */
-        KMat m = p->m;
-        p->m = k_mat_mul(k_mat(0, -1, 1, 0, in.x, in.y + in.h), m);
-        RectF up = {0, 0, in.h, in.w};
-        draw(p, im, up);
-        p->m = m;
-        web_env_image_release(p->d->env, im);
-        return;
-    }
     RectF r = in;
     float kx = in.w / iw, ky = in.h / ih, k;
     int fit = s->object_fit;
@@ -358,7 +348,7 @@ void web_paint_background(Painter *p, const Style *s, RectF box, const float bor
 
 void web_paint_canvas(Painter *p, const Style *s, RectF page) {
     static const float none[4] = {0, 0, 0, 0};
-    Style flat = *s; /* the page is not a box: no corners */
+    Style flat = s->upright ? *s->upright : *s; /* the page is not a box: no corners */
     memset(flat.radius, 0, sizeof(flat.radius));
     flat.bg_clip.n = 0;
     web_paint_background(p, &flat, page, none, none, 0);

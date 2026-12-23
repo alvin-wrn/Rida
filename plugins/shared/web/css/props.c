@@ -111,7 +111,7 @@ KW(k_wrap, "normal", "break-word", "anywhere");
 KW(k_word, "normal", "break-all", "keep-all", "break-word");
 KW(k_hyphens, "manual", "none", "auto");
 KW(k_dir, "ltr", "rtl");
-KW(k_mode, "horizontal-tb", "vertical-rl", "vertical-lr");
+KW(k_mode, "horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr");
 KW(k_orientation, "mixed", "upright", "sideways");
 KW(k_line_break, "auto", "strict", "normal", "loose", "anywhere");
 KW(k_deco_style, "solid", "double", "dotted", "dashed", "wavy");
@@ -1287,15 +1287,16 @@ static int find_exact(const char *name) {
     return css_shorthand_find(name);
 }
 
-static u16 turned[6][K_COUNT(css_props)]; /* logical sides as physical ones, by direction and writing mode */
+static u16 turned[10][K_COUNT(css_props)]; /* logical sides as physical ones, by direction and writing mode */
 static INIT_ONCE turn_once = INIT_ONCE_STATIC_INIT;
 
 /* Each side in the order top right bottom left of horizontal left-to-right text. */
 static BOOL CALLBACK build_turned(PINIT_ONCE o, PVOID p, PVOID *c) {
     static const char *const side[] = {"top", "right", "bottom", "left"};
-    static const u8 to[6][4] = {{0, 1, 2, 3}, {0, 3, 2, 1}, {1, 2, 3, 0}, {1, 0, 3, 2}, {3, 2, 1, 0}, {3, 0, 1, 2}};
+    static const u8 to[10][4] = {{0, 1, 2, 3}, {0, 3, 2, 1}, {1, 2, 3, 0}, {1, 0, 3, 2}, {3, 2, 1, 0}, {3, 0, 1, 2},
+                                 {1, 2, 3, 0}, {1, 0, 3, 2}, {3, 0, 1, 2}, {3, 2, 1, 0}};
     (void)o, (void)p, (void)c;
-    for (int m = 0; m < 6; m++) {
+    for (int m = 0; m < K_COUNT(turned); m++) {
         for (int i = 0; i < css_prop_count; i++) {
             const char *name = css_props[i].name;
             char out[48];

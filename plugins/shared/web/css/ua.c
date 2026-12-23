@@ -38,7 +38,7 @@ const char web_ua_css[] =
     "colgroup{display:table-column-group}col{display:table-column}"
     "thead{display:table-header-group;vertical-align:middle}tbody{display:table-row-group;vertical-align:middle}"
     "tfoot{display:table-footer-group;vertical-align:middle}"
-    "tr{display:table-row;vertical-align:inherit}td,th{display:table-cell;padding:1px;vertical-align:inherit}"
+    "tr{display:table-row;vertical-align:inherit}table>tr{vertical-align:middle}td,th{display:table-cell;padding:1px;vertical-align:inherit}"
     "th{text-align:center}"
     "ruby{display:ruby}rt{display:ruby-text}rb{display:ruby-base}rtc{display:ruby-text-container}"
     "rt,rtc{font-size:50%;text-align:start;line-height:1;text-emphasis:none;letter-spacing:0}rtc rt{font-size:100%}"

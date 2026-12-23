@@ -7,21 +7,32 @@ typedef struct Frame {
     const struct Frame *up;
     const Slices *s;
     float x, y; /* of the columns' border box, in the outer frame */
+    const Box *turn; /* or of a box whose contents are turned */
 } Frame;
+
+static void turned(KMat m, float *x, float *y, float *w, float *h) {
+    KPt a = k_mat_apply(m, *x, *y), b = k_mat_apply(m, *x + *w, *y + *h);
+    *x = K_MIN(a.x, b.x);
+    *y = K_MIN(a.y, b.y);
+    *w = K_MAX(a.x, b.x) - *x;
+    *h = K_MAX(a.y, b.y) - *y;
+}
 
 static void to_page(const WebDoc *d, const Frame *f, float *x, float *y, float *w, float *h) {
     for (; f; f = f->up) {
+        if (f->turn) {
+            turned(web_turn_mat(f->turn), x, y, w, h);
+            *x += f->x;
+            *y += f->y;
+            continue;
+        }
         Slice s = web_slice(f->s, web_slice_at(f->s, *y));
         *x += f->x + s.x;
         *y += f->y + s.y - s.from;
     }
     if (d->vertical) {
-        int k = K_MAX((int)((*y + 0.01f) / d->page_h), 0);
-        float lx = *x, ly = *y - (float)k * d->page_h, t = *w;
-        *x = d->view.width - d->view.margin_y - ly - *h;
-        *y = lx + (float)k * d->view.height;
-        *w = *h;
-        *h = t;
+        float from;
+        turned(web_strip_mat(d, web_strip_at(d, *y, *h), &from), x, y, w, h);
     }
 }
 
@@ -140,8 +151,8 @@ static void walk(Walk *w, const Frame *f, const Box *b, float x, float y) {
     if (w->stop || w->depth > WEB_MAX_NESTING || (b->style->visibility != VIS_VISIBLE && !b->first)) return;
     if (!f && !w->d->vertical && (y + b->ink[3] < w->y0 || y + b->ink[1] > w->y1)) return;
     w->depth++;
-    Frame in = {f, b->slices, x, y};
-    if (b->slices) {
+    Frame in = {f, b->slices, x, y, b->type == BOX_TURN ? b : NULL};
+    if (b->slices || in.turn) {
         f = &in;
         x = y = 0;
     }
@@ -203,6 +214,7 @@ static float page_y(const WebDoc *d, const Box *b) {
         }
         x += q->x;
         y += q->y;
+        if (q->parent && q->parent->type == BOX_TURN) turned(web_turn_mat(q->parent), &x, &y, &w, &h);
     }
     to_page(d, NULL, &x, &y, &w, &h);
     return K_CLAMP(y, 0, d->height);
