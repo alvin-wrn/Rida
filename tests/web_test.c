@@ -506,6 +506,35 @@ static void cascade(void) {
         CHECK(word(&p, "ioo").found && word(&p, "q.").found && word(&p, "5.").found && word(&p, "m7").found && word(&p, "**").found);
         DONE;
     }
+    { /* boxes across the columns, however deep; positioned boxes stay in theirs */
+        PAGE("<style>i{display:block;break-inside:avoid;height:20px;width:30px}</style><div style='columns:2;column-gap:0'>"
+             "<i style='background:#010101'></i><i style='background:#020202;position:relative'></i>"
+             "<section style='border-left:4px solid #0a0a0a;padding-top:6px'><i style='background:#030303'></i><h1 style='column-span:all;margin:0;height:10px;background:#040404'></h1>"
+             "<i style='background:#050505'></i><i style='background:#060606'></i></section></div>");
+        CHECK(is(&p, 0x010101, 0, 0, 30, 20) && is(&p, 0x020202, 0, 20, 30, 20));
+        CHECK(is(&p, 0x030303, 204, 6, 30, 20));
+        CHECK(is(&p, 0x040404, 0, 40, 400, 10));
+        CHECK(is(&p, 0x050505, 4, 50, 30, 20) && is(&p, 0x060606, 204, 50, 30, 20));
+        DONE;
+    }
+    { /* filling and balancing a given height; from right to left */
+        PAGE("<style>i{display:block;break-inside:avoid;height:20px;width:30px}div{columns:2;column-gap:0;height:60px}</style>"
+             "<div style='column-fill:auto'><i></i><i></i><i></i><i style='background:#010101'></i></div><div><i></i><i></i><i style='background:#020202'></i><i></i></div>"
+             "<div dir=rtl style='height:auto'><i style='background:#030303'></i><i style='background:#040404'></i></div>");
+        CHECK(is(&p, 0x010101, 200, 0, 30, 20) && is(&p, 0x020202, 200, 60, 30, 20));
+        CHECK(is(&p, 0x030303, 370, 120, 30, 20) && is(&p, 0x040404, 170, 120, 30, 20));
+        DONE;
+    }
+    { /* columns that go on over several pages */
+        WebView v = plain_view(400);
+        v.page_height = 100;
+        Page p = show_with("<style>i{display:block;break-inside:avoid;height:30px;width:30px}</style><p style='height:40px;margin:0'></p><div style='columns:2;column-gap:0'><i></i><i style='background:#010101'></i>"
+                           "<i></i><i></i><i style='background:#020202'></i><i></i><i style='background:#030303'></i></div><b style='background:#040404;display:block;height:9px'></b>", &v);
+        CHECK(is(&p, 0x010101, 0, 70, 30, 30) || is(&p, 0x010101, 200, 40, 30, 30));
+        CHECK(is(&p, 0x020202, 0, 100, 30, 30) && is(&p, 0x030303, 200, 100, 30, 30));
+        CHECK(is(&p, 0x040404, 0, 160, 400, 9));
+        DONE;
+    }
     { /* embeddings, isolates and logical sides */
         PAGE("<style>p{margin:0}</style><p>a <bdo dir=rtl>bcd</bdo> e<p dir=rtl>\xD7\x91 <span>123</span>.<p>x <bdi>\xD7\x90 1</bdi>, 2<p>\xE2\x80\xAE" "fgh\xE2\x80\xAC"
              "<div dir=rtl style='border-inline-start:9px solid #c01122;margin-inline:20px 40px;height:5px'></div>"

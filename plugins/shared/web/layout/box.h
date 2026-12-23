@@ -127,11 +127,18 @@ typedef struct Table {
     int nheads, cheads;
 } Table;
 
-/* Columns: the content is one tall strip cut in slices shown side by side. */
+/* Columns: the content is one tall strip cut in slices shown side by side, in
+ * as many rows as pages they cross. */
+typedef struct Rows {
+    float first, mid, last; /* heights */
+    int n, per;        /* rows, and slices in each; n = 0: as many as needed */
+} Rows;
 typedef struct Slices {
     int n;
-    float w, h, gap;   /* of a slice */
+    float w, gap;      /* of a slice */
     float x, y;        /* first slice, relative to the border box */
+    float next;        /* from the first row to the second */
+    Rows rows;
     int rtl;
 } Slices;
 
@@ -255,6 +262,7 @@ typedef struct Bfc {
 typedef struct Layout {
     WebDoc *d;
     float page_h;      /* height of a slice, 0 = continuous */
+    const Rows *rows;  /* they have different heights: page_h is the tallest */
     int depth;
     int notes_ok;
     int budget;        /* boxes laid out so far, to stop runaway documents */
@@ -285,6 +293,7 @@ float web_box_baseline(const Box *b, int last);   /* from the top, < 0 = none */
 float web_avoid_break(Layout *L, float fy, float h); /* shift needed to not straddle pages */
 float web_page_left(Layout *L, float fy);
 int web_page_of(const Layout *L, float fy);
+float web_page_start(const Layout *L, int page);
 void web_layout_abs(Layout *L, Box *cb);
 void web_relative_offset(const Box *b, float cb_w, float cb_h, float *dx, float *dy);
 /* Used size along one axis, honouring min and max; -1 for automatic. */
@@ -299,6 +308,9 @@ float web_layout_columns(Layout *L, Box *b, float w, float cb_h, float fy);
 float web_layout_table(Layout *L, Box *b, float cb_w, const Place *p, float fy); /* border box height; sets b->w */
 float web_layout_flex(Layout *L, Box *b, float w, float h, float fy);
 float web_layout_grid(Layout *L, Box *b, float w, float h, float fy);
+int web_slice_at(const Slices *s, float y);       /* which slice a height of the strip falls in */
+typedef struct Slice { float x, y, from, h; } Slice; /* corner in the border box; top in the strip; height */
+Slice web_slice(const Slices *s, int k);
 void web_layout_ruby(Layout *L, Box *b);
 void web_place_notes(Layout *L);                  /* footnotes, once every line has its page */
 

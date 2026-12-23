@@ -570,7 +570,7 @@ static float paginate(Lines *q) {
         if (cut - start < s->orphans || cut < start) cut = start;
         if (cut <= start && start > 0) cut = i; /* the page starts in this paragraph: cannot be helped */
         /* lines from the cut to this one were already in place: take them along */
-        float to = (float)(web_page_of(L, fy) + 1) * L->page_h - base;
+        float to = web_page_start(L, web_page_of(L, fy) + 1) - base;
         float from = cut == i ? l->y + dy : in->lines[cut].y;
         float by = to - from;
         if (cut == 0) q->b->push = by; /* the whole block could move, borders and all */

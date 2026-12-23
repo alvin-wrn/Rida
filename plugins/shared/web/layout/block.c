@@ -3,19 +3,42 @@
 
 /* ---- pages ------------------------------------------------------------------- */
 
-int web_page_of(const Layout *L, float fy) { return L->page_h > 0 ? (int)(K_CLAMP(fy / L->page_h, 0, 1e6f) + 0.0005f) : 0; }
+int web_page_of(const Layout *L, float fy) {
+    const Rows *r = L->rows;
+    if (L->page_h <= 0) return 0;
+    if (!r) return (int)(K_CLAMP(fy / L->page_h, 0, 1e6f) + 0.0005f);
+    int row = 0;
+    float top = r->first * (float)r->per, h = r->first;
+    if (r->n != 1 && fy >= top - 0.01f) {
+        row = 1 + (int)(K_CLAMP((fy - top) / (r->mid * (float)r->per), 0, 1e5f) + 0.0005f);
+        if (r->n) row = K_MIN(row, r->n - 1);
+        fy -= top + (float)(row - 1) * r->mid * (float)r->per;
+        h = r->n && row == r->n - 1 ? r->last : r->mid;
+    }
+    int k = (int)(K_CLAMP(fy / h, 0, 1e6f) + 0.0005f);
+    return row * r->per + (r->n && row == r->n - 1 ? k : K_MIN(k, r->per - 1));
+}
+
+float web_page_start(const Layout *L, int page) {
+    const Rows *r = L->rows;
+    if (!r) return (float)page * L->page_h;
+    int row = page / r->per;
+    if (r->n) row = K_MIN(row, r->n - 1);
+    if (!row) return (float)page * r->first;
+    return (r->first + (float)(row - 1) * r->mid) * (float)r->per + (float)(page - row * r->per) * (r->n && row == r->n - 1 ? r->last : r->mid);
+}
 
 static float page_end(const Layout *L, int page) {
     const WebDoc *d = L->d;
-    float end = (float)(page + 1) * L->page_h;
+    float end = web_page_start(L, page + 1);
     if (L->notes_ok && page < d->nreserve) end -= K_MIN(d->reserve[page], L->page_h * 0.8f);
     return end;
 }
 
 float web_page_left(Layout *L, float fy) { return page_end(L, web_page_of(L, fy)) - fy; }
 
-static float page_start_after(const Layout *L, float fy) { return (float)(web_page_of(L, fy) + 1) * L->page_h; }
-static int at_page_start(const Layout *L, float fy) { return fy - (float)web_page_of(L, fy) * L->page_h < 0.05f; }
+static float page_start_after(const Layout *L, float fy) { return web_page_start(L, web_page_of(L, fy) + 1); }
+static int at_page_start(const Layout *L, float fy) { return fy - web_page_start(L, web_page_of(L, fy)) < 0.05f; }
 
 float web_avoid_break(Layout *L, float fy, float h) {
     if (L->page_h <= 0 || fy < 0 || h <= web_page_left(L, fy) + 0.05f || at_page_start(L, fy)) return 0;

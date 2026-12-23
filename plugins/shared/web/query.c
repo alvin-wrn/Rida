@@ -11,9 +11,9 @@ typedef struct Frame {
 
 static void to_page(const WebDoc *d, const Frame *f, float *x, float *y, float *w, float *h) {
     for (; f; f = f->up) {
-        int k = f->s->n > 1 ? K_CLAMP((int)((*y + 0.01f) / f->s->h), 0, f->s->n - 1) : 0;
-        *x += f->x + (float)(f->s->rtl ? -k : k) * (f->s->w + f->s->gap);
-        *y += f->y + f->s->y - (float)k * f->s->h;
+        Slice s = web_slice(f->s, web_slice_at(f->s, *y));
+        *x += f->x + s.x;
+        *y += f->y + s.y - s.from;
     }
     if (d->vertical) {
         int k = K_MAX((int)((*y + 0.01f) / d->page_h), 0);
@@ -198,9 +198,8 @@ static float page_y(const WebDoc *d, const Box *b) {
     /* columns are resolved from the inside out */
     for (; q; q = q->parent) {
         if (q->slices) {
-            Frame f = {NULL, q->slices, 0, 0};
-            int k = f.s->n > 1 ? K_CLAMP((int)((y + 0.01f) / f.s->h), 0, f.s->n - 1) : 0;
-            if (q != b) y += f.s->y - (float)k * f.s->h, x += (float)k * (f.s->w + f.s->gap);
+            Slice s = web_slice(q->slices, web_slice_at(q->slices, y));
+            if (q != b) y += s.y - s.from, x += s.x;
         }
         x += q->x;
         y += q->y;

@@ -61,11 +61,12 @@ static void ink(Box *b, int depth) {
     }
     if (b->slices && b->slices->n > 1) {
         const Slices *c = b->slices;
-        float w = (float)c->n * (c->w + c->gap), first = r[0], lastx = r[2];
+        float w = (float)K_MIN(c->n, c->rows.per) * (c->w + c->gap), first = r[0], lastx = r[2];
+        Slice end = web_slice(c, c->n - 1);
         r[0] = K_MIN(0, first) - (c->rtl ? w : 0);
         r[1] = 0;
         r[2] = K_MAX(b->w, lastx) + w;
-        r[3] = K_MAX(b->h, c->y + c->h);
+        r[3] = K_MAX(b->h, end.y + end.h);
     }
     if (s->overflow_x != OVER_VISIBLE && b->type != BOX_INLINE) {
         r[0] = r[1] = 0;

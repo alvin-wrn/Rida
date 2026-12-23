@@ -716,6 +716,114 @@ static void items(Build *b, Box *box, WebNode *n) {
     if (text.block) finish_flow(&text);
 }
 
+/* ---- column-span ----------------------------------------------------------------------------------------- */
+
+static int plain_block(const Box *c) { return c->type == BOX_BLOCK && !c->abs && !c->flt && !c->atomic; }
+
+static int holds_spanner(const Box *b, int depth) {
+    if (b->bfc || b->lines || depth > WEB_MAX_NESTING) return 0;
+    for (const Box *c = b->first; c; c = c->next)
+        if (plain_block(c) && (c->style->column_span_all || holds_spanner(c, depth + 1))) return 1;
+    return 0;
+}
+
+/* A box cut in two loses the edges at the cut. */
+static Style *cut_style(Build *b, const Style *s, int side) {
+    Style *o = k_arena_alloc(&b->d->arena, sizeof(*o));
+    *o = *s;
+    memset(&o->margin[side], 0, sizeof(CssLen));
+    memset(&o->padding[side], 0, sizeof(CssLen));
+    memset(&o->border_width[side], 0, sizeof(CssLen));
+    o->height.kind = o->min_height.kind = L_AUTO;
+    return o;
+}
+
+static void insert_after(Box *at, Box *c) {
+    c->parent = at->parent;
+    c->prev = at;
+    c->next = at->next;
+    if (at->next) at->next->prev = c;
+    else at->parent->last = c;
+    at->next = c;
+}
+
+/* Brings the boxes that span all columns up to be children of `x`, cutting
+ * those that hold them. */
+static void lift_spanners(Build *b, Box *x, int depth) {
+    for (Box *c = x->first, *next; c; c = next) {
+        next = c->next;
+        if (!plain_block(c) || c->style->column_span_all || !holds_spanner(c, depth)) continue;
+        lift_spanners(b, c, depth + 1);
+        Box *piece = c;
+        for (Box *k = c->first; k;) {
+            Box *after = k->next;
+            if (!plain_block(k) || !k->style->column_span_all) {
+                k = after;
+                continue;
+            }
+            Box *rest = new_box(b, BOX_BLOCK, cut_style(b, piece->style, 0), c->node);
+            piece->style = cut_style(b, piece->style, 2);
+            rest->link = c->link;
+            rest->first = after;
+            rest->last = after ? piece->last : NULL;
+            for (Box *q = after; q; q = q->next) q->parent = rest;
+            if (after) after->prev = NULL;
+            piece->last = k->prev;
+            if (k->prev) k->prev->next = NULL;
+            else piece->first = NULL;
+            insert_after(piece, k);
+            insert_after(k, rest);
+            piece = rest;
+            k = after;
+        }
+    }
+}
+
+/* Columns with boxes across them become a stack: columns, box, columns... */
+static void split_columns(Build *b, Box *x) {
+    int any = 0;
+    for (Box *c = x->first; c && !x->lines && !any; c = c->next) any = plain_block(c) && (c->style->column_span_all || holds_spanner(c, 0));
+    if (!any) return;
+    lift_spanners(b, x, 0);
+    Box *c = x->first, *part = NULL;
+    x->first = x->last = NULL;
+    x->slices = NULL;
+    for (Box *next; c; c = next) {
+        next = c->next;
+        c->next = NULL;
+        if (plain_block(c) && c->style->column_span_all) {
+            c->bfc = 1;
+            append(x, c);
+            part = NULL;
+            continue;
+        }
+        if (!part) {
+            Style *s = css_anonymous_style(&b->d->arena, x->style, DISP_BLOCK);
+            s->column_count = x->style->column_count;
+            s->column_width = x->style->column_width;
+            s->column_fill_auto = x->style->column_fill_auto;
+            s->gap[1] = x->style->gap[1];
+            s->rule_width = x->style->rule_width;
+            s->rule_style = x->style->rule_style;
+            s->rule_color = x->style->rule_color;
+            part = new_box(b, BOX_BLOCK, s, x->node);
+            part->anon = part->bfc = 1;
+            part->slices = k_arena_alloc(&b->d->arena, sizeof(Slices));
+            append(x, part);
+        }
+        append(part, c);
+    }
+    /* what is positioned is painted by the columns it is in */
+    int k = 0;
+    for (int i = 0; i < x->nlayers; i++) {
+        Box *l = x->layers[i], *q = l;
+        while (q->parent && q->parent != x) q = q->parent;
+        if (q->parent == x && q->slices && q->anon && q != l) K_PUSH(q->layers, q->nlayers, q->clayers, l);
+        else x->layers[k++] = l;
+    }
+    x->nlayers = k;
+}
+
 static void item_pseudo(Build *b, Box *box, WebNode *n, int which) {
     Flow f = {0};
     if (!n->pseudo || !n->pseudo->v[which]) return;
@@ -826,6 +934,7 @@ static Box *make(Build *b, WebNode *n, Style *s) {
             while (l && !l->lines) l = l->first;
             if (l) l->first_line = n->pseudo->v[PSEUDO_FIRST_LINE];
         }
+        if (x->slices) split_columns(b, x);
     }
     leave(b, old);
     return x;

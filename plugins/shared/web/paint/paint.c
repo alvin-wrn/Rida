@@ -183,8 +183,9 @@ static void paint_decorations(Painter *p, const Box *b, float x, float y) {
     if (b->slices && s->rule_width.v > 0)
         for (int i = 1; i < b->slices->n; i++) {
             const Slices *c = b->slices;
-            RectF rule = {x + c->x + (float)i * (c->w + c->gap) - c->gap / 2 - s->rule_width.v / 2, y + c->y, s->rule_width.v, c->h};
-            web_paint_edge(p, rule, 1, s->rule_style, web_color(s->rule_color, s));
+            Slice q = web_slice(c, i);
+            RectF rule = {x + q.x + (c->rtl ? c->w + c->gap / 2 : -c->gap / 2) - s->rule_width.v / 2, y + q.y, s->rule_width.v, q.h};
+            if (i % c->rows.per) web_paint_edge(p, rule, 1, s->rule_style, web_color(s->rule_color, s));
         }
 }
 
@@ -235,6 +236,9 @@ static void paint_lines(Painter *p, const Box *b, float x, float y) {
 
 /* ---- the order of things ------------------------------------------------------------------ */
 
+static void paint_layers(Painter *p, const Box *sc, float x, float y, int lo, int hi);
+static int lowest(const Box *sc);
+
 static void children_phase(Painter *p, const Box *b, float x, float y, int phase) {
     for (const Box *c = b->first; c; c = c->next) {
         if (c->positioned || c->stacking || c->abs) continue;
@@ -257,19 +261,22 @@ static void paint_slices(Painter *p, const Box *b, float x, float y, int phase) 
     const Slices *s = b->slices;
     KMat m = p->m;
     for (int k = 0; k < s->n; k++) {
-        float dx = (float)(s->rtl ? -k : k) * (s->w + s->gap), dy = s->y - (float)k * s->h;
+        Slice q = web_slice(s, k);
+        int col = k % s->rows.per;
         KClipState save = k_canvas_save(p->c);
         if (s->n > 1) {
-            RectF r = {x + s->x + dx - s->gap / 2, y + s->y, s->w + s->gap, s->h};
-            if (k == 0) r.x -= 1000, r.w += 1000;
-            if (k == s->n - 1) r.w += 1000;
+            RectF r = {x + q.x - s->gap / 2, y + q.y, s->w + s->gap, q.h};
+            if (col == (s->rtl ? K_MIN(s->rows.per, s->n) - 1 : 0)) r.x -= 1000, r.w += 1000;
+            if (s->rtl ? !col : col == s->rows.per - 1 || k == s->n - 1) r.w += 1000;
             k_canvas_clip_rect(p->c, web_device_rect(p, r));
         }
-        p->m = k_mat_mul(k_mat(1, 0, 0, 1, x + dx, y + dy), m);
+        p->m = k_mat_mul(k_mat(1, 0, 0, 1, x + q.x, y + q.y - q.from), m);
         web_painter_update(p);
         if (p->clip[0] < p->clip[2]) {
+            if (phase == PHASE_BLOCKS && b->nlayers && lowest(b) < 0) paint_layers(p, b, 0, 0, lowest(b), -1);
             if (phase == PHASE_INLINE && b->lines) paint_lines(p, b, 0, 0);
             else children_phase(p, b, 0, 0, phase);
+            if (phase == PHASE_INLINE && b->nlayers) paint_layers(p, b, 0, 0, 0, 0x7FFFFFFE);
         }
         k_canvas_restore(p->c, save);
         p->m = m;
@@ -407,12 +414,12 @@ static void group_contents(Painter *p, const Box *b, float x, float y) {
         clip_to(p, b->style, r, b->border, 1);
     }
     if (p->clip[0] < p->clip[2]) {
-        int low = b->nlayers ? lowest(b) : 0;
+        int layers = b->nlayers && !b->slices, low = layers ? lowest(b) : 0; /* columns paint their own */
         if (low < 0) paint_layers(p, b, x, y, low, -1);
         paint_contents(p, b, x, y, PHASE_BLOCKS);
         paint_contents(p, b, x, y, PHASE_FLOATS);
         paint_contents(p, b, x, y, PHASE_INLINE);
-        if (b->nlayers) paint_layers(p, b, x, y, 0, 0x7FFFFFFE);
+        if (layers) paint_layers(p, b, x, y, 0, 0x7FFFFFFE);
     }
     k_canvas_restore(p->c, save);
     if (clip) web_painter_update(p);

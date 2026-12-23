@@ -1,17 +1,23 @@
 /* Multi-column blocks and ruby pairs. */
 #include "web/layout/box.h"
 
-/* Height of the content as one strip cut every `page_h` pixels. */
-static float strip(Layout *L, Box *b, float w, float page_h) {
+/* Height of the content as one strip cut in slices; NULL = in one piece, on
+ * the pages of the document when it starts at `fy` >= 0. */
+static float strip(Layout *L, Box *b, float w, const Rows *rows, float fy) {
     Layout in = *L;
     Bfc f;
     memset(&f, 0, sizeof(f));
-    in.page_h = page_h;
+    f.fy = fy;
+    if (rows) {
+        in.page_h = K_MAX(rows->first, K_MAX(rows->mid, rows->last));
+        in.rows = rows;
+        f.fy = 0;
+    } else if (fy < 0) {
+        in.page_h = 0;
+    }
     in.notes_ok = 0;
     in.columns++;
-    f.fy = page_h > 0 ? -web_inner_y(b) : -1;
     /* the context's origin is the border box, the strip starts at the content */
-    if (page_h > 0) f.fy = 0;
     float px = b->pad[0], bo = b->border[0];
     b->pad[0] = b->border[0] = 0;
     float h = web_layout_flow(&in, b, w, -1, &f, 0, 0);
@@ -25,13 +31,56 @@ static float strip(Layout *L, Box *b, float w, float page_h) {
     return h;
 }
 
-static int slices_for(float h, float page_h) { return K_CLAMP((int)((h - 0.05f) / page_h) + 1, 1, 10000); }
+static int slices_for(Layout *L, Box *b, float w, const Rows *rows) {
+    Layout in = *L;
+    in.page_h = K_MAX(rows->first, K_MAX(rows->mid, rows->last));
+    in.rows = rows;
+    float h = strip(L, b, w, rows, 0);
+    return K_CLAMP(web_page_of(&in, h - 0.05f) + 1, 1, 10000);
+}
+
+/* The lowest last row with which everything fits in its columns. */
+static void balance(Layout *L, Box *b, float w, Rows *rows, float *last, float lo, float hi) {
+    int most = rows->n * rows->per;
+    for (int i = 0; i < 12 && hi - lo > 1; i++) {
+        float mid = i ? (lo + hi) / 2 : lo + b->style->font_size * 1.5f;
+        if (mid >= hi) mid = (lo + hi) / 2;
+        *last = mid;
+        if (slices_for(L, b, w, rows) <= most) hi = mid;
+        else lo = mid;
+    }
+    *last = K_MAX((float)(int)hi, 1); /* what is asked for is often a whole number */
+    if (*last < hi && slices_for(L, b, w, rows) > most) *last = K_MAX(hi, 1);
+}
+
+int web_slice_at(const Slices *s, float y) {
+    if (s->n <= 1) return 0;
+    Layout L;
+    memset(&L, 0, sizeof(L));
+    L.page_h = 1;
+    L.rows = &s->rows;
+    return K_CLAMP(web_page_of(&L, y + 0.01f), 0, s->n - 1);
+}
+
+Slice web_slice(const Slices *s, int k) {
+    const Rows *r = &s->rows;
+    int per = K_MAX(r->per, 1), row = r->n ? K_MIN(k / per, r->n - 1) : k / per, col = k - row * per;
+    Slice q = {s->x + (float)(s->rtl ? -col : col) * (s->w + s->gap), s->y, 0, r->first};
+    if (row) {
+        q.h = row == r->n - 1 ? r->last : r->mid;
+        q.y += s->next + (float)(row - 1) * r->mid;
+        q.from = (r->first + (float)(row - 1) * r->mid) * (float)per;
+    }
+    q.from += (float)col * q.h;
+    return q;
+}
 
 float web_layout_columns(Layout *L, Box *b, float w, float cb_h, float fy) {
     const Style *s = b->style;
     Slices *c = b->slices;
+    Rows *r = &c->rows;
     float gap = s->gap[1].kind == L_NORMAL ? s->font_size : K_MAX(css_px(s->gap[1], w), 0);
-    int n = s->column_count;
+    int n = s->column_count, paged = fy >= 0 && L->page_h > 0;
     if (css_is_len(s->column_width)) {
         int fit = (int)K_CLAMP((w + gap) / (K_MAX(s->column_width.v, 1) + gap), 1, 1000);
         n = n > 0 ? K_MIN(n, fit) : fit;
@@ -40,36 +89,43 @@ float web_layout_columns(Layout *L, Box *b, float w, float cb_h, float fy) {
     if (L->columns > 1) n = 1; /* balancing lays the content out many times: not at every level */
     c->w = K_MAX((w - gap * (float)(n - 1)) / (float)n, 1);
     c->gap = gap;
-    c->x = web_inner_x(b);
-    c->y = web_inner_y(b);
     c->rtl = s->direction == DIR_RTL;
+    c->x = web_inner_x(b) + (c->rtl ? w - c->w : 0);
+    c->y = web_inner_y(b);
+    memset(r, 0, sizeof(*r));
+    r->n = 1;
+    r->per = n;
     if (n == 1) {
         c->n = 1;
-        return c->h = strip(L, b, w, 0);
+        return r->first = strip(L, b, w, NULL, paged ? fy : -1);
     }
-    float whole = strip(L, b, c->w, 0), room = fy >= 0 && L->page_h > 0 ? web_page_left(L, fy) : 1e6f;
+    float whole = strip(L, b, c->w, NULL, -1), low = whole / (float)n;
     if (cb_h >= 0) {
-        c->h = K_MAX(cb_h, 10);
-        c->n = slices_for(strip(L, b, c->w, c->h), c->h);
+        r->first = K_MAX(cb_h, 10);
+        if (!s->column_fill_auto && low < r->first && slices_for(L, b, c->w, r) <= n) balance(L, b, c->w, r, &r->first, low, r->first);
+        c->n = slices_for(L, b, c->w, r);
+        r->per = K_MAX(n, c->n); /* those that do not fit go on beside the box */
         return cb_h;
     }
-    if (fy >= 0 && whole / (float)n > L->page_h) { /* would not fit on a page even so: one column */
-        c->n = 1;
-        c->w = w;
-        return c->h = strip(L, b, w, 0);
+    float room = paged ? web_page_left(L, fy) : 0;
+    r->first = K_MAX(room, 1);
+    if (!paged || (low < room && slices_for(L, b, c->w, r) <= n)) {
+        if (!paged || !s->column_fill_auto) balance(L, b, c->w, r, &r->first, low, paged ? room : whole + 1);
+        c->n = slices_for(L, b, c->w, r);
+        r->per = K_MAX(n, c->n);
+        return r->first;
     }
-    (void)room;
-    /* the lowest height that needs no more than n columns */
-    float lo = whole / (float)n, hi = whole + 1;
-    for (int i = 0; i < 12 && hi - lo > 1; i++) {
-        float mid = i ? (lo + hi) / 2 : lo + s->font_size * 1.5f;
-        if (mid >= hi) mid = (lo + hi) / 2;
-        if (slices_for(strip(L, b, c->w, mid), mid) <= n) hi = mid;
-        else lo = mid;
-    }
-    c->h = K_MAX(hi, 1);
-    c->n = slices_for(strip(L, b, c->w, c->h), c->h);
-    return c->h;
+    /* one row on each page, the last one balanced */
+    c->next = web_page_start(L, web_page_of(L, fy) + 1) - fy;
+    r->mid = L->page_h;
+    r->n = 0;
+    int rows = (slices_for(L, b, c->w, r) + n - 1) / n;
+    r->n = rows = K_CLAMP(rows, 2, 10000);
+    r->last = r->mid;
+    if (!s->column_fill_auto) balance(L, b, c->w, r, &r->last, 1, r->mid);
+    c->n = slices_for(L, b, c->w, r);
+    Slice end = web_slice(c, c->n - 1);
+    return end.y + end.h - c->y;
 }
 
 /* Base and annotation, centred on each other. The annotation may stick out of
