@@ -14,11 +14,14 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 
 #define OFFICIAL "https://raw.githubusercontent.com/alvin-wrn/Rida/main/plugins/index.json"
 #define MAX_FILE ((size_t)64 << 20)
 
-static char location[1024] = OFFICIAL;
+static char location[1024] = OFFICIAL; /* where the present one came from */
+static int official = 1;
 static CatalogState state;
 static KArena arena;
 static Addon *items;
@@ -27,6 +30,7 @@ static int count, installing;
 void catalog_location(const char *l) {
     if (!l) return;
     size_t n = strlen(l);
+    official = 0;
     int folder = n && !k_ends_with_i(l, ".json");
     snprintf(location, sizeof(location), folder ? "%s/index.json" : "%s", l);
 }
@@ -55,11 +59,27 @@ int version_compare(const char *a, const char *b) {
 
 /* ---- refresh ---- */
 
-typedef struct Refresh { KBuf data; int ok; } Refresh;
+typedef struct Refresh { KBuf data; int ok; char from[1024]; } Refresh;
 
 static void refresh_work(void *arg) {
     Refresh *r = arg;
-    r->ok = fetch(location, &r->data, (size_t)8 << 20, NULL);
+    r->ok = fetch(r->from, &r->data, (size_t)8 << 20, NULL);
+    if (r->ok || !official) return;
+    /* without connection: a folder that came with the program, if there is one */
+    wchar_t exe[1024];
+    DWORD n = GetModuleFileNameW(NULL, exe, 1024);
+    if (!n || n >= 1024) return;
+    wchar_t *dir = path_parent(exe), *file = path_join(dir, L"catalog\\index.json");
+    char *u = k_wide_to_utf8(file);
+    k_buf_free(&r->data);
+    if (GetFileAttributesW(file) != INVALID_FILE_ATTRIBUTES) {
+        k_strlcpy(r->from, u, sizeof(r->from));
+        r->ok = fetch(r->from, &r->data, (size_t)8 << 20, NULL);
+        app_log("catalog: not reachable, using the one beside the program");
+    }
+    k_free(u);
+    k_free(file);
+    k_free(dir);
 }
 
 static int by_name(const void *a, const void *b) { return k_stricmp(((const Addon *)a)->name, ((const Addon *)b)->name); }
@@ -69,6 +89,7 @@ static void refresh_done(void *arg) {
     KArena fresh = {0};
     const KJson *j = r->ok ? k_json_parse(&fresh, (char *)r->data.data, r->data.len) : NULL, *l = k_json_get(j, "plugins");
     if (l && l->type == K_JSON_ARRAY) {
+        k_strlcpy(location, r->from, sizeof(location));
         k_arena_free(&arena);
         arena = fresh;
         k_free(items);
@@ -93,7 +114,9 @@ void catalog_refresh(void) {
     /* entries being installed point into the current catalog */
     if (state == CATALOG_LOADING || installing) return;
     state = CATALOG_LOADING;
-    job_run(JOB_NOW, refresh_work, refresh_done, k_alloc(sizeof(Refresh)));
+    Refresh *r = k_alloc(sizeof(*r));
+    k_strlcpy(r->from, official ? OFFICIAL : location, sizeof(r->from));
+    job_run(JOB_NOW, refresh_work, refresh_done, r);
 }
 
 /* ---- install ---- */

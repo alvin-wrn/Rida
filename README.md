@@ -43,6 +43,13 @@ build.bat
 build\release\Rida.exe
 ```
 
+The app takes its add-ons from this repository. To use the ones you have just
+built when it cannot be reached, put them beside the program:
+
+```
+build\release\tools\mkindex.exe local build\release\catalog
+```
+
 `build.bat debug app`, `build.bat pdf`, `build.bat tests` build only that. The
 programs in `build\release\tests` check everything that can be checked without a
 window.
