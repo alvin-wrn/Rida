@@ -1,3 +1,4 @@
+#include "platform/shell.h"
 #include "platform/window.h"
 #include "ui/icon.h"
 #include "ui/ui.h"
@@ -11,7 +12,7 @@ static int keyboard_nav; /* focus is only shown to those who use Tab */
 static u32 tab_prev, tab_first;
 static int tab_take_next;
 
-static void tab_stop(u32 id) {
+void ui_tab_stop(u32 id) {
     if (ui.blocked) return;
     if (!tab_first) tab_first = id;
     if (tab_take_next) {
@@ -60,7 +61,7 @@ int ui_button(u32 id, R r, const char *label, BtnStyle style, int enabled) {
     float h = 0;
     int click = 0;
     if (enabled) {
-        tab_stop(id);
+        ui_tab_stop(id);
         click = ui_click(id, r, &h);
         focus_mark(id, r, 9);
     }
@@ -76,7 +77,7 @@ int ui_button(u32 id, R r, const char *label, BtnStyle style, int enabled) {
 
 int ui_icon_button(u32 id, R r, const char *icon, const char *tip, int selected) {
     float h;
-    tab_stop(id);
+    ui_tab_stop(id);
     int click = ui_click(id, r, &h);
     focus_mark(id, r, 8);
     ui_fill(r, selected ? theme.accent_soft : ui_alpha(theme.hover, h), 8);
@@ -88,7 +89,7 @@ int ui_icon_button(u32 id, R r, const char *icon, const char *tip, int selected)
 int ui_toggle(u32 id, R r, int *on) {
     float h;
     R t = r_center(r, 40, 22);
-    tab_stop(id);
+    ui_tab_stop(id);
     int click = ui_click(id, t, &h);
     if (click) *on = !*on;
     focus_mark(id, t, 11);
@@ -101,7 +102,7 @@ int ui_toggle(u32 id, R r, int *on) {
 int ui_slider(u32 id, R r, float *v, float min, float max) {
     float h, old = *v;
     R t = r_center(r, r.w - 16, 4);
-    tab_stop(id);
+    ui_tab_stop(id);
     ui_click(id, r, &h);
     if (ui.active == id && (ui.down || ui.released)) *v = min + (max - min) * K_CLAMP((ui.mx - t.x) / t.w, 0, 1);
     if (ui.focus == id && ui_key(VK_LEFT, 0)) *v -= (max - min) / 20;
@@ -124,7 +125,7 @@ int ui_segments(u32 id, R r, const char *const *labels, int n, int *index) {
         R s = r_inset(r_make(r.x + w * (float)i, r.y, w, r.h), 3, 3);
         float h;
         u32 k = id + (u32)i * 7919u;
-        tab_stop(k);
+        ui_tab_stop(k);
         if (ui_click(k, s, &h) && *index != i) {
             *index = i;
             changed = 1;
@@ -138,6 +139,8 @@ int ui_segments(u32 id, R r, const char *const *labels, int n, int *index) {
 }
 
 /* ---- text field ---- */
+
+extern u32 ui_area; /* textarea.c: the last one with the keyboard */
 
 typedef struct Edit { u32 id; int caret, anchor; float scroll; } Edit;
 static Edit edit;
@@ -173,25 +176,17 @@ static int hit(const char *buf, float x) {
 }
 
 static void clipboard_text(char *out, int size) {
-    out[0] = 0;
-    if (!OpenClipboard(window_handle())) return;
-    HANDLE h = GetClipboardData(CF_UNICODETEXT);
-    const wchar_t *w = h ? GlobalLock(h) : NULL;
-    if (w) {
-        char *u = k_wide_to_utf8(w);
-        k_strlcpy(out, u, (size_t)size);
-        for (char *s = out; *s; s++)
-            if ((u8)*s < 32) *s = ' ';
-        k_free(u);
-        GlobalUnlock(h);
-    }
-    CloseClipboard();
+    char *s = clipboard_get();
+    k_strlcpy(out, s, (size_t)size);
+    for (char *p = out; *p; p++)
+        if ((u8)*p < 32) *p = ' ';
+    k_free(s);
 }
 
 int ui_text_field(u32 id, R r, char *buf, int size, const char *hint, const char *icon) {
     float h;
     int changed = 0, len = (int)strlen(buf);
-    tab_stop(id);
+    ui_tab_stop(id);
     ui_click(id, r, &h);
     int focus = ui.focus == id;
     R in = r_inset(r, 12, 0);
@@ -269,7 +264,8 @@ int ui_text_field(u32 id, R r, char *buf, int size, const char *hint, const char
     return changed;
 }
 
-int ui_keys_taken(void) { return ui.focus && (keyboard_nav || ui.focus == edit.id); }
+int ui_keys_taken(void) { return ui.focus && (keyboard_nav || ui_typing()); }
+int ui_typing(void) { return ui.focus && (ui.focus == edit.id || ui.focus == ui_area); }
 
 /* ---- feedback ---- */
 

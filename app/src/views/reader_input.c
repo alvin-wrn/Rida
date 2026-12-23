@@ -71,6 +71,8 @@ void reader_mouse(R r) {
     ui.hot = id;
 
     const Leaf *l = leaf_at(ui.mx, ui.my);
+    int layer = reader_layers_mouse(l, id, inside);
+    if (layer == 1) return;
     R pr = reader_page_rect(l), lr = reader_leaf_rect(l);
     float x = (ui.mx - pr.x) / rd.zoom, y = K_CLAMP((ui.my - pr.y) / rd.zoom, l->y0, l->y1);
     const PageText *t = reader_ready(l->page) ? pagetext_get(rd.doc, l->page) : NULL;
@@ -86,7 +88,7 @@ void reader_mouse(R r) {
     /* the edges turn the page, as in a paper book */
     float edge = K_MIN(rd.view.w * 0.12f, 90);
     int turn = !rd.paged || exact || link || rd.selecting ? 0 : ui.mx < rd.view.x + edge ? -1 : ui.mx > rd.view.x + rd.view.w - edge ? 1 : 0;
-    ui.cursor = link || turn || over >= 0 ? UI_CURSOR_HAND : exact || rd.selecting ? UI_CURSOR_TEXT : UI_CURSOR_ARROW;
+    if (layer != 2) ui.cursor = link || turn || over >= 0 ? UI_CURSOR_HAND : exact || rd.selecting ? UI_CURSOR_TEXT : UI_CURSOR_ARROW;
     if (link && link->uri && *link->uri && !ui.down) ui_tooltip(r_make(ui.mx - 10, ui.my - 10, 20, 20), link->uri);
     if (over >= 0 && !link && !ui.down && rd.book->highlights[over].note)
         ui_tooltip(r_make(ui.mx - 10, ui.my - 10, 20, 20), rd.book->highlights[over].note);
@@ -133,6 +135,7 @@ void reader_mouse(R r) {
         rd.selecting = 0;
         if (was && rd.has_selection) reader_selected();
         else if (moved > 3 || ui.clicks > 1) return;
+        else if (reader_layers_click(l)) return;
         else if (link) follow(link);
         else if (over >= 0) rd.editing = over;
         else if (turn) reader_turn(turn);

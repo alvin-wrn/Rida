@@ -28,6 +28,26 @@ void clipboard_set(const char *utf8) {
     k_free(w);
 }
 
+char *clipboard_get(void) {
+    char *s = NULL;
+    if (OpenClipboard(window_handle())) {
+        HANDLE h = GetClipboardData(CF_UNICODETEXT);
+        const wchar_t *w = h ? GlobalLock(h) : NULL;
+        if (w) {
+            s = k_wide_to_utf8(w);
+            GlobalUnlock(h);
+        }
+        CloseClipboard();
+    }
+    if (!s) return k_strdup("");
+    char *o = s;
+    for (const char *p = s; *p; p++)
+        if (*p != '\r') *o++ = *p;
+        else if (p[1] != '\n') *o++ = '\n';
+    *o = 0;
+    return s;
+}
+
 void show_in_folder(const wchar_t *file) {
     PIDLIST_ABSOLUTE id = ILCreateFromPathW(file);
     if (!id) return;

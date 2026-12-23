@@ -1,4 +1,5 @@
 /* Floating bars of the reader: page and zoom below, search above. */
+#include "addons/extensions.h"
 #include "core/i18n.h"
 #include "core/jobs.h"
 #include "platform/speech.h"
@@ -105,12 +106,16 @@ void reader_toolbar_draw(R r) {
     char s[64];
     static char typed[16];
     u32 field = ui_id("bar.page", 0);
-    int now, total, back = reader_can_return(), voice = speech_available();
+    int now, total, back = reader_can_return(), voice = speech_available(), run = -1;
+    ExtCommand ext[8];
+    int next = extension_commands(RIDA_PLACE_READER, ext, 8);
     read_on();
     memset(&bars[0], 0, sizeof(R));
     if (!rd.nrows) return;
     reader_place(&now, &total);
     float w = 10 + 36 * 8 + 8 + 58 + 62 + 8 + (float)(back + voice) * 36;
+    while (next > 0 && w + (float)next * 36 + 8 > r.w) next--;
+    if (next) w += (float)next * 36 + 8;
     int zoom = r.w >= w + 36 * 2 + 46 + 8 + (rd.reflow ? 0 : 36) + 20; /* the first to go when there is no room */
     if (zoom) w += 36 * 2 + 46 + 8 + (rd.reflow ? 0 : 36);
     R b = r_make(r.x + (r.w - w) / 2, r.y + r.h - 62, w, 46);
@@ -165,8 +170,13 @@ void reader_toolbar_draw(R r) {
         if (rd.find_open) rd.find_open = 0, search_stop();
         else reader_find_open();
     }
+    for (int i = 0; i < next; i++) {
+        if (!i) r_left(&in, 8);
+        if (ui_icon_button(ui_id("bar.ext", i), r_left(&in, 36), ext[i].icon ? ext[i].icon : ICON_EXTENSION, ext[i].title, ext[i].selected)) run = i;
+    }
     if (ITEM("bar.style", ICON_TEXT, T(READING_STYLE), rd.style_open)) rd.style_open = !rd.style_open;
     if (ITEM("bar.full", ICON_FULLSCREEN, T(FULLSCREEN), 0)) window_toggle_fullscreen();
+    if (run >= 0) extension_run(ext[run]);
 }
 
 /* ---- search ---- */

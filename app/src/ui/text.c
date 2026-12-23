@@ -184,6 +184,10 @@ static float wrap(R r, const char *s, UiFont f, u32 color, int max_lines, int pa
     return y - r.y;
 }
 
+size_t ui_text_break(const char *s, UiFont f, float w, const char **rest) { return next_line(s, f, w, rest); }
+void ui_text_n(R r, const char *s, size_t n, UiFont f, u32 color) {
+    if (n && ui_visible(r)) draw(r.x, baseline(r, f), s, n, f, color);
+}
 float ui_text_wrap(R r, const char *s, UiFont f, u32 color, int max_lines) { return wrap(r, s, f, color, max_lines, 1); }
 float ui_text_measure(float w, const char *s, UiFont f, int max_lines) {
     return wrap(r_make(0, 0, w, 0), s, f, 0, max_lines, 0);

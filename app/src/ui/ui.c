@@ -14,6 +14,9 @@ static int nclips;
 typedef struct Anim { u32 id; float v; double seen; } Anim;
 static Anim anims[1024];
 
+static GfxFrame lifted; /* see ui_lift_begin */
+static int lift_from;
+
 /* ---- rectangles ---- */
 
 R r_inset(R r, float dx, float dy) {
@@ -50,6 +53,7 @@ R r_center(R r, float w, float h) { return r_make(r.x + (r.w - w) / 2, r.y + (r.
 void ui_begin(void) {
     ui.frame.n = 0;
     ui.frame.clear = theme.window;
+    lifted.n = 0;
     ui.cursor = UI_CURSOR_ARROW;
     ui.animating = 0;
     ui.blocked = 0;
@@ -152,6 +156,34 @@ void ui_fill(R r, u32 color, float radius) {
     quad(&q, r, color, QUAD_RECT);
     q.radius = K_MIN(radius * ui.scale, K_MIN(q.w, q.h) / 2);
     gfx_push(&ui.frame, &q, NULL);
+}
+
+int ui_fill_open(R r, u32 color, float radius) {
+    int at = ui.frame.n;
+    r.h = 1e6f;
+    ui_fill(r, color, radius);
+    if (ui.frame.n == at) return -1;
+    ui.frame.quads[at].radius = radius * ui.scale;
+    return at;
+}
+
+void ui_fill_close(int at, float h) {
+    if (at < 0) return;
+    GfxQuad *q = &ui.frame.quads[at];
+    q->h = floorf(h * ui.scale + 0.5f);
+    q->radius = K_MIN(q->radius, K_MIN(q->w, q->h) / 2);
+}
+
+void ui_lift_begin(void) { lift_from = ui.frame.n; }
+
+void ui_lift_end(int keep) {
+    for (int i = lift_from; i < ui.frame.n && keep; i++) gfx_push(&lifted, &ui.frame.quads[i], ui.frame.textures[i]);
+    ui.frame.n = lift_from;
+}
+
+void ui_lift_show(void) {
+    for (int i = 0; i < lifted.n; i++) gfx_push(&ui.frame, &lifted.quads[i], lifted.textures[i]);
+    lifted.n = 0;
 }
 
 void ui_ground(R r, u32 color) { ui_fill(r, ui_alpha(color, ui.opacity), 0); }

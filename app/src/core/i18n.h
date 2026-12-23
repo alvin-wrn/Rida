@@ -120,6 +120,7 @@
     X(RENDER_CPU, "CPU")                                                                \
     X(TEXT_SIZE, "Text size")                                                           \
     X(NOTHING_TO_COPY, "There is no text to copy")                                      \
+    X(TEXT_FULL, "There is no room for more text here")                                 \
     X(NOTE_HINT, "Add a note")                                                          \
     X(SEARCH_WEB, "Search the web")                                                     \
     X(READ_ALOUD, "Read aloud")                                                         \

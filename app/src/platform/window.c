@@ -296,7 +296,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     }
     case WM_SETCURSOR:
         if (LOWORD(lp) == HTCLIENT) {
-            static const wchar_t *const ids[] = {IDC_ARROW, IDC_HAND, IDC_IBEAM};
+            static const wchar_t *const ids[] = {IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_CROSS};
             SetCursor(LoadCursorW(NULL, ids[ui.cursor]));
             return TRUE;
         }

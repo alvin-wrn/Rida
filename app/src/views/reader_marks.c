@@ -262,7 +262,7 @@ static void selection_bar(R last) {
     int n = extension_commands(RIDA_PLACE_SELECTION, c, 8), run = -1;
     int voice = speech_available();
     float w = 8 + 36 * 3 + 8 + 30 * 4 + (voice ? 36 : 0);
-    for (int i = 0; i < n; i++) w += ui_button_width(c[i].title);
+    for (int i = 0; i < n; i++) w += c[i].icon ? 36 : ui_button_width(c[i].title);
     R in = bar_at(last, w, 44);
     if (ui_icon_button(ui_id("sel.copy", 0), r_left(&in, 36), ICON_COPY, T(COPY), 0)) reader_copy();
     if (ui_icon_button(ui_id("sel.find", 0), r_left(&in, 36), ICON_SEARCH, T(FIND), 0)) {
@@ -295,7 +295,7 @@ static void selection_bar(R last) {
     r_left(&in, 8);
     int color = swatches("sel.color", &in, -1);
     for (int i = 0; i < n; i++)
-        if (ui_button(ui_id("sel.ext", i), r_left(&in, ui_button_width(c[i].title)), c[i].title, BTN_QUIET, 1)) run = i;
+        if (c[i].icon ? ui_icon_button(ui_id("sel.ext", i), r_left(&in, 36), c[i].icon, c[i].title, c[i].selected) : ui_button(ui_id("sel.ext", i), r_left(&in, ui_button_width(c[i].title)), c[i].title, BTN_QUIET, 1)) run = i;
     if (color >= 0) highlight_add(color);
     if (run >= 0) extension_run(c[run]);
 }
@@ -321,7 +321,7 @@ void reader_selection_draw(void) {
     }
     if (!rd.has_selection) return;
     order(&a, &b);
-    if (span(a, b, theme.selection, &last) && !rd.selecting) selection_bar(last);
+    if (span(a, b, theme.selection, &last) && !rd.selecting && !reader_float_beside_selection()) selection_bar(last);
 }
 
 /* ---- bookmarks ---- */

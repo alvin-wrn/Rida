@@ -5,7 +5,8 @@
 #include "rida/extension.h"
 #include "ui/ui.h"
 
-/* Runs a build function from r's top-left corner; returns the height used. */
-float ext_ui_run(u32 seed, R r, void (*build)(void *, const RidaUi *), void *user);
+/* Runs a build function from r's top-left corner; returns the height used. r.h
+ * is what can be seen, and `ground` the colour of the groups. */
+float ext_ui_run(u32 seed, R r, u32 ground, void (*build)(void *, const RidaUi *), void *user);
 
 #endif

@@ -18,6 +18,16 @@ typedef struct Flow {
     float shown;    /* page and part that were put on screen */
 } Flow;
 
+static u32 known_serial; /* document and layout that the counts are of */
+static LONG known_epoch;
+
+const int *reader_flow_starts(int *n) {
+    const Book *b = rd.book;
+    if (!rd.doc || !b || !b->starts || known_serial != rd.serial || known_epoch != rd.doc->epoch) return NULL;
+    *n = b->nstarts - 1;
+    return b->starts;
+}
+
 static void work(void *arg) {
     Flow *f = arg;
     f->n = document_pages(f->d);
@@ -89,6 +99,8 @@ static void done(void *arg) {
             f->starts = NULL;
             books_changed();
         }
+        known_serial = rd.serial;
+        known_epoch = f->epoch;
         reader_sizes_from_plugin(); /* now it is the real number of pages */
         reader_measure();
         reader_anchor_restore();

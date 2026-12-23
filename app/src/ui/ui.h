@@ -53,7 +53,7 @@ typedef struct Ui {
 } Ui;
 extern Ui ui;
 
-enum { UI_CURSOR_ARROW, UI_CURSOR_HAND, UI_CURSOR_TEXT };
+enum { UI_CURSOR_ARROW, UI_CURSOR_HAND, UI_CURSOR_TEXT, UI_CURSOR_CROSS };
 
 void ui_begin(void);
 void ui_end(void);
@@ -72,8 +72,16 @@ void ui_clip_pop(void);
 R ui_clip(void);
 int ui_visible(R r);
 void ui_fill(R r, u32 color, float radius);
+/* A background whose height is not known until what is on it has been drawn. */
+int ui_fill_open(R r, u32 color, float radius); /* r.h is ignored */
+void ui_fill_close(int open, float h);
 void ui_ground(R r, u32 color); /* a large background: lets the desktop through if asked to */
 void ui_shadow(R r, float radius, float blur, float alpha);
+/* What is drawn in between is described now, so that it gets the mouse and the
+ * keys first, but it is shown on top, where ui_lift_show is called. */
+void ui_lift_begin(void);
+void ui_lift_end(int keep); /* 0: it was only to measure it */
+void ui_lift_show(void);
 void ui_image(R r, GfxTexture *t, float radius, float alpha);
 u32 ui_mix(u32 a, u32 b, float t);
 u32 ui_alpha(u32 color, float a);
@@ -90,6 +98,9 @@ void ui_text(R r, const char *s, UiFont f, u32 color, UiAlign align);
 /* Wrapped text from the top of r; returns the height used. max_lines 0 = all. */
 float ui_text_wrap(R r, const char *s, UiFont f, u32 color, int max_lines);
 float ui_text_measure(float width, const char *s, UiFont f, int max_lines);
+/* First line of s when it wraps at w: its length, and where the next starts. */
+size_t ui_text_break(const char *s, UiFont f, float w, const char **rest);
+void ui_text_n(R r, const char *s, size_t n, UiFont f, u32 color);
 
 /* ---- widgets ---- */
 
@@ -103,6 +114,11 @@ int ui_toggle(u32 id, R r, int *on);
 int ui_slider(u32 id, R r, float *v, float min, float max);
 int ui_segments(u32 id, R r, const char *const *labels, int n, int *index);
 int ui_text_field(u32 id, R r, char *buf, int size, const char *hint, const char *icon);
+/* Several lines (textarea.c). It wraps, scrolls, and undoes. */
+int ui_text_area(u32 id, R r, char *buf, int size, const char *hint);
+float ui_text_area_height(float width, const char *text);
+int ui_typing(void); /* a field or an area has the keyboard */
+void ui_tab_stop(u32 id); /* for widgets: Tab reaches it */
 void ui_focus(u32 id);
 int ui_keys_taken(void); /* a text field, or whatever Tab chose, has the keyboard */
 void ui_spinner(R r, u32 color);

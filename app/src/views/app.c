@@ -128,7 +128,7 @@ void app_frame(void) {
     }
 
     if (!window_is_fullscreen()) {
-        int logo = 0, compact = ui.w < 820;
+        int logo = 0, compact = ui.w < 820 + 120 * (float)npages;
         R in = titlebar(&r, &logo);
         if (logo) app_go(VIEW_LIBRARY);
         if (nav(&in, "nav.library", ICON_LIBRARY, T(LIBRARY), view == VIEW_LIBRARY || view == VIEW_BOOK, compact)) app_go(VIEW_LIBRARY);
@@ -148,8 +148,13 @@ void app_frame(void) {
         ExtCommand cmds[6];
         int n = extension_commands(RIDA_PLACE_MENU, cmds, 6), run = -1;
         for (int i = 0; i < n && in.w > 240; i++) {
-            float h, w = ui_text_width(cmds[i].title, FONT_BODY) + 24;
+            float h, w = cmds[i].icon ? 40 : ui_text_width(cmds[i].title, FONT_BODY) + 24;
             R c = r_inset(r_left(&in, w), 2, 7);
+            if (cmds[i].icon) {
+                if (ui_icon_button(ui_id("nav.cmd", i), c, cmds[i].icon, cmds[i].title, cmds[i].selected)) run = i;
+                titlebar_widget(c);
+                continue;
+            }
             if (ui_click(ui_id("nav.cmd", i), c, &h)) run = i;
             titlebar_widget(c);
             ui_fill(c, ui_alpha(theme.hover, h), 8);
