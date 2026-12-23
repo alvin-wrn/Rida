@@ -230,7 +230,7 @@
   "readme": "languages/en/README.md",
   "files": [
     {"path": "plugin.json", "url": "languages/en/plugin.json", "sha256": "7d3d6f71394fbebf55359a7bf390a58ca33acc10bb558e368604c4c9336bc4fb", "size": 293},
-    {"path": "strings.json", "url": "languages/en/strings.json", "sha256": "0d5444ceddf1d62bf98bf03371d217ca77dfce209746481da6635cff95484b6d", "size": 24841}
+    {"path": "strings.json", "url": "languages/en/strings.json", "sha256": "3e1284ca88ce4222af47d868066f07ab151f343ea20fd1ee40fbfb6d38b592c3", "size": 24833}
   ]
 },
 {
