@@ -139,6 +139,8 @@ void reader_layout_params(RidaLayout *l);
 /* reader_flow.c: follows the text when pages are shared out again. The place
  * is where the reader was before. */
 void reader_flow_check(int page, float part);
+/* Characters before each page, *n pages. NULL while they are being counted. */
+const int *reader_flow_starts(int *n);
 
 /* reader.c */
 void reader_outline_reload(void); /* its heights belong to a layout */
@@ -179,5 +181,27 @@ void reader_bookmark_toggle(void);
 void reader_bookmark_remove(int i);
 int reader_bookmark_here(void); /* index, -1 */
 extern const u32 highlight_colors[4];
+
+/* reader_layers.c: what extensions put on the page */
+void reader_layers_begin(R r);          /* before anything else gets the keys or the mouse */
+void reader_layers_draw(const Leaf *l); /* over a page, already clipped to it */
+void reader_layers_end(void);           /* when everything else is drawn */
+void reader_layers_leave(void);         /* the document is about to be closed */
+/* 1: a layer took the mouse; 2: one has something there, and chose the pointer */
+int reader_layers_mouse(const Leaf *l, u32 id, int inside);
+int reader_layers_click(const Leaf *l);
+u32 reader_layout_no(void); /* changes when text goes to other places */
+int reader_layout_epoch(void); /* of the document, for the layout on the screen */
+
+/* reader_float.c. stays: those that pressing elsewhere does not close, or the others */
+void reader_float_begin(R r);
+void reader_float_end(void);
+int reader_float_open(int stays);
+void reader_float_close(int stays);
+int reader_float_beside_selection(void);
+
+/* reader_anchor.c */
+void reader_visit_step(void);
+void reader_flash_draw(const Leaf *l);
 
 #endif

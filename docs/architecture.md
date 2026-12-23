@@ -36,6 +36,24 @@ Pages are cut in 512 pixel tiles (`doc/tiles.c`). Only the visible ones are aske
 for, plus what comes next once those are ready. Requests nobody wants any more
 are cancelled.
 
+## What extensions add to the pages
+
+`views/reader_layers.c` calls the layers of the extensions for every visible page
+and gives them the mouse; `reader_float.c` places their floating panels. Rectangles
+and icons go in the list of the interface like everything else. Strokes are
+painted by `render/ink.c`, on workers, in 256 pixel tiles that are kept while the
+strokes of that tile are the same, so both back ends show the same and a page with
+thousands of them costs as much as one with none. The stroke being drawn is
+painted apart until it ends.
+
+A place in a document that adapts is kept as a character (`reader_anchor.c`): the
+page and how many characters come before, blanks excluded, as highlights do.
+Formats that share out their text again, like DOCX, also count from the start of
+the document.
+
+`addons/ext_api.c` has the functions offered to extensions and `addons/ext_ui.c` the
+controls of their views.
+
 ## Pages that are not laid out yet
 
 A chapter of an EPUB is laid out when it is reached; until then its height is a
@@ -47,8 +65,8 @@ what has been shown.
 ## What is stored
 
 Everything is in `%APPDATA%\Rida`: `settings.json`, `books.json` (positions,
-bookmarks, notes, corrected titles, reading time), `addons/`, `fonts/` and
-`rida.log`. The content of documents is never modified. `Rida.exe --data FOLDER`
+bookmarks, highlights, corrected titles, reading time), `addons/`, `fonts/`,
+`extensions/` (what each extension writes, kept when it is removed) and `rida.log`. The content of documents is never modified. `Rida.exe --data FOLDER`
 uses another folder, and `--catalog FOLDER` reads the store from disk.
 
 ## Style

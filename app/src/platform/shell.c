@@ -31,6 +31,26 @@ void clipboard_set(const char *utf8) {
     k_free(w);
 }
 
+char *clipboard_get(void) {
+    char *s = NULL;
+    if (OpenClipboard(window_handle())) {
+        HANDLE h = GetClipboardData(CF_UNICODETEXT);
+        const wchar_t *w = h ? GlobalLock(h) : NULL;
+        if (w) {
+            s = k_wide_to_utf8(w);
+            GlobalUnlock(h);
+        }
+        CloseClipboard();
+    }
+    if (!s) return k_strdup("");
+    char *o = s;
+    for (const char *p = s; *p; p++)
+        if (*p != '\r') *o++ = *p;
+        else if (p[1] != '\n') *o++ = '\n';
+    *o = 0;
+    return s;
+}
+
 /* Asking Windows to open something answers messages while it waits: on the UI
  * thread the click being handled would be handled again. So, on a worker. */
 static void folder_work(void *arg) {

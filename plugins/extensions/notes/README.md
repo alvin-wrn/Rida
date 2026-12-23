@@ -1,14 +1,22 @@
 # Notes
 
-Save passages while you read and find them later, across all your documents.
+Write about what you read: a passage, a page or a whole document.
 
 ## How to use it
 
-1. Select some text
-2. Press **Save note**, or Ctrl+M
+- **A passage**: select it and press the note button, or Ctrl+M to save it without stopping
+- **A page or the whole document**: open the notes in the side panel with Ctrl+Shift+N and use the buttons at the top
 
-The notes are in the side panel of the reader, which opens with Ctrl+Shift+N, and in their own page.
+Each note can have a title, a comment of your own and a colour. A small mark in the margin of the page shows where it is; press it to open the note. The mark can be turned off in Settings.
 
-It is also the example for [writing extensions](https://github.com/alvin-wrn/Rida/blob/main/docs/extensions.md): it uses events, commands, views and settings.
+The **Notes** page has the ones of all your documents: search them, sort them, group them by document or see only those of one colour. Press one to go to its exact place, even if you have changed the font since.
 
-Notes stay on your computer. Nothing is sent anywhere.
+Notes can be copied or exported as Markdown. What you delete can be brought back until you close the app.
+
+Notes of version 1.0.0 are kept.
+
+## Where they are
+
+In `extensions/notes/notes.json`, in the folder of the app. Nothing is sent anywhere and your documents are never changed.
+
+It is also the example for [writing extensions](https://github.com/alvin-wrn/Rida/blob/main/docs/extensions.md).

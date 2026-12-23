@@ -183,6 +183,7 @@
   "RENDER_AUTO": "Automatic",
   "TEXT_SIZE": "Text size",
   "NOTHING_TO_COPY": "There is no text to copy",
+  "TEXT_FULL": "There is no room for more text here",
   "NOTE_HINT": "Add a note",
   "SEARCH_WEB": "Search the web",
   "READ_ALOUD": "Read aloud",

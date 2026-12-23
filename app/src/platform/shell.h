@@ -5,6 +5,7 @@
 #include <wchar.h>
 
 void clipboard_set(const char *utf8);
+char *clipboard_get(void); /* with \n as line end; empty if there is no text. k_free */
 /* Opens http, https and mailto links in the default program; others are refused:
  * a document must not be able to start programs. */
 int open_external(const char *uri);

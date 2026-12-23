@@ -154,6 +154,7 @@ static void remember(void) {
 static void let_go(void) {
     if (!rd.doc) return;
     remember();
+    reader_layers_leave();
     event(RIDA_EVENT_DOCUMENT_CLOSED);
     InterlockedExchange(&closing, 1);
     reader_read_aloud(0);
@@ -527,6 +528,7 @@ static void pages(R r) {
             }
             ui_clip_push(lr);
             tiles_draw(rd.doc, l->page, reader_page_rect(l), scale, paper);
+            reader_layers_draw(l);
             ui_clip_pop();
         }
     if (!waiting) prefetch(last, scale, paper); /* the screen is served: get ready what comes next */
@@ -621,6 +623,7 @@ void reader_draw(R r) {
         reader_go_part(rd.anchor_page, rd.anchor_offset);
     }
     ui_ground(r, reader_ground());
+    reader_layers_begin(r);
     if (rd.nrows) {
         reader_fit();
         reader_keys(); /* after the panels: a focused field there takes its keys first */
@@ -628,4 +631,5 @@ void reader_draw(R r) {
     reader_check_layout();
     if (rd.nrows) pages(r);
     reader_toolbar_draw(r);
+    reader_layers_end();
 }
