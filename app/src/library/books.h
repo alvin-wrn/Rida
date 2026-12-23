@@ -46,6 +46,7 @@ typedef struct Book {
     int missing;     /* could not be read last time; not saved */
     /* the reader's own, NULL if untouched */
     char *title, *author, *series, *tags, *comment;
+    char *sections;  /* open branches of the contents; see reader_contents.c */
     /* what the file says; valid for `file_stamp` */
     u64 file_stamp;
     char *file_title, *file_author, *file_series, *file_date;

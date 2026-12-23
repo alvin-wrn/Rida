@@ -101,7 +101,11 @@ static HWND found;
 /* Input is processed at once, in order, so that a quick press and release are
  * never merged; drawing waits for the next WM_PAINT. */
 static void input(void) {
-    if (!painting) build(0);
+    if (!painting) {
+        painting = 1; /* some calls to Windows deliver messages: no frame inside this one */
+        build(0);
+        painting = 0;
+    }
     InvalidateRect(hwnd, NULL, FALSE);
 }
 

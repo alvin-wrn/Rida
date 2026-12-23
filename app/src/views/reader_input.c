@@ -8,6 +8,8 @@
 #include "views/reader_state.h"
 
 static float press_x, press_y;
+static int late;    /* pressed before the text of the page was there */
+static int put_off; /* that press only closed something */
 
 /* ---- jumps can be undone ---- */
 
@@ -96,6 +98,9 @@ void reader_mouse(R r) {
         ui_focus(id);
         press_x = ui.mx;
         press_y = ui.my;
+        put_off = rd.editing >= 0 || rd.has_selection;
+        late = !t;
+        rd.toggle_at = 0;
         rd.editing = -1;
         if (ui.shift && rd.has_selection) {
             rd.sel_b = pos;
@@ -106,7 +111,11 @@ void reader_mouse(R r) {
                 if (ui.clicks == 2) pagetext_word(t, pos, &rd.sel_a, &rd.sel_b);
                 else pagetext_line(t, pos, &rd.sel_a, &rd.sel_b);
                 rd.has_selection = 1;
-                reader_selected();
+                char *s = reader_selection();
+                int blank = !s[strspn(s, " \r\n\t")];
+                k_free(s);
+                if (blank) reader_select_none();
+                else reader_selected();
             } else if (t && t->n) {
                 rd.sel_a = rd.sel_b = pos;
                 rd.selecting = 1;
@@ -114,7 +123,13 @@ void reader_mouse(R r) {
         }
     }
     float moved = K_MAX(ui.mx - press_x, press_x - ui.mx) + K_MAX(ui.my - press_y, press_y - ui.my);
-    if (ui.active == id && ui.down && rd.selecting && t && t->n && moved > 3) {
+    if (late && t && t->n && ui.active == id) {
+        rd.sel_a = pagetext_hit(t, (press_x - pr.x) / rd.zoom, (press_y - pr.y) / rd.zoom, NULL);
+        rd.selecting = 1;
+        late = 0;
+    }
+    /* also on release: the pointer may have moved since the last frame */
+    if (ui.active == id && (ui.down || ui.released) && rd.selecting && t && t->n && moved > 3) {
         rd.sel_b = pos;
         rd.has_selection = textpos_compare(rd.sel_a, rd.sel_b) != 0;
         float past = ui.my < r.y + 20 ? ui.my - r.y - 20 : ui.my > r.y + r.h - 20 ? ui.my - r.y - r.h + 20 : 0;
@@ -136,7 +151,23 @@ void reader_mouse(R r) {
         else if (link) follow(link);
         else if (over >= 0) rd.editing = over;
         else if (turn) reader_turn(turn);
+        else if (!put_off) rd.toggle_at = ui.time + 0.28;
     }
+}
+
+/* A click on the page, or beside it, hides everything that is not the page. */
+void reader_toggle_bars(void) {
+    if (!rd.toggle_at) return;
+    ui.animating = 1;
+    if (ui.time < rd.toggle_at) return;
+    rd.toggle_at = 0;
+    rd.quiet = rd.bars > 0.5f;
+    rd.shown_at = ui.time;
+}
+
+void reader_full_screen(void) {
+    window_toggle_fullscreen();
+    rd.quiet = window_is_fullscreen();
 }
 
 /* ---- keyboard ---- */
@@ -172,18 +203,19 @@ void reader_keys(void) {
     else if (f3) reader_find_show(hit + f3);
     if (ui_key('D', 1)) reader_bookmark_toggle();
     if (ui_key('G', 1)) ui_focus(ui_id("bar.page", 0));
-    if (ui_key('T', 1)) rd.style_open = !rd.style_open;
-    if (ui_key('B', 1)) rd.sidebar = !rd.sidebar;
+    if (ui_key('T', 1)) rd.style_open = rd.quiet || !rd.style_open, rd.quiet = 0;
+    if (ui_key('B', 1)) rd.sidebar = rd.quiet || !rd.sidebar, rd.quiet = 0;
     if (ui_key(VK_LEFT, 4)) reader_return();
     if (ui_key(VK_ESCAPE, 0)) {
         if (rd.editing >= 0) rd.editing = -1;
         else if (rd.find_open) rd.find_open = 0, search_stop();
         else if (rd.has_selection) reader_select_none();
         else if (speech_talking()) reader_read_aloud(0);
-        else if (window_is_fullscreen()) window_toggle_fullscreen();
+        else if (window_is_fullscreen()) reader_full_screen();
+        else if (rd.quiet) rd.quiet = 0, rd.shown_at = ui.time;
         else rd.style_open = 0;
     }
-    if (ui_key(VK_F11, 0)) window_toggle_fullscreen();
+    if (ui_key(VK_F11, 0)) reader_full_screen();
     if (ui_key(VK_OEM_PLUS, 1) || ui_key(VK_ADD, 1)) reader_zoom(1.15f, rd.view.y + rd.view.h / 2);
     if (ui_key(VK_OEM_MINUS, 1) || ui_key(VK_SUBTRACT, 1)) reader_zoom(1 / 1.15f, rd.view.y + rd.view.h / 2);
     if (ui_key('0', 1)) {

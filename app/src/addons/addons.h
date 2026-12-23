@@ -46,12 +46,20 @@ void addons_load(void);
 int addons_count(void);
 const Addon *addons_at(int i);
 const Addon *addons_find(const char *id);
-int addons_count_kind(AddonKind kind);
+int addons_count_kind(AddonKind kind); /* those switched on */
 wchar_t *addon_dir(const Addon *a); /* k_free */
-void addon_remove(const char *id);
+/* Formats and extensions can be switched off without removing them. The last
+ * format stays on: returns 0 and does nothing. */
+int addon_enabled(const Addon *a);
+int addon_enable(const char *id, int on);
+/* The last language, theme or format stays: returns 0 and does nothing. When
+ * the one in use goes, another installed one takes its place. */
+int addon_remove(const char *id);
 /* Applies the language or theme, and remembers it. */
 int addon_use(const char *id);
 int addon_in_use(const Addon *a);
+/* Language and theme: whether one is applied. */
+int addon_chosen(AddonKind kind);
 /* Goes up whenever the installed set changes. */
 u32 addons_generation(void);
 
@@ -70,6 +78,9 @@ int version_compare(const char *a, const char *b);
  * applies it when it is a language or a theme. */
 void catalog_install(Addon *a, int use);
 int catalog_busy(void);
+/* Every frame: if the language in use lacks texts and there is a newer one,
+ * it is installed. */
+void catalog_follow_language(void);
 /* Text of the presentation page: NULL while loading, "" if there is none. */
 const char *catalog_readme(Addon *a);
 const char *catalog_readme_base(const Addon *a);

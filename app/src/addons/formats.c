@@ -40,7 +40,7 @@ void formats_update(void) {
     count = 0;
     for (int i = 0; i < addons_count(); i++) {
         const Addon *a = addons_at(i);
-        if (a->kind != ADDON_FORMAT) continue;
+        if (a->kind != ADDON_FORMAT || !addon_enabled(a)) continue;
         wchar_t *dir = addon_dir(a);
         for (int k = 0; k < a->nextensions && count < K_COUNT(entries); k++) {
             Entry *e = &entries[count++];

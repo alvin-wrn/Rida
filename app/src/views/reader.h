@@ -14,6 +14,8 @@ void reader_path_changed(const wchar_t *from, const wchar_t *to); /* renamed by 
 void reader_left(void);          /* another view is shown */
 void reader_check_file(void);    /* something changed on disk */
 
+int reader_quiet(void);          /* only the page is wanted on screen */
+u32 reader_ground(void);         /* colour around the page */
 int reader_active(void);         /* a document is open or opening */
 const char *reader_title(void);  /* "" if none */
 const wchar_t *reader_path(void);

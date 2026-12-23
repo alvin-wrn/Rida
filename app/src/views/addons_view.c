@@ -77,10 +77,16 @@ static void actions(R r, const Addon *a) {
         }
         r_right(&r, 8);
     }
-    if (ui_icon_button(id + 3, r_right(&r, 34), ICON_TRASH, T(REMOVE), 0)) {
-        if (inst->kind == ADDON_FORMAT && addons_count_kind(ADDON_FORMAT) < 2) ui_toast(T(NEED_ONE_FORMAT));
-        else addon_remove(inst->id);
+    AddonKind k = inst->kind;
+    if (k == ADDON_FORMAT || k == ADDON_EXTENSION) {
+        int on = addon_enabled(inst);
+        R t = r_right(&r, 48);
+        if (r_has(t, ui.mx, ui.my)) ui_tooltip(t, on ? T(TURN_OFF) : T(TURN_ON));
+        if (ui_toggle(id + 4, t, &on) && !addon_enable(inst->id, on)) ui_toast(T(NEED_ONE_FORMAT));
+        r_right(&r, 8);
     }
+    if (ui_icon_button(id + 3, r_right(&r, 34), ICON_TRASH, T(REMOVE), 0) && !addon_remove(inst->id))
+        ui_toast(k == ADDON_FORMAT ? T(NEED_ONE_FORMAT) : k == ADDON_THEME ? T(NEED_ONE_THEME) : T(NEED_ONE_LANGUAGE));
 }
 
 static const char *subtitle(const Addon *a, char *buf, size_t size) {
@@ -106,17 +112,19 @@ static void row(R r, const Addon *a) {
     ui.blocked -= over;
     ui_fill(r, ui_mix(theme.surface, theme.raised, h), 13);
     R pic = r_left(&in, 52);
+    const Addon *inst = addons_find(a->id);
+    int off = inst && !addon_enabled(inst);
     if (a->kind == ADDON_THEME) {
         theme_preview(r_center(pic, 52, 38), a->preview);
     } else {
-        ui_fill(r_center(pic, 44, 44), theme.accent_soft, 11);
-        ui_icon(pic, a->icon ? a->icon : addon_kind_icon(a->kind), 24, theme.accent);
+        ui_fill(r_center(pic, 44, 44), off ? theme.active : theme.accent_soft, 11);
+        ui_icon(pic, a->icon ? a->icon : addon_kind_icon(a->kind), 24, off ? theme.muted : theme.accent);
     }
     r_left(&in, 14);
     in.w -= 222;
     R t = r_top(&in, in.h / 2);
     float nw = K_MIN(ui_text_width(a->name, FONT_STRONG) + 10, t.w);
-    ui_text(r_left(&t, nw), a->name, FONT_STRONG, theme.text, UI_LEFT);
+    ui_text(r_left(&t, nw), a->name, FONT_STRONG, off ? theme.muted : theme.text, UI_LEFT);
     if (query[0]) ui_text(t, kind_name(a->kind), FONT_SMALL, theme.accent, UI_LEFT);
     ui_text(in, subtitle(a, s, sizeof(s)), FONT_SMALL, theme.muted, UI_LEFT);
     actions(act, a);

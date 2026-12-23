@@ -104,6 +104,9 @@ typedef struct Reader {
 
     double active_at;    /* last sign of the reader being there */
     double shown_at;     /* bars stay a moment after it */
+    int quiet;           /* a click on the page put everything but it away */
+    float bars;          /* how much of the bars is showing, 0..1 */
+    double toggle_at;    /* a click waiting to know that it is not a double one */
 } Reader;
 
 extern Reader rd;
@@ -142,6 +145,7 @@ void reader_outline_reload(void); /* its heights belong to a layout */
 
 /* reader_panel.c, reader_style.c */
 void reader_panel_draw(R r);
+void reader_contents_draw(R r); /* reader_contents.c */
 void reader_style_draw(R r);
 
 /* reader_bar.c */
@@ -149,12 +153,16 @@ void reader_toolbar_draw(R r);
 void reader_find_draw(R r);
 void reader_find_show(int hit);
 void reader_read_aloud(int on);
+void reader_chip_draw(R r, float show); /* reader_chip.c */
+void reader_overlay_set(int i, R r);
 R reader_overlay_hole(int i); /* floating bars, so that the page ignores clicks there */
 
 /* reader_input.c */
 void reader_keys(void);
 void reader_mouse(R r);
 void reader_find_open(void);
+void reader_full_screen(void);
+void reader_toggle_bars(void); /* every frame */
 void reader_jump(int page, float y); /* a reader_go that can be undone */
 int reader_can_return(void);
 void reader_return(void);

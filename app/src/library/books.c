@@ -237,7 +237,7 @@ static void write_book(KBuf *o, const Book *b) {
     number(o, "seconds", b->seconds), number(o, "page", b->page), number(o, "pages", b->pages), number(o, "offset", (double)b->offset);
     number(o, "zoom", (double)b->zoom), number(o, "progress", (double)b->progress), number(o, "favorite", b->favorite);
     text(o, "title", b->title), text(o, "author", b->author), text(o, "series", b->series), text(o, "tags", b->tags);
-    text(o, "comment", b->comment), big(o, "file", b->file_stamp), text(o, "file_title", b->file_title);
+    text(o, "comment", b->comment), text(o, "sections", b->sections), big(o, "file", b->file_stamp), text(o, "file_title", b->file_title);
     text(o, "file_author", b->file_author), text(o, "file_series", b->file_series), text(o, "file_date", b->file_date);
     if (b->counts.stamp) {
         big(o, "counted", b->counts.stamp), number(o, "n_pages", b->counts.pages), number(o, "n_paragraphs", b->counts.paragraphs);
@@ -342,7 +342,7 @@ static void read_book(const KJson *j) {
     b->offset = (float)k_json_num(j, "offset", 0), b->zoom = (float)k_json_num(j, "zoom", 0);
     b->progress = (float)k_json_num(j, "progress", 0), b->favorite = k_json_num(j, "favorite", 0) != 0;
     b->title = get_text(j, "title"), b->author = get_text(j, "author"), b->series = get_text(j, "series");
-    b->tags = get_text(j, "tags"), b->comment = get_text(j, "comment"), b->file_stamp = get_big(j, "file");
+    b->tags = get_text(j, "tags"), b->comment = get_text(j, "comment"), b->sections = get_text(j, "sections"), b->file_stamp = get_big(j, "file");
     b->file_title = get_text(j, "file_title"), b->file_author = get_text(j, "file_author");
     b->file_series = get_text(j, "file_series"), b->file_date = get_text(j, "file_date");
     b->counts.stamp = get_big(j, "counted"), b->counts.pages = k_json_num(j, "n_pages", 0);

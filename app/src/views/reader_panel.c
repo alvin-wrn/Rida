@@ -7,8 +7,6 @@
 
 #include <stdio.h>
 
-#define ROW 34.0f
-
 /* "page 12", or how far into the book when it has no fixed pages */
 static void place_name(int page, float offset, char *out, size_t size) {
     char n[16];
@@ -19,44 +17,6 @@ static void place_name(int page, float offset, char *out, size_t size) {
         snprintf(n, sizeof(n), "%d", page + 1);
         tr_fill(out, size, T(PAGE_N), n, NULL);
     }
-}
-
-static void contents(R r) {
-    u32 id = ui_id("panel.contents", 0);
-    if (!rd.noutline) {
-        ui_text_wrap(r_inset(r, 20, 16), T(NO_CONTENTS), FONT_BODY, theme.muted, 0);
-        return;
-    }
-    if (rd.outline_guessed) {
-        R note = r_inset(r_top(&r, 40), 20, 0);
-        ui_text_wrap(note, T(CONTENTS_GUESSED), FONT_SMALL, theme.muted, 2);
-    }
-    int here = -1;
-    float at = rd.nrows ? rd.leaves[rd.rows[reader_row_at(rd.scroll)].first].y0 : 0;
-    if (!rd.paged && rd.nrows) at = (float)((rd.scroll - rd.leaves[rd.pages[rd.page].leaf].y) / (double)rd.zoom);
-    for (int i = 0; i < rd.noutline; i++) {
-        const OutlineItem *o = &rd.outline[i];
-        if (o->page >= 0 && (o->page < rd.page || (o->page == rd.page && o->y <= at + rd.view.h * 0.4f / rd.zoom))) here = i;
-    }
-    ui_scroll_begin(id, r, &rd.panel_scroll);
-    int first = K_MAX((int)(rd.panel_scroll.y / ROW), 0), last = K_MIN(first + (int)(r.h / ROW) + 2, rd.noutline);
-    for (int i = first; i < last; i++) {
-        const OutlineItem *o = &rd.outline[i];
-        R row = r_make(r.x + 8, r.y + 4 + (float)i * ROW - rd.panel_scroll.y, r.w - 24, ROW - 2);
-        float h, indent = 12 + (float)K_MIN(o->level, 6) * 14;
-        if (ui_click(ui_id("panel.item", i), row, &h) && o->page >= 0) reader_jump(o->page, o->y);
-        ui_fill(row, i == here ? theme.accent_soft : ui_alpha(theme.hover, h), 8);
-        R t = r_make(row.x + indent, row.y, row.w - indent - 8, row.h);
-        if (!rd.reflow && o->page >= 0) {
-            char s[16];
-            snprintf(s, sizeof(s), "%d", o->page + 1);
-            ui_text(r_right(&t, 34), s, FONT_SMALL, theme.muted, UI_RIGHT);
-        }
-        const UiFont f = o->level ? FONT_BODY : FONT_STRONG;
-        ui_text(t, o->title, f, i == here ? theme.accent : o->level ? theme.muted : theme.text, UI_LEFT);
-        if (h > 0.9f && ui_text_width(o->title, f) > t.w) ui_tooltip(row, o->title);
-    }
-    ui_scroll_end(id, r, &rd.panel_scroll, (float)rd.noutline * ROW + 80);
 }
 
 static void nothing(R r, const char *title, const char *hint) {
@@ -186,5 +146,5 @@ void reader_panel_draw(R r) {
     if (shown >= 0 && before == PANEL_EXTENSION) extension_view_draw(v[shown], r);
     else if (rd.tab == PANEL_MARKS) bookmarks(r);
     else if (rd.tab == PANEL_HIGHLIGHTS) highlights(r);
-    else contents(r);
+    else reader_contents_draw(r);
 }

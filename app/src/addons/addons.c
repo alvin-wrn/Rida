@@ -87,7 +87,7 @@ const char *addon_description(const Addon *a) {
     const KJson *d = k_json_get(a->json, "description");
     if (!d) return "";
     if (d->type == K_JSON_STRING) return d->str;
-    return k_json_str(d, i18n_language(), k_json_str(d, "en", ""));
+    return k_json_str(d, i18n_language(), k_json_str(d, "en", d->child && d->child->str ? d->child->str : ""));
 }
 
 wchar_t *addon_dir(const Addon *a) {
@@ -113,8 +113,30 @@ const Addon *addons_find(const char *id) {
 
 int addons_count_kind(AddonKind kind) {
     int n = 0;
-    for (int i = 0; i < count; i++) n += list[i]->a.kind == kind;
+    for (int i = 0; i < count; i++) n += list[i]->a.kind == kind && addon_enabled(&list[i]->a);
     return n;
+}
+
+int addon_enabled(const Addon *a) {
+    char key[128];
+    snprintf(key, sizeof(key), "off.%s", a->id);
+    return !setting(key, NULL);
+}
+
+int addon_enable(const char *id, int on) {
+    char key[128];
+    int i = index_of(id);
+    if (i < 0) return 0;
+    const Addon *a = &list[i]->a;
+    if (addon_enabled(a) == !!on) return 1;
+    if (!on && a->kind == ADDON_FORMAT && addons_count_kind(ADDON_FORMAT) < 2) return 0;
+    snprintf(key, sizeof(key), "off.%s", id);
+    setting_set(key, on ? NULL : "1");
+    settings_save();
+    if (a->kind == ADDON_EXTENSION && on) extension_start(id);
+    else if (a->kind == ADDON_EXTENSION) extension_stop(id);
+    generation++;
+    return 1;
 }
 
 /* The arena of a replaced entry is not freed: a job may still be reading it.
@@ -225,32 +247,48 @@ int addon_use(const char *id) {
     return ok;
 }
 
-void addon_remove(const char *id) {
+int addon_chosen(AddonKind kind) {
+    for (int i = 0; i < count; i++)
+        if (list[i]->a.kind == kind && addon_in_use(&list[i]->a)) return 1;
+    return 0;
+}
+
+/* Applies any installed one that can be read, other than `except`. */
+static int use_another(AddonKind kind, const char *except) {
+    for (int i = 0; i < count; i++)
+        if (list[i]->a.kind == kind && (!except || strcmp(list[i]->a.id, except)) && addon_use(list[i]->a.id)) return 1;
+    return 0;
+}
+
+int addon_remove(const char *id) {
     char key[128];
     int i = index_of(id);
-    if (i < 0) return;
+    if (i < 0) return 0;
     Addon *a = &list[i]->a;
-    if (a->kind == ADDON_LANGUAGE && addon_in_use(a)) {
-        i18n_english();
-        setting_set("language", NULL);
-    }
-    if (a->kind == ADDON_THEME && addon_in_use(a)) {
-        theme_builtin(1);
-        setting_set("theme", NULL);
-    }
+    if (a->kind != ADDON_EXTENSION && addons_count_kind(a->kind) - addon_enabled(a) < 1) return 0;
+    if (addon_in_use(a) && !use_another(a->kind, id)) return 0;
     if (a->kind == ADDON_EXTENSION) extension_stop(id);
     snprintf(key, sizeof(key), "addon.%s", id);
+    setting_set(key, NULL);
+    snprintf(key, sizeof(key), "off.%s", id); /* installed again, it starts on */
     setting_set(key, NULL);
     settings_save();
     list[i] = list[--count];
     generation++;
+    return 1;
 }
 
 void addons_load(void) {
     clean();
     setting_each("addon.", add_setting, NULL);
     const char *lang = setting("language", NULL), *th = setting("theme", NULL);
-    theme_builtin(1);
-    if (lang) addon_use(lang);
-    if (th) addon_use(th);
+    theme_builtin(1); /* colours for the window that asks for a theme */
+    if (!lang || !addon_use(lang)) {
+        setting_set("language", NULL);
+        use_another(ADDON_LANGUAGE, NULL);
+    }
+    if (!th || !addon_use(th)) {
+        setting_set("theme", NULL);
+        use_another(ADDON_THEME, NULL);
+    }
 }

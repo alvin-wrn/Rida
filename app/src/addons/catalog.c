@@ -127,15 +127,31 @@ typedef struct Install {
     enum { FAILED, DAMAGED, DONE } result;
 } Install;
 
+/* Removed and installed again, the files are still there until the next start,
+ * and a DLL that was used cannot be written over: what is right is left alone. */
+static int already(const wchar_t *path, const char *sha256) {
+    size_t n;
+    char hex[65] = "";
+    u8 *d = k_file_load(path, &n);
+    if (d) k_sha256_hex(d, n, hex);
+    k_free(d);
+    return !k_stricmp(hex, sha256);
+}
+
 static void install_work(void *arg) {
     Install *in = arg;
     Addon *a = in->a;
     KBuf files[K_COUNT(a->files)];
     memset(files, 0, sizeof(files));
-    int ok = a->nfiles > 0;
+    int ok = a->nfiles > 0, have[K_COUNT(a->files)] = {0};
+    wchar_t *dir = addon_dir(a);
     in->result = FAILED;
     /* everything is downloaded and checked before anything is written */
     for (int i = 0; ok && i < a->nfiles; i++) {
+        wchar_t *p = path_join_utf8(dir, a->files[i].path);
+        have[i] = already(p, a->files[i].sha256);
+        k_free(p);
+        if (have[i]) continue;
         char *url = fetch_resolve(location, a->files[i].url), hex[65];
         ok = fetch(url, &files[i], MAX_FILE, &a->received);
         k_free(url);
@@ -146,8 +162,8 @@ static void install_work(void *arg) {
             ok = 0;
         }
     }
-    wchar_t *dir = addon_dir(a);
     for (int i = 0; ok && i < a->nfiles; i++) {
+        if (have[i]) continue;
         wchar_t *p = path_join_utf8(dir, a->files[i].path), *parent = path_parent(p);
         ok = path_make_dirs(parent) && k_file_save(p, files[i].data, files[i].len);
         k_free(parent);
@@ -172,9 +188,23 @@ static void install_done(void *arg) {
         if (!in->use) ui_toast(tr_fill(text, sizeof(text), T(INSTALL_DONE), a->name, NULL));
     } else {
         app_log("install of %s failed (%d)", a->id, in->result);
-        ui_toast(tr_fill(text, sizeof(text), in->result == DAMAGED ? T(INSTALL_DAMAGED) : T(INSTALL_FAILED), a->name, NULL));
+        if (i18n_language()[0]) ui_toast(tr_fill(text, sizeof(text), in->result == DAMAGED ? T(INSTALL_DAMAGED) : T(INSTALL_FAILED), a->name, NULL));
     }
     k_free(in);
+}
+
+void catalog_follow_language(void) {
+    static int asked, done;
+    if (done || !i18n_missing()) return;
+    if (!asked && state == CATALOG_IDLE) catalog_refresh();
+    asked = 1;
+    if (state != CATALOG_READY) return;
+    done = 1;
+    for (int i = 0; i < addons_count(); i++) {
+        const Addon *a = addons_at(i);
+        Addon *c = a->kind == ADDON_LANGUAGE && addon_in_use(a) ? catalog_find(a->id) : NULL;
+        if (c && version_compare(c->version, a->version) > 0) catalog_install(c, 1);
+    }
 }
 
 void catalog_install(Addon *a, int use) {

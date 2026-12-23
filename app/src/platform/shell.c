@@ -1,8 +1,11 @@
 #include "platform/shell.h"
 
-#include "kit/base.h"
+#include "core/jobs.h"
+#include "core/log.h"
+#include "core/paths.h"
 #include "platform/window.h"
 
+#include <objbase.h>
 #include <shellapi.h>
 #include <shlobj.h>
 
@@ -28,17 +31,29 @@ void clipboard_set(const char *utf8) {
     k_free(w);
 }
 
-void show_in_folder(const wchar_t *file) {
-    PIDLIST_ABSOLUTE id = ILCreateFromPathW(file);
-    if (!id) return;
-    SHOpenFolderAndSelectItems(id, 0, NULL, 0);
+/* Asking Windows to open something answers messages while it waits: on the UI
+ * thread the click being handled would be handled again. So, on a worker. */
+static void folder_work(void *arg) {
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    PIDLIST_ABSOLUTE id = ILCreateFromPathW(arg);
+    if (id) SHOpenFolderAndSelectItems(id, 0, NULL, 0);
     ILFree(id);
+    CoUninitialize();
+    k_free(arg);
 }
+
+static void open_work(void *arg) {
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    INT_PTR r = (INT_PTR)ShellExecuteW(NULL, L"open", arg, NULL, NULL, SW_SHOWNORMAL);
+    app_log("opened a link outside: %s", r > 32 ? "ok" : "failed");
+    CoUninitialize();
+    k_free(arg);
+}
+
+void show_in_folder(const wchar_t *file) { job_run(JOB_NOW, folder_work, NULL, path_dup(file)); }
 
 int open_external(const char *uri) {
     if (k_strnicmp(uri, "http://", 7) && k_strnicmp(uri, "https://", 8) && k_strnicmp(uri, "mailto:", 7)) return 0;
-    wchar_t *w = k_utf8_to_wide(uri);
-    INT_PTR r = (INT_PTR)ShellExecuteW(window_handle(), L"open", w, NULL, NULL, SW_SHOWNORMAL);
-    k_free(w);
-    return r > 32;
+    job_run(JOB_NOW, open_work, NULL, k_utf8_to_wide(uri));
+    return 1;
 }

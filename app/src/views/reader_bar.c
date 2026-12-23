@@ -9,11 +9,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static R bars[2];
+static R bars[3];
+
+void reader_overlay_set(int i, R r) { bars[i] = r; }
 
 R reader_overlay_hole(int i) {
     static const R none = {0, 0, 0, 0};
-    return i < 2 ? bars[i] : none;
+    return i < K_COUNT(bars) ? bars[i] : none;
 }
 
 /* ---- reading aloud: page after page ---- */
@@ -110,16 +112,19 @@ void reader_toolbar_draw(R r) {
     memset(&bars[0], 0, sizeof(R));
     if (!rd.nrows) return;
     reader_place(&now, &total);
-    float w = 10 + 36 * 8 + 8 + 58 + 62 + 8 + (float)(back + voice) * 36;
+    float w = 10 + 36 * 7 + 8 + 58 + 62 + 8 + (float)(back + voice) * 36;
     int zoom = r.w >= w + 36 * 2 + 46 + 8 + (rd.reflow ? 0 : 36) + 20; /* the first to go when there is no room */
     if (zoom) w += 36 * 2 + 46 + 8 + (rd.reflow ? 0 : 36);
     R b = r_make(r.x + (r.w - w) / 2, r.y + r.h - 62, w, 46);
     if (b.x < r.x + 4) b.x = r.x + 4;
     /* it goes away while reading, and comes back when the pointer goes there */
     int close_by = ui.my > r.y + r.h - 110 && r_has(r, ui.mx, ui.my), idle = ui.time - rd.shown_at > 2.5;
-    int hide = !close_by && ui.focus != field && !rd.style_open && (window_is_fullscreen() || (idle && rd.scroll > 0));
+    int hide = !close_by && ui.focus != field && !rd.style_open && (rd.quiet || (idle && rd.scroll > 0));
     if (!hide && !close_by && !idle) ui.animating = 1; /* so that it can leave by itself */
-    float show = ui_anim(ui_id("bar.show", 0), hide ? 0.0f : 1.0f, 14);
+    float show = rd.bars = ui_anim(ui_id("bar.show", 0), hide ? 0.0f : 1.0f, 14);
+    /* the name of the file is only wanted for a moment, and never while typing over it */
+    int name = !rd.quiet && (!idle || r_has(bars[2], ui.mx, ui.my));
+    reader_chip_draw(r, ui_anim(ui_id("chip.show", 0), name ? 1.0f : 0.0f, 14));
     b.y += (1 - show) * 80;
     bars[0] = b;
     if (show <= 0.01f) return;
@@ -166,7 +171,7 @@ void reader_toolbar_draw(R r) {
         else reader_find_open();
     }
     if (ITEM("bar.style", ICON_TEXT, T(READING_STYLE), rd.style_open)) rd.style_open = !rd.style_open;
-    if (ITEM("bar.full", ICON_FULLSCREEN, T(FULLSCREEN), 0)) window_toggle_fullscreen();
+    if (ITEM("bar.full", ICON_FULLSCREEN, T(FULLSCREEN), 0)) reader_full_screen();
 }
 
 /* ---- search ---- */

@@ -1,6 +1,7 @@
 /*
  * First run. The app is an empty shell until it has a language, a theme and at
- * least one format, so a small window asks for those before anything else.
+ * least one format, so a small window asks for those before anything else. It
+ * comes back if one of them goes missing or cannot be read.
  */
 #include "addons/addons.h"
 #include "core/i18n.h"
@@ -10,13 +11,27 @@
 
 #include <stdio.h>
 
-static int step, waiting; /* waiting: move on when the installations end */
-static char chosen[2][64] = {"en", "dark"};
+enum { LANGUAGE, THEME, FORMATS, STEPS };
+static int step = -1, waiting; /* waiting: move on when the installations end */
+static char chosen[2][64];
 static char formats[32][64];
 static int nformats;
-static UiScroll scroll[3];
+static char tried[32][64]; /* installed only to see how they look */
+static int ntried;
+static UiScroll scroll[STEPS];
 
-int setup_needed(void) { return !setting("setup", NULL) || !addons_count_kind(ADDON_FORMAT); }
+static int lacks(int s) {
+    return s == FORMATS ? !addons_count_kind(ADDON_FORMAT) : !addon_chosen(s == LANGUAGE ? ADDON_LANGUAGE : ADDON_THEME);
+}
+
+int setup_needed(void) { return !setting("setup", NULL) || lacks(LANGUAGE) || lacks(THEME) || lacks(FORMATS); }
+
+/* The first time every step is shown; later, only what has gone missing. */
+static int next_step(int s) {
+    int all = !setting("setup", NULL);
+    while (s < STEPS && !all && !lacks(s)) s++;
+    return s;
+}
 
 static int picked(const char *id) {
     for (int i = 0; i < nformats; i++)
@@ -24,18 +39,50 @@ static int picked(const char *id) {
     return 0;
 }
 
+/* languages and themes are applied at once, so the choice can be seen */
+static void apply(Addon *a) {
+    k_strlcpy(chosen[a->kind == ADDON_THEME], a->id, sizeof(chosen[0]));
+    if (addon_use(a->id)) return;
+    if (ntried < K_COUNT(tried)) k_strlcpy(tried[ntried++], a->id, sizeof(tried[0]));
+    catalog_install(a, 1);
+}
+
 static void choose(Addon *a) {
     if (a->kind == ADDON_FORMAT) {
         int i = picked(a->id);
         if (i) memmove(formats[i - 1], formats[i], (size_t)(--nformats - (i - 1)) * sizeof(formats[0]));
         else if (nformats < K_COUNT(formats)) k_strlcpy(formats[nformats++], a->id, sizeof(formats[0]));
-        return;
+    } else {
+        apply(a);
     }
-    /* languages and themes are applied at once, so the choice can be seen */
-    k_strlcpy(chosen[a->kind == ADDON_THEME], a->id, sizeof(chosen[0]));
-    if (!addon_use(a->id)) catalog_install(a, 1);
 }
 
+/* Only what was chosen stays: the rest would be taking up space for nothing. */
+static void forget_tried(void) {
+    for (int i = 0; i < ntried; i++)
+        if (strcmp(tried[i], chosen[0]) && strcmp(tried[i], chosen[1])) addon_remove(tried[i]);
+    ntried = 0;
+}
+
+/* Starts with the language of Windows, if there is one like it. */
+static void suggest(void) {
+    wchar_t locale[LOCALE_NAME_MAX_LENGTH] = L"";
+    int kind = step == LANGUAGE ? ADDON_LANGUAGE : ADDON_THEME;
+    GetUserDefaultLocaleName(locale, K_COUNT(locale));
+    char *mine = k_wide_to_utf8(locale);
+    Addon *best = NULL;
+    for (int i = 0; i < catalog_count(); i++) {
+        Addon *a = catalog_at(i);
+        if ((int)a->kind != kind) continue;
+        const char *l = k_json_str(a->json, "locale", a->id);
+        size_t n = strlen(l);
+        int same = kind == ADDON_LANGUAGE ? !k_strnicmp(l, mine, n) && (!mine[n] || mine[n] == '-') : !strcmp(a->id, "dark");
+        if (!best || same) best = a;
+        if (same) break;
+    }
+    k_free(mine);
+    if (best) apply(best);
+}
 static void rows(R r, AddonKind kind, UiScroll *s) {
     float y = r.y - s->y, h = kind == ADDON_LANGUAGE ? 52 : 64, start = y;
     ui_scroll_begin(ui_id("setup.list", kind), r, s);
@@ -68,7 +115,7 @@ static void rows(R r, AddonKind kind, UiScroll *s) {
 }
 
 static int installed_all(void) {
-    if (step < 2) return addons_find(chosen[step]) != NULL;
+    if (step < FORMATS) return addon_chosen(step == LANGUAGE ? ADDON_LANGUAGE : ADDON_THEME);
     for (int i = 0; i < nformats; i++)
         if (!addons_find(formats[i])) return 0;
     return nformats > 0;
@@ -76,7 +123,7 @@ static int installed_all(void) {
 
 static void next(void) {
     waiting = 1;
-    if (step < 2) {
+    if (step < FORMATS) {
         Addon *a = catalog_find(chosen[step]);
         if (!addon_use(chosen[step]) && a) catalog_install(a, 1);
         return;
@@ -87,61 +134,83 @@ static void next(void) {
     }
 }
 
+static int round_button(const char *name, R r, const char *icon) {
+    float h;
+    int click = ui_click(ui_id(name, 0), r, &h);
+    ui_fill(r, ui_mix(theme.accent, theme.accent_hover, h), 9);
+    ui_icon(r, icon, 20, theme.on_accent);
+    return click;
+}
+
+/* Until there is a language there is nothing to say it with, so the first
+ * screen makes do with pictures and the names of the languages. */
 void setup_draw(R r) {
-    static const AddonKind kinds[3] = {ADDON_LANGUAGE, ADDON_THEME, ADDON_FORMAT};
+    static const AddonKind kinds[STEPS] = {ADDON_LANGUAGE, ADDON_THEME, ADDON_FORMAT};
+    int words = i18n_language()[0] != 0, first = !setting("setup", NULL);
+    if (step < 0) step = next_step(LANGUAGE);
     if (catalog_state() == CATALOG_IDLE) catalog_refresh();
+    int ready = catalog_state() == CATALOG_READY;
+    if (ready && step < FORMATS && !chosen[step][0]) suggest();
     r = r_inset(r, 34, 0);
     R bottom = r_inset(r_bottom(&r, 76), 0, 18);
     r_top(&r, 6);
 
-    char s[64], a[16];
-    snprintf(a, sizeof(a), "%d", step + 1);
-    ui_text(r_top(&r, 22), step ? tr_fill(s, sizeof(s), T(SETUP_STEP), a, "3") : T(SETUP_WELCOME), FONT_BODY, theme.accent, UI_LEFT);
-    ui_text(r_top(&r, 36), step == 0 ? T(SETUP_LANGUAGE) : step == 1 ? T(SETUP_THEME) : T(SETUP_FORMATS), FONT_TITLE, theme.text, UI_LEFT);
-    ui_text(r_top(&r, 26), step == 0 ? T(SETUP_LANGUAGE_HINT) : step == 1 ? T(SETUP_THEME_HINT) : T(SETUP_FORMATS_HINT), FONT_BODY,
-            theme.muted, UI_LEFT);
+    R head = r_top(&r, 84);
+    if (words) {
+        char s[64], a[16];
+        snprintf(a, sizeof(a), "%d", step + 1);
+        ui_text(r_top(&head, 22), !first ? T(SETUP_AGAIN) : step ? tr_fill(s, sizeof(s), T(SETUP_STEP), a, "3") : T(SETUP_WELCOME), FONT_BODY, theme.accent, UI_LEFT);
+        ui_text(r_top(&head, 36), step == LANGUAGE ? T(SETUP_LANGUAGE) : step == THEME ? T(SETUP_THEME) : T(SETUP_FORMATS), FONT_TITLE, theme.text, UI_LEFT);
+        ui_text(head, step == LANGUAGE ? T(SETUP_LANGUAGE_HINT) : step == THEME ? T(SETUP_THEME_HINT) : T(SETUP_FORMATS_HINT), FONT_BODY, theme.muted, UI_LEFT);
+    } else {
+        ui_icon(r_left(&head, 48), addon_kind_icon(kinds[step]), 42, theme.accent);
+    }
     r_top(&r, 14);
 
-    int ready = catalog_state() == CATALOG_READY;
     if (catalog_state() == CATALOG_LOADING) {
         R c = r_center(r, r.w, 80);
         ui_spinner(r_top(&c, 40), theme.accent);
-        ui_text(c, T(CATALOG_LOADING), FONT_BODY, theme.muted, UI_CENTER);
+        if (words) ui_text(c, T(CATALOG_LOADING), FONT_BODY, theme.muted, UI_CENTER);
     } else if (!ready) {
         R c = r_center(r, r.w, 130);
         ui_icon(r_top(&c, 44), ICON_WARNING, 34, theme.muted);
-        ui_text(r_top(&c, 34), T(CATALOG_ERROR), FONT_BODY, theme.text, UI_CENTER);
-        c = r_center(c, ui_button_width(T(RETRY)), 38);
-        if (ui_button(ui_id("setup.retry", 0), c, T(RETRY), BTN_PRIMARY, 1)) catalog_refresh();
+        R text = r_top(&c, 34);
+        if (words) ui_text(text, T(CATALOG_ERROR), FONT_BODY, theme.text, UI_CENTER);
+        if (round_button("setup.retry", r_center(c, 58, 38), ICON_REFRESH)) catalog_refresh();
     } else {
         rows(r_make(r.x, r.y, r.w + 14, r.h), kinds[step], &scroll[step]); /* the scroll bar goes in the margin */
     }
 
     /* progress: three dots, the current one longer */
-    for (int i = 0; i < 3; i++) {
+    float x = bottom.x;
+    for (int i = 0; i < STEPS && first; i++) {
         float w = ui_anim(ui_id("setup.dot", i), i == step ? 1.0f : 0.0f, 14);
-        static float x;
-        if (!i) x = bottom.x;
         ui_fill(r_make(x, bottom.y + bottom.h / 2 - 3, 6 + 16 * w, 6), i <= step ? theme.accent : theme.active, 3);
         x += 6 + 16 * w + 6;
     }
-    const char *label = step == 2 ? T(SETUP_START) : T(CONTINUE);
-    int can = ready && !waiting && (step < 2 || nformats > 0);
-    R b = r_right(&bottom, ui_button_width(label) + 14);
+    int can = ready && !waiting && (step == FORMATS ? nformats > 0 : chosen[step][0] != 0), go = 0;
+    const char *label = !words ? "" : step == FORMATS ? T(SETUP_START) : T(CONTINUE);
+    R b = r_right(&bottom, words ? ui_button_width(label) + 14 : 64);
     if (waiting) {
         ui_fill(b, theme.active, 9);
         ui_spinner(b, theme.accent);
-    } else if (ui_button(ui_id("setup.next", 0), b, label, BTN_PRIMARY, can) || (can && ui_key(VK_RETURN, 0))) {
-        next();
+    } else {
+        go = words ? ui_button(ui_id("setup.next", 0), b, label, BTN_PRIMARY, can) : can && round_button("setup.next", b, ICON_FORWARD);
+        go |= can && ui_key(VK_RETURN, 0);
     }
+    if (go) next();
     r_right(&bottom, 10);
-    if (step && !waiting && ui_button(ui_id("setup.back", 0), r_right(&bottom, ui_button_width(T(BACK))), T(BACK), BTN_QUIET, 1)) step--;
+    if (first && step && !waiting && ui_button(ui_id("setup.back", 0), r_right(&bottom, ui_button_width(T(BACK))), T(BACK), BTN_QUIET, 1)) step--;
 
     if (waiting && !catalog_busy()) {
         waiting = 0;
         if (!installed_all()) return; /* a message has said why */
-        if (step < 2) step++;
-        else app_setup_finished();
+        step = next_step(step + 1);
+        if (step == STEPS) {
+            forget_tried();
+            step = -1;
+            app_setup_finished();
+        }
         ui_redraw();
     }
 }

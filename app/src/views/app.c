@@ -104,6 +104,7 @@ void app_frame(void) {
         return;
     }
     follow_addons();
+    catalog_follow_language();
     inspect_step();
 
     /* shortcuts that work everywhere */
@@ -127,7 +128,11 @@ void app_frame(void) {
             }
     }
 
-    if (!window_is_fullscreen()) {
+    /* put away while reading, it comes back when the pointer goes there */
+    int away = view == VIEW_READER && reader_quiet() && !(ui.my >= 0 && ui.my < TITLEBAR_HEIGHT);
+    if (away && !window_is_fullscreen()) {
+        ui_ground(r_top(&r, TITLEBAR_HEIGHT), reader_ground());
+    } else if (!window_is_fullscreen()) {
         int logo = 0, compact = ui.w < 820;
         R in = titlebar(&r, &logo);
         if (logo) app_go(VIEW_LIBRARY);

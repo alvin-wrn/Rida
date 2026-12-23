@@ -343,6 +343,7 @@ int reader_page_count(void) { return rd.doc ? rd.n : 0; }
 
 void reader_show_panel(const char *key) {
     rd.sidebar = 1;
+    rd.quiet = 0;
     rd.tab = PANEL_EXTENSION;
     k_strlcpy(rd.panel, key, sizeof(rd.panel));
 }
@@ -539,6 +540,9 @@ static void pages(R r) {
     }
 }
 
+int reader_quiet(void) { return rd.doc && rd.quiet; }
+u32 reader_ground(void) { return rd.reflow ? reader_paper() : theme.desk; }
+
 void reader_draw(R r) {
     if (!rd.doc) {
         if (rd.opening) {
@@ -556,8 +560,9 @@ void reader_draw(R r) {
         return;
     }
     if (rd.active_at == 0) rd.active_at = rd.shown_at = ui.time;
+    reader_toggle_bars();
     track_time();
-    float open = ui_anim(ui_id("reader.side", 0), rd.sidebar ? 1.0f : 0.0f, 20);
+    float open = ui_anim(ui_id("reader.side", 0), rd.sidebar && !rd.quiet ? 1.0f : 0.0f, 20);
     if (open > 0) {
         float w = K_MIN(SIDE, ui.w * 0.45f);
         R side = r_left(&r, w * open);
@@ -567,7 +572,7 @@ void reader_draw(R r) {
         reader_panel_draw(side);
         ui_clip_pop();
     }
-    open = ui_anim(ui_id("reader.style", 0), rd.style_open ? 1.0f : 0.0f, 20);
+    open = ui_anim(ui_id("reader.style", 0), rd.style_open && !rd.quiet ? 1.0f : 0.0f, 20);
     if (open > 0) {
         float w = K_MIN(SIDE + 30, ui.w * 0.5f);
         R side = r_right(&r, w * open);
@@ -583,7 +588,7 @@ void reader_draw(R r) {
         reader_measure();
         reader_go_part(rd.anchor_page, rd.anchor_offset);
     }
-    ui_ground(r, rd.reflow ? reader_paper() : theme.desk);
+    ui_ground(r, reader_ground());
     if (rd.nrows) {
         reader_fit();
         reader_keys(); /* after the panels: a focused field there takes its keys first */

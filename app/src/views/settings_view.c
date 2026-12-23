@@ -128,19 +128,13 @@ static float extensions(R r, float y) {
     y = heading(r, y, T(EXTENSIONS), T(EXTENSIONS_HINT));
     for (int i = 0; i < addons_count(); i++) {
         const Addon *a = addons_at(i);
-        char key[128];
         if (a->kind != ADDON_EXTENSION) continue;
         n++;
-        snprintf(key, sizeof(key), "off.%s", a->id);
         R c = r_make(r.x, y, r.w, 44);
         ui_icon(r_left(&c, 32), a->icon ? a->icon : ICON_EXTENSION, 22, theme.accent);
         r_left(&c, 6);
-        int on = !setting(key, NULL);
-        if (ui_toggle(ui_id(a->id, 21), r_right(&c, 48), &on)) {
-            setting_set(key, on ? NULL : "1");
-            if (on) extension_start(a->id);
-            else extension_stop(a->id);
-        }
+        int on = addon_enabled(a);
+        if (ui_toggle(ui_id(a->id, 21), r_right(&c, 48), &on)) addon_enable(a->id, on);
         ui_text(c, a->name, FONT_HEADING, theme.text, UI_LEFT);
         y += 50;
         float h = extension_settings_draw(a->id, r_make(r.x, y, r.w, 0));

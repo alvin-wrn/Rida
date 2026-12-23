@@ -1,6 +1,7 @@
 /*
- * Texts of the interface. English is built in; a language plugin is a JSON file
- * with the same keys, and anything it leaves out stays in English.
+ * Texts of the interface. The program carries none: they come from the installed
+ * language, a JSON file with these keys. The English beside each key is only the
+ * source of plugins/languages/en (tools/strings.c) and is not compiled in.
  *
  * Placeholders are {0} and {1}, never printf formats: translations come from
  * other people and must not be able to break anything.
@@ -33,6 +34,7 @@
     X(SETUP_FORMATS, "What do you read?")                                               \
     X(SETUP_FORMATS_HINT, "Pick at least one. Only what you choose is downloaded.")     \
     X(SETUP_START, "Start reading")                                                     \
+    X(SETUP_AGAIN, "Something is missing")                                              \
     X(SETUP_STEP, "Step {0} of {1}")                                                    \
     X(CATALOG_LOADING, "Getting the catalog")                                           \
     X(CATALOG_ERROR, "The catalog could not be downloaded. Check your connection.")     \
@@ -65,6 +67,9 @@
     X(READER_PASSWORD_HINT, "Password")                                                 \
     X(OPEN, "Open")                                                                     \
     X(CONTENTS, "Contents")                                                             \
+    X(CONTENTS_FIND, "Find a title")                                                    \
+    X(EXPAND_ALL, "Expand all")                                                         \
+    X(COLLAPSE_ALL, "Collapse all")                                                     \
     X(NO_CONTENTS, "This document has no table of contents")                            \
     X(ZOOM_IN, "Zoom in")                                                               \
     X(ZOOM_OUT, "Zoom out")                                                             \
@@ -102,7 +107,11 @@
     X(EXTENSION_TRUST, "Extensions are programs: install only those you trust.")        \
     X(EXTENSION_NO_SETTINGS, "This extension has no settings")                          \
     X(EXTENSION_FAILED, "{0} could not be started")                                     \
-    X(NEED_ONE_FORMAT, "Keep at least one format installed")                            \
+    X(NEED_ONE_FORMAT, "Keep at least one format turned on")                            \
+    X(TURN_ON, "Turn on")                                                               \
+    X(TURN_OFF, "Turn off")                                                             \
+    X(NEED_ONE_LANGUAGE, "This is the only language. Install another one first.")       \
+    X(NEED_ONE_THEME, "This is the only theme. Install another one first.")             \
     X(INSTALL_FAILED, "{0} could not be installed")                                     \
     X(INSTALL_DAMAGED, "The download of {0} does not match the catalog and was discarded") \
     X(INSTALL_DONE, "{0} is ready")                                                     \
@@ -269,8 +278,8 @@ const char *tr(StringId id);
 /* Replaces {0} and {1}. */
 const char *tr_fill(char *buf, size_t size, const char *text, const char *a0, const char *a1);
 
-const char *i18n_language(void); /* "en" */
-void i18n_english(void);
+const char *i18n_language(void); /* "en"; "" before one is chosen */
+int i18n_missing(void);          /* texts the present language lacks */
 int i18n_load(const char *id, const wchar_t *file);
 
 #endif
