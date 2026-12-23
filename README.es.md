@@ -40,3 +40,11 @@ programar), extensiones, formatos y cómo publicarlos.
 ## Licencia
 
 [MIT](LICENSE)
+
+## Apoyar el proyecto
+
+Rīdā es gratis y no reserva nada para quien paga. Si te resulta útil y quieres
+apoyar su desarrollo, puedes hacerlo en Patreon. Siempre se agradece, nunca se
+espera. ♡
+
+[![Apóyame en Patreon](https://img.shields.io/badge/Ap%C3%B3yame%20en-Patreon-C37B52?style=for-the-badge&logo=patreon&logoColor=white)](https://www.patreon.com/c/alvin_wrn)

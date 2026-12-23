@@ -69,3 +69,11 @@ of CSS works: [docs/css-support.md](docs/css-support.md).
 ## Licence
 
 [MIT](LICENSE)
+
+## Support
+
+Rīdā is free, and nothing in it is kept for those who pay. If you find it useful
+and would like to support its development, you can do so on Patreon. Always
+appreciated, never expected. ♡
+
+[![Support me on Patreon](https://img.shields.io/badge/Support%20me%20on-Patreon-C37B52?style=for-the-badge&logo=patreon&logoColor=white)](https://www.patreon.com/c/alvin_wrn)
