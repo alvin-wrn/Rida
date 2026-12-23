@@ -83,20 +83,20 @@
   "id": "markdown",
   "type": "format",
   "api": 1,
-  "version": "1.0.1",
+  "version": "1.1.0",
   "name": "Markdown",
   "author": "Rīdā",
   "description": {
-    "en": "Markdown documents, with tables, tasks and footnotes.",
-    "es": "Documentos Markdown, con tablas, tareas y notas al pie."
+    "en": "Markdown documents, with tables, tasks, footnotes and LaTeX formulas.",
+    "es": "Documentos Markdown, con tablas, tareas, notas al pie y fórmulas en LaTeX."
   },
   "entry": "markdown.dll",
   "extensions": ["md", "markdown"],
   "icon": "M4 5.500h16a1.500 1.500 0 0 1 1.500 1.500v10a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 17V7A1.500 1.500 0 0 1 4 5.500zM6 15V9l2.750 3L11.500 9v6M16 9v6M13.750 12.750 16 15l2.250-2.250",
   "readme": "formats/markdown/README.md",
   "files": [
-    {"path": "plugin.json", "url": "formats/markdown/plugin.json", "sha256": "d8a25f11e5b0dbc5b50cf8a775cf2350b6b22fa29083e8824bdc5f8343ae7df5", "size": 554},
-    {"path": "markdown.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/markdown-1.0.1.dll", "sha256": "3380913b4fdf2a0482d54124abf806463333c6cf1f3d7b5c547acc5378de79ee", "size": 942080}
+    {"path": "plugin.json", "url": "formats/markdown/plugin.json", "sha256": "c3fa57626d72b271deadb8858b9f526d0196ae75056441f2f441d03a1a1a4c21", "size": 590},
+    {"path": "markdown.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/markdown-1.1.0.dll", "sha256": "f3d4a33d16bf10a85c0f422354d45211ab859835b41827576b282a25620a73b1", "size": 982016}
   ]
 },
 {
