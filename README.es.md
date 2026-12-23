@@ -12,8 +12,9 @@ EPUB, PDF, DjVu, Word, Markdown y HTML. Sin librerías, sin frameworks, sin ento
 ## Descargar
 
 **[Descargar Rīdā](https://github.com/alvin-wrn/Rida/releases/latest/download/Rida.exe)**: un
-solo archivo de 1,4 MB para Windows de 64 bits, sin nada que instalar. Todas las
-versiones están en [Releases](https://github.com/alvin-wrn/Rida/releases).
+solo archivo de 1,7 MB para Windows de 64 bits, sin nada que instalar. A partir de ahí se
+actualiza sola, o solo te avisa, como prefieras. Todas las versiones están en
+[Releases](https://github.com/alvin-wrn/Rida/releases).
 
 Windows puede avisar de que «protegió su PC», porque el programa no está firmado. Se
 abre con *Más información > Ejecutar de todas formas*. Lo compila GitHub a partir del
@@ -50,6 +51,8 @@ código que ves aquí; también puedes [compilarlo tú](#compilar).
 | Dibuja sobre cualquier página | Listas de citas de todos tus documentos |
 | ![Búsquedas web](docs/images/reader-web.png) | ![Carpetas](docs/images/browser.png) |
 | Tus propias búsquedas web | Un explorador que enseña lo que hay dentro |
+| ![AI Mode](docs/images/reader-ai.png) | ![Estadísticas](docs/images/statistics.png) |
+| Pregunta a tu agente de IA sobre un pasaje, en la página | Qué lees y cuándo, solo para ti |
 
 Todas las vistas, una a una: [recorrido por Rīdā](docs/tour.es.md).
 
@@ -58,7 +61,7 @@ Todas las vistas, una a una: [recorrido por Rīdā](docs/tour.es.md).
 Un EPUB es una página web metida en una caja, y lo habitual es incluir un navegador
 entero con el lector. Rīdā tiene su propio motor, con lo que usan los documentos y
 nada más: sin scripts, sin red y sin animaciones. Lo mismo pasa con el PDF, las
-fuentes, las imágenes y la interfaz. El programa ocupa alrededor de 1,4 MB, y todo
+fuentes, las imágenes y la interfaz. El programa ocupa alrededor de 1,7 MB, y todo
 lo que hace se puede leer en este repositorio.
 
 Qué funciona de CSS, qué no y por qué: [docs/css-support.md](docs/css-support.md) (en
@@ -89,8 +92,9 @@ Ctrl+Mayús+D dibuja.
 ## Privacidad
 
 No hay cuentas, y no se mide ni se envía nada. Rīdā usa la red para leer el catálogo
-de complementos (al abrirse y una vez al día, y se puede desactivar) y sus páginas, y
-para descargar los que instalas y sus versiones nuevas. Las búsquedas web
+de complementos y saber si hay una Rīdā más nueva (al abrirse y una vez al día; cada cosa
+se puede desactivar), para mostrar las páginas de los complementos y para descargar los que
+instalas y las versiones nuevas. Las búsquedas web
 se abren en tu navegador, y solo cuando pulsas el botón. Si activas el
 [AI Mode](docs/ai-mode.es.md#privacidad), programas tuyos en este equipo pueden ver lo que
 lees, y lo que hagan con ello depende de ellos.

@@ -12,8 +12,9 @@ EPUB, PDF, DjVu, Word, Markdown and HTML. No libraries, no frameworks, no runtim
 ## Download
 
 **[Download Rīdā](https://github.com/alvin-wrn/Rida/releases/latest/download/Rida.exe)**: one
-file of 1.4 MB for 64-bit Windows, with nothing to install. All versions are in
-[Releases](https://github.com/alvin-wrn/Rida/releases).
+file of 1.7 MB for 64-bit Windows, with nothing to install. From then on it
+[updates itself](docs/using.md#new-versions-of-rīdā), or only tells you, as you prefer. All
+versions are in [Releases](https://github.com/alvin-wrn/Rida/releases).
 
 Windows may say that it "protected your PC", because the program is not signed.
 *More info > Run anyway* opens it. GitHub builds it from the source you see here;
@@ -49,6 +50,8 @@ you can also [build it yourself](#building).
 | Draw on any page | Lists of quotes from every document |
 | ![Web searches](docs/images/reader-web.png) | ![Folders](docs/images/browser.png) |
 | Web searches of your own | A folder browser that shows what is inside |
+| ![AI Mode](docs/images/reader-ai.png) | ![Statistics](docs/images/statistics.png) |
+| Ask your AI agent about a passage, on the page | What you read and when, only for you |
 
 Every view, one by one: [a tour of Rīdā](docs/tour.md).
 
@@ -57,7 +60,7 @@ Every view, one by one: [a tour of Rīdā](docs/tour.md).
 A book in EPUB is a web page in a box, and the usual answer is to ship a whole
 browser with the reader. Rīdā has its own engine instead, with what documents use
 and nothing else: no scripts, no network, no animations. The same goes for PDF,
-fonts, images and the interface. The program takes about 1.4 MB, and everything it
+fonts, images and the interface. The program takes about 1.7 MB, and everything it
 does can be read in this repository.
 
 What of CSS works, what does not and why: [docs/css-support.md](docs/css-support.md).
@@ -86,8 +89,9 @@ Extensions add theirs: Ctrl+M saves a note, Ctrl+Q a quote, Ctrl+Shift+D draws.
 ## Privacy
 
 There is no account and nothing is measured or sent. Rīdā uses the network to read
-the catalog of add-ons (when it opens and once a day, which can be turned off) and
-their pages, and to download those you install and their new versions. A web search opens in your
+the catalog of add-ons and whether there is a newer Rīdā (when it opens and once a day;
+each can be turned off), to show the pages of the add-ons, and to download those you
+install and the new versions. A web search opens in your
 browser, only when you press it. If you turn on [AI Mode](docs/ai-mode.md#privacy), programs of
 yours in this computer can see what you read, and what they do with it is up to them.
 

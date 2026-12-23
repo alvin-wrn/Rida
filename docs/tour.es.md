@@ -98,6 +98,15 @@ El **dibujo** pinta sobre las páginas y permite escribir notas sobre una zona. 
 dibujas sigue en las mismas palabras aunque cambie la fuente o la ventana, hasta que
 lo borres.
 
+## En compañía
+
+![AI Mode](images/reader-ai.png)
+
+Con el **AI Mode**, el agente de IA que ya usas ve lo que lees. Selecciona un pasaje o
+enmarca una parte de la página, pregunta, y te responde ahí mismo. Sus marcas van aparte de
+las tuyas y se pueden quitar. Está desactivado hasta que lo actives:
+[cómo se hace](ai-mode.es.md).
+
 ## Complementos
 
 ![Complementos](images/addons.png)
