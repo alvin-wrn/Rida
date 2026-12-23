@@ -271,6 +271,10 @@ int css_list_type(const char *name); /* LS_*, or -1 */
 int css_color(CssCtx *cx, const CssTok *t, int n, CssColor *out);
 int css_image(CssCtx *cx, const CssTok *t, int n, CssImage *out);
 int css_position(CssCtx *cx, const CssTok *t, int n, CssLen out[2]);
+/* effect.c: whole values, in the form of property parsers */
+int css_shape(CssCtx *cx, const CssTok *t, int n, const void *arg, void *out);
+int css_filter(CssCtx *cx, const CssTok *t, int n, const void *arg, void *out);
+int css_border_sides(CssCtx *cx, const CssTok *t, int n, const void *arg, void *out);
 int css_is_image(const CssTok *t);
 int css_keyword(const CssTok *t, const char *const *names); /* index or -1 */
 

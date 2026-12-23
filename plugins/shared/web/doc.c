@@ -136,6 +136,8 @@ static void free_box(Box *b) {
 static void drop_layout(WebDoc *d) {
     if (d->root_box) free_box(d->root_box);
     d->root_box = NULL;
+    for (int i = 0; i < d->nforeign; i++) free_box(d->foreign[i]);
+    d->nforeign = 0;
     for (Inline *i = d->inlines, *next; i; i = next) {
         next = i->next;
         k_free(i->text);
@@ -179,13 +181,18 @@ static void style_and_layout(WebDoc *d, CssCascade *c) {
         int again = css_cascade_run(c, d->root, d->url);
         const WebNode *body = web_find_tag(d->root, TAG_body);
         web_svg_fonts(d);
-        if (d->is_image) return;
+        if (d->is_image) {
+            web_build_foreign(d);
+            web_layout_foreign(d);
+            return;
+        }
         if (!d->view.fixed && d->view.page_height <= 0)
             d->vertical = d->root->style->writing_mode != WM_HORIZONTAL || (body && body->style && body->style->writing_mode != WM_HORIZONTAL);
         choose_canvas(d);
         if (d->vertical) turn_tree(d);
         web_build_boxes(d);
         web_layout_doc(d);
+        web_layout_foreign(d);
         if (!again || turn == 3 || !measure_containers(d)) return;
         drop_layout(d);
         for (WebNode *n = d->root; n; n = web_next_node(n, d->root)) n->box = NULL;
@@ -220,11 +227,11 @@ WebDoc *web_doc_open(WebEnv *env, const char *url, const u8 *data, size_t n, con
     css_cascade_free(l.c);
     k_free(text);
     d->view.user_css = NULL;
+    web_compute_ink(d);
     if (d->is_image) {
         d->memory += d->arena.total;
         return d;
     }
-    web_compute_ink(d);
     web_find_anchors(d);
     d->memory += d->arena.total + sizeof(*d);
     return d;
@@ -240,6 +247,7 @@ void web_doc_free(WebDoc *d) {
     k_free(d->font_rules);
     k_free((void *)d->counter_styles.v);
     k_free(d->inline_abs);
+    k_free(d->foreign);
     k_free(d->notes);
     k_free(d->reserve);
     k_free(d->anchors);

@@ -5,6 +5,7 @@
  * The recursion follows the document, whose depth the parser limits.
  */
 #include "web/layout/counters.h"
+#include "web/paint/paint.h"
 #include "web/svg/svg.h"
 #include "web/text/unicode.h"
 
@@ -317,7 +318,7 @@ static Saved enter(Build *b, Box *x) {
     x->positioned = s->position != POS_STATIC && s->position != POS_FOOTNOTE;
     x->abs = s->position == POS_ABSOLUTE || fixed;
     x->flt = s->flt;
-    x->stacking = (x->positioned && !s->z_index.is_auto) || s->opacity < 1 || s->transform.n || s->blend;
+    x->stacking = (x->positioned && !s->z_index.is_auto) || s->transform.n || web_has_effect(s);
     if (x->abs) {
         Box *cb = fixed ? b->d->root_box : b->cb;
         if (cb->type == BOX_INLINE) {
@@ -1059,6 +1060,39 @@ static void children(Build *b, Flow *f, WebNode *n) {
     }
 }
 
+/* Each <foreignObject> is a small page of its own. */
+static void foreign(Build *b) {
+    WebDoc *d = b->d;
+    for (WebNode *n = d->root; n; n = web_next_node(n, d->root)) {
+        if (!n->name || n->ns != WEB_NS_SVG || strcmp(n->name, "foreignobject") || !n->style || n->style->display == DISP_NONE) continue;
+        Style *s = k_arena_alloc(&d->arena, sizeof(*s));
+        *s = *n->style;
+        s->display = DISP_FLOW_ROOT;
+        s->position = POS_RELATIVE;
+        s->flt = FLOAT_NONE;
+        s->opacity = 1;
+        s->transform.n = s->filter.n = s->mask_image.n = 0; /* the drawing sees to these */
+        s->clip_path = NULL;
+        Box *x = new_box(b, BOX_BLOCK, s, n);
+        x->bfc = x->positioned = x->stacking = 1;
+        n->box = x;
+        b->cb = b->sc = x;
+        Flow f = {0};
+        f.block = x;
+        children(b, &f, n);
+        finish_flow(&f);
+        K_PUSH(d->foreign, d->nforeign, d->cforeign, x);
+    }
+}
+
+void web_build_foreign(WebDoc *d) {
+    Build *b = k_alloc(sizeof(*b));
+    b->d = d;
+    foreign(b);
+    k_free(b->counters);
+    k_free(b);
+}
+
 void web_build_boxes(WebDoc *d) {
     Build *b = k_alloc(sizeof(*b)); /* the anonymous style cache is too big for the stack */
     b->d = d;
@@ -1075,6 +1109,7 @@ void web_build_boxes(WebDoc *d) {
     children(b, &f, d->root);
     finish_flow(&f);
     d->pictures = b->images;
+    foreign(b);
     k_free(b->counters);
     k_free(b);
 }

@@ -52,7 +52,7 @@ const char web_ua_css[] =
     "input:checked{background:currentcolor;background-clip:content-box}"
     "textarea{min-width:14em;min-height:3em}"
     "img,video,canvas,iframe,embed,object{overflow:clip}"
-    "svg:not(:root){overflow:hidden}"
+    "svg:not(:root),marker,symbol,foreignobject{overflow:hidden}"
     "video,audio,iframe{background:rgba(128,128,128,.18)}video:not([width]),iframe:not([width]){width:300px}"
     "video:not([height]),iframe:not([height]){height:150px}video[poster]{height:auto}"
     "audio{display:inline-block;width:300px;height:32px;border-radius:16px}audio:not([controls]){display:none}";

@@ -54,7 +54,7 @@ static void ink(Box *b, int depth) {
             const Style *t = f->box->style;
             if (f->type == FRAG_OBJECT) continue; /* a child: already counted */
             /* letters may leave their box: italics, tall accents, swashes */
-            float m = t->font_size * 0.6f + shadow_reach(&t->text_shadow) + shadow_reach(&t->box_shadow);
+            float m = t->font_size * 0.6f + shadow_reach(&t->text_shadow) + shadow_reach(&t->box_shadow) + (t->filter.n ? web_filter_reach(t) : 0);
             if (f->type == FRAG_BOX) cover(r, f->x - m, f->y - m, f->x + f->w + m, f->y + f->h + m);
             else cover(r, f->x - m, f->y - f->h - m, f->x + f->w + m, f->y + f->h * 0.5f + m);
         }
@@ -74,11 +74,18 @@ static void ink(Box *b, int depth) {
         r[3] = b->h;
     }
     float out = shadow_reach(&s->box_shadow) + (s->outline_width.v > 0 ? s->outline_width.v + K_MAX(s->outline_offset.v, 0) : 0);
+    if (s->border_image.n)
+        for (int i = 0; i < 4; i++) out = K_MAX(out, web_image_outset(s, b->border, i));
     if (b->type != BOX_INLINE && b->type != BOX_TEXT) cover(r, -out, -out, b->w + out, b->h + out);
+    if (s->filter.n) {
+        float m = web_filter_reach(s);
+        cover(r, r[0] - m, r[1] - m, r[2] + m, r[3] + m);
+    }
     if (s->transform.n && b->type != BOX_INLINE && b->type != BOX_TEXT) transformed(b, r);
     memcpy(b->ink, r, sizeof(r));
 }
 
 void web_compute_ink(WebDoc *d) {
     if (d->root_box) ink(d->root_box, 0);
+    for (int i = 0; i < d->nforeign; i++) ink(d->foreign[i], 0);
 }

@@ -159,6 +159,11 @@ void web_paint_text(Painter *p, const Box *block, const Frag *f, float x, float 
     if (s->visibility != VIS_VISIBLE) return;
     if (x + f->x - s->font_size * 2 > p->clip[2] || x + f->x + f->w + s->font_size * 2 < p->clip[0]) return;
     Pen n = {p, s, s->font_size};
+    if (p->ink_only) {
+        KPaint black = k_solid(0xFF000000);
+        if (f->type != FRAG_LEADER) run(&n, in, f, x, y, &black);
+        return;
+    }
     decorate(p, b, f, x, y, 0);
     if (f->type == FRAG_LEADER) {
         leader(&n, f, x, y);
@@ -181,8 +186,6 @@ void web_paint_text(Painter *p, const Box *block, const Frag *f, float x, float 
     u32 color = s->text_fill.current ? s->color.v : s->text_fill.v;
     if (color >> 24) {
         KPaint paint = k_solid(color);
-        /* inline boxes make no layer of their own: their opacity goes to the ink */
-        for (const Box *c = b->parent; c && c->type == BOX_INLINE; c = c->parent) paint.alpha *= K_CLAMP(c->style->opacity, 0, 1);
         run(&n, in, f, x, y, &paint);
     }
     if (s->text_emphasis.kind) emphasis(&n, in, f, x, y);

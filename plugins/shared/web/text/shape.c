@@ -5,6 +5,7 @@
  * it depends on the width available, so it is done once per block however many
  * times the block is laid out.
  */
+#include "web/paint/paint.h"
 #include "web/text/text.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -24,7 +25,7 @@ typedef struct Shaper {
     int opens;         /* index of the first of the OPEN atoms just added, or -1 */
     int newline;       /* the pending collapsed space had a line break in it */
     int shy;
-    int rtl, marks;
+    int rtl, marks, effects;
     const Box *prev_box;
     int cap_next;      /* text-transform: capitalize */
     u32 *cps;          /* characters of the atoms of the text box in hand */
@@ -487,6 +488,7 @@ static void walk(Shaper *s, Box *parent) {
         } else if (c->type == BOX_INLINE) {
             if (s->opens < 0) s->opens = s->n;
             s->bidi |= c->style->unicode_bidi != UB_NORMAL && (c->style->direction != s->block->style->direction || c->style->unicode_bidi >= UB_OVERRIDE);
+            s->effects |= web_has_effect(c->style);
             add(s, ATOM_OPEN, c);
             walk(s, c);
             add(s, ATOM_CLOSE, c);
@@ -554,6 +556,7 @@ void web_shape(WebDoc *d, Box *b) {
     in->text = k_buf_cstr(&s.text);
     in->len = (u32)s.text.len;
     in->marks = (u8)s.marks;
+    in->effects = (u8)s.effects;
     if (s.rtl || s.bidi || b->style->direction == DIR_RTL || b->style->unicode_bidi >= UB_OVERRIDE) {
         in->rtl = 1;
         levels(&s, in);

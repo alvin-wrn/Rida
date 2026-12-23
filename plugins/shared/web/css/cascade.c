@@ -406,28 +406,8 @@ u8 css_blockify(u8 d) {
     return d;
 }
 
-/* Backgrounds seen only through the letters are not drawn: the text, usually
- * transparent, takes the first colour of the background instead. */
-static void clip_to_text(Style *s, const Style *parent) {
-    int text = 0;
-    for (int i = 0; i < s->bg_clip.n; i++) text |= ((const u8 *)s->bg_clip.v)[i] == BX_TEXT;
-    if (!text) return;
-    const CssImage *im = s->bg_image.n ? s->bg_image.v : NULL;
-    CssColor ink = s->text_fill.current ? s->color : s->text_fill;
-    if (!(ink.v >> 24)) {
-        ink = im && im->nstops ? im->stops[0].color : s->background;
-        if (ink.current || !(ink.v >> 24)) ink = parent->color;
-        s->text_fill = ink;
-        s->color = ink;
-    }
-    s->bg_image.n = 0;
-    s->background.v = 0;
-    s->background.current = 0;
-}
-
 static void finish(Style *s, const Style *parent) {
     if (s->color.current) s->color = parent->color;
-    clip_to_text(s, parent);
     if (s->position == POS_ABSOLUTE || s->position == POS_FIXED) s->flt = FLOAT_NONE;
     if (s->flt || s->position == POS_ABSOLUTE || s->position == POS_FIXED || s->position == POS_FOOTNOTE) s->display = css_blockify(s->display);
     for (int i = 0; i < 4; i++)

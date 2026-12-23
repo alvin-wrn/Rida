@@ -109,6 +109,7 @@ static void ring(Painter *p, RectF box, Corners c, const float outer[4], const f
 
 /* left, right: whether those sides exist, for pieces of inline boxes. */
 void web_paint_border(Painter *p, const Style *s, RectF box, const float b[4], int left, int right) {
+    if (s->border_image.n && web_paint_border_image(p, s, box, b, left, right)) return;
     if (b[0] <= 0 && b[1] <= 0 && b[2] <= 0 && b[3] <= 0) return;
     Corners c = web_corners(s, box.w, box.h);
     static const float none[4] = {0, 0, 0, 0};

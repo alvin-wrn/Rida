@@ -1,5 +1,5 @@
 /* Boxes one under another: widths, collapsing margins, floats, page breaks. */
-#include "web/layout/box.h"
+#include "web/svg/svg.h"
 
 /* ---- pages ------------------------------------------------------------------- */
 
@@ -491,6 +491,32 @@ static void layout_inline_abs(Layout *L, Box *c) {
 }
 
 /* ---- the document ----------------------------------------------------------------------------------- */
+
+void web_layout_foreign(WebDoc *d) {
+    for (int i = 0; i < d->nforeign; i++) {
+        Box *b = d->foreign[i];
+        Layout L;
+        Place p = web_place();
+        float size[2], view[2] = {d->view.width, d->view.height}, v[4], w, h, ratio;
+        const WebNode *svg = b->node->parent;
+        while (svg && strcmp(svg->name, "svg")) svg = svg->parent;
+        if (svg) {
+            web_svg_size(svg, &w, &h, &ratio);
+            if (w > 0 && h > 0) view[0] = w, view[1] = h;
+            if (web_svg_view_box(svg, v)) view[0] = v[2], view[1] = v[3];
+        }
+        web_svg_extent(b->node, view, size);
+        memset(&L, 0, sizeof(L));
+        L.d = d;
+        int turned = d->vertical;
+        p.force_w = K_CLAMP(size[turned], 0, 1e5f);
+        p.force_h = K_CLAMP(size[!turned], 0, 1e5f);
+        p.cb_h = p.force_h;
+        mark_through(b, 0);
+        web_layout_box(&L, b, p.force_w, &p);
+        b->x = b->y = 0;
+    }
+}
 
 void web_layout_doc(WebDoc *d) {
     Layout L;

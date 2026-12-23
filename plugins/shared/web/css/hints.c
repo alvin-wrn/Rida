@@ -44,8 +44,10 @@ static void svg(const WebNode *n, KBuf *b) {
     static const char *const names[] = {
         "fill", "stroke", "fill-rule", "clip-rule", "fill-opacity", "stroke-opacity", "stroke-width", "stroke-linecap",
         "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "text-anchor", "opacity", "stop-color",
-        "stop-opacity", "clip-path", "mask", "color", "display", "visibility", "font-family", "font-weight", "font-style",
-        "text-decoration", "transform", "direction"};
+        "stop-opacity", "clip-path", "mask", "filter", "color", "display", "visibility", "font-family", "font-weight", "font-style",
+        "text-decoration", "direction", "marker-start", "marker-mid", "marker-end", "paint-order", "dominant-baseline",
+        "alignment-baseline", "baseline-shift", "vector-effect", "flood-color", "flood-opacity", "lighting-color", "mask-type",
+        "color-interpolation-filters", "overflow", "writing-mode", "unicode-bidi", "mix-blend-mode"};
     static const char *const sizes[] = {"font-size", "letter-spacing", "word-spacing"};
     for (int i = 0; i < K_COUNT(names); i++) {
         const char *v = web_attr(n, names[i]);

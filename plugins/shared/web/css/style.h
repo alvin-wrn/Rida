@@ -30,6 +30,8 @@ static inline float css_px(CssLen l, float basis) {
 static inline int css_is_len(CssLen l) { return l.kind == L_LEN || l.kind == L_CALC; }
 static inline int css_has_pct(CssLen l) { return l.pct != 0 || l.kind == L_CALC; }
 
+typedef struct CssPair { CssLen v[2]; } CssPair; /* position or size of a background, corner */
+
 typedef struct CssColor {
     u32 v;       /* 0xAARRGGBB, not premultiplied */
     u32 current; /* currentColor */
@@ -53,9 +55,36 @@ typedef struct CssImage {
     const CssStop *stops;
     int nstops;
     const char *url;
+    float focus[3];   /* radial, in SVG: centre and radius of the first circle, from the centre and in radii of the last */
 } CssImage;
 enum { IMG_NONE, IMG_URL, IMG_LINEAR, IMG_RADIAL, IMG_CONIC };
 enum { EXTENT_FARTHEST_CORNER, EXTENT_CLOSEST_SIDE, EXTENT_FARTHEST_SIDE, EXTENT_CLOSEST_CORNER, EXTENT_SIZE };
+
+/* clip-path, shape-outside. The numbers depend on the kind: sides or edges of a
+ * rectangle; radii and centre of an ellipse; points of a polygon. */
+typedef struct CssShape {
+    u8 kind, box, evenodd, round;
+    CssLen v[4];
+    CssPair radius[4];
+    const CssLen *pts;
+    int n;
+    const char *url;           /* path data, or address of a <clipPath> */
+    const CssImage *image;
+} CssShape;
+enum { SHAPE_NONE, SHAPE_BOX, SHAPE_INSET, SHAPE_RECT, SHAPE_XYWH, SHAPE_CIRCLE, SHAPE_ELLIPSE, SHAPE_POLYGON, SHAPE_PATH, SHAPE_URL,
+       SHAPE_IMAGE };
+enum { REF_MARGIN, REF_BORDER, REF_PADDING, REF_CONTENT, REF_FILL, REF_STROKE, REF_VIEW };
+
+typedef struct CssFilter {
+    u8 op;                     /* FILTER_* */
+    float v, x, y;
+    CssColor color;
+    const char *url;
+} CssFilter;
+enum { FILTER_URL, FILTER_BLUR, FILTER_BRIGHTNESS, FILTER_CONTRAST, FILTER_SHADOW, FILTER_GRAY, FILTER_HUE, FILTER_INVERT,
+       FILTER_OPACITY, FILTER_SATURATE, FILTER_SEPIA };
+
+typedef struct CssSides { CssLen v[4]; u8 fill; } CssSides; /* L_FR = a bare number */
 
 typedef struct CssShadow {
     float x, y, blur, spread;
@@ -84,7 +113,6 @@ enum { CONTENT_STRING, CONTENT_ATTR, CONTENT_COUNTER, CONTENT_COUNTERS, CONTENT_
        CONTENT_NO_QUOTE, CONTENT_IMAGE };
 
 typedef struct CssCounter { const char *name; int value; } CssCounter;
-typedef struct CssPair { CssLen v[2]; } CssPair; /* background position or size */
 typedef struct CssRepeat { u8 x, y; } CssRepeat;
 enum { REPEAT, NO_REPEAT, REPEAT_SPACE, REPEAT_ROUND };
 
@@ -195,6 +223,8 @@ typedef struct Style {
     float fill_opacity, stroke_opacity, miter;
     CssLen stroke_width, dash_offset;
     CssList dash;             /* CssLen */
+    const char *marker[3];    /* start, mid, end */
+    u8 stroke_first, dominant_baseline, filter_srgb;
     char inherited_end;
 
     /* ---- not inherited ---- */
@@ -242,9 +272,19 @@ typedef struct Style {
     /* SVG */
     CssList container_name;   /* const char * */
     u8 container_type;
-    CssColor stop_color;
-    float stop_opacity;
-    const char *clip_path, *mask;
+    CssColor stop_color, flood_color, lighting_color;
+    float stop_opacity, flood_opacity;
+    CssVAlign baseline_shift;
+    u8 fixed_stroke, mask_alpha, transform_fill_box;
+    const CssShape *clip_path, *shape_outside;
+    CssLen shape_margin;
+    float shape_threshold;
+    CssList filter;           /* CssFilter */
+    CssList mask_image, mask_pos, mask_size, mask_repeat, mask_origin, mask_clip; /* as those of the background */
+    u8 mask_mode, mask_composite;
+    CssList border_image;     /* CssImage */
+    const CssSides *bi_slice, *bi_width, *bi_outset;
+    CssRepeat bi_repeat;
     u8 turned;                /* sides already renamed for vertical text (doc.c) */
 } Style;
 

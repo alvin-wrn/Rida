@@ -87,6 +87,7 @@ typedef struct Inline {
     u8 rtl;            /* has right-to-left text */
     u8 base_rtl;       /* direction of the paragraph, when rtl */
     u8 marks;          /* has emphasis marks */
+    u8 effects;        /* inline boxes to paint apart */
 } Inline;
 
 typedef struct Replaced {
@@ -181,6 +182,7 @@ struct Box {
     Table *table;
     Cell *cell;
     Slices *slices;
+    struct Outline *outline; /* of a float with a shape */
     Box *marker_box;   /* list marker outside the text */
     Box *abs_list, *abs_next; /* out-of-flow boxes that this one contains */
     Box **layers;      /* stacking context: positioned descendants by z-index */
@@ -226,6 +228,8 @@ struct WebDoc {
     int pages;         /* slices of the content strip; 0 = not cut */
     float page_h;      /* height of each */
     const WebNode *svg; /* the document is just this drawing */
+    Box **foreign;     /* HTML inside drawings */
+    int nforeign, cforeign;
     int vertical;      /* laid out rotated: see web_doc_paint */
     int text_size, pictures; /* to tell picture pages apart */
     CssSheet **own_sheets; /* from <style> */
@@ -239,6 +243,7 @@ struct WebDoc {
 /* ---- building (build.c) ---- */
 
 void web_build_boxes(WebDoc *d);
+void web_build_foreign(WebDoc *d);  /* only the HTML inside drawings */
 
 /* ---- fonts (text/fonts.c) ---- */
 
@@ -252,7 +257,10 @@ float web_line_height(WebDoc *d, const Style *s);
 
 /* ---- layout ---- */
 
-typedef struct FloatRect { float x0, y0, x1, y1; } FloatRect;
+/* shape-outside: pairs of points, from the corner of the margin box. */
+typedef struct Outline { float w, h, margin; KPt *v; int n; } Outline;
+
+typedef struct FloatRect { float x0, y0, x1, y1; const Outline *shape; } FloatRect;
 typedef struct Bfc {
     FloatRect *v[2];   /* left, right */
     int n[2], cap[2];
@@ -280,6 +288,7 @@ typedef struct Place {
 Place web_place(void);  /* nothing forced, not paged */
 
 void web_layout_doc(WebDoc *d);
+void web_layout_foreign(WebDoc *d);
 /* Sizes a box and lays out what is inside. cb_w: containing block width. */
 void web_layout_box(Layout *L, Box *b, float cb_w, const Place *p);
 void web_resolve_edges(Box *b, float cb_w);       /* margins, borders, padding */
@@ -325,7 +334,10 @@ void web_grid_intrinsic(Layout *L, Box *b, float *min, float *max);
 void web_float_edges(const Bfc *f, float y, float h, float *x0, float *x1);
 float web_float_next(const Bfc *f, float y);      /* next y where the room changes, or y */
 float web_float_clear(const Bfc *f, int clear);   /* bottom of the floats, -1e9 if none */
-void web_float_add(Bfc *f, int side, float x0, float y0, float x1, float y1);
+void web_float_add(Bfc *f, int side, FloatRect r);
+/* shape.c */
+const Outline *web_float_outline(WebDoc *d, Box *b); /* NULL = just its box */
+int web_outline_edge(const Outline *o, float y0, float y1, int left, float *x);
 float web_float_bottom(const Bfc *f);
 void web_bfc_free(Bfc *f);
 void web_place_float(Layout *L, Box *c, float cb_w, Bfc *bfc, float left, float y); /* left, y: content origin, in bfc */

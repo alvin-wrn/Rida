@@ -730,6 +730,8 @@ static void structure(void) {
     }
 }
 
+#include "web_effects.h"
+
 /* ---- hostile input --------------------------------------------------------------------------------------- */
 
 static u32 seed = 20250101;
@@ -797,8 +799,8 @@ static void fuzz(int rounds) {
     for (int r = 0; r < rounds; r++) {
         KBuf b = {0};
         for (int k = 3 + (int)rnd(6); k > 0; k--) {
-            u32 i = rnd(K_COUNT(bits) + K_COUNT(more));
-            k_buf_str(&b, i < K_COUNT(bits) ? bits[i] : more[i - K_COUNT(bits)]);
+            u32 i = rnd(K_COUNT(bits) + K_COUNT(more) + K_COUNT(effect_bits)), m = i - K_COUNT(bits);
+            k_buf_str(&b, i < K_COUNT(bits) ? bits[i] : m < K_COUNT(more) ? more[m] : effect_bits[m - K_COUNT(more)]);
         }
         for (int k = (int)rnd(14); k > 0 && b.len > 20; k--) {
             size_t i = rnd((u32)b.len);
@@ -850,6 +852,9 @@ int main(int argc, char **argv) {
     pages();
     preferences();
     structure();
+    shapes();
+    painted_effects();
+    drawings();
     nesting();
     fuzz(argc > 1 ? atoi(argv[1]) : 1500);
     printf("%d checks, %d failed\n", checks, bad);

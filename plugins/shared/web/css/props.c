@@ -125,6 +125,8 @@ KW(k_cap, "butt", "round", "square");
 KW(k_join, "miter", "round", "bevel");
 KW(k_anchor, "start", "middle", "end");
 KW(k_container, "normal", "inline-size", "size");
+KW(k_mask_mode, "match-source", "alpha", "luminance");
+KW(k_composite, "add", "subtract", "intersect", "exclude");
 
 P(p_display) {
     static const char *const names[] = {
@@ -640,6 +642,17 @@ static int repeat_item(CssCtx *cx, const CssTok *t, int n, void *out) {
     }
     return 1;
 }
+P(p_bi_repeat) {
+    KW(names, "stretch", "repeat", "round", "space");
+    static const u8 to[] = {NO_REPEAT, REPEAT, REPEAT_ROUND, REPEAT_SPACE};
+    CssRepeat *r = out;
+    UNUSED;
+    int a = css_keyword(t, names), b = n > 1 ? css_keyword(&t[1], names) : a;
+    if (a < 0 || b < 0) return 0;
+    r->x = to[a];
+    r->y = to[b];
+    return n > 1 ? 2 : 1;
+}
 static int area_item(CssCtx *cx, const CssTok *t, int n, void *out) {
     KW(names, "border-box", "padding-box", "content-box", "text");
     int k = css_keyword(t, names);
@@ -915,9 +928,44 @@ P(p_names) { /* container-name */
 
 /* ---- SVG --------------------------------------------------------------------------- */
 
+P(p_ref) {
+    UNUSED;
+    *(const char **)out = t->type == T_URL ? t->s : NULL;
+    return t->type == T_URL || css_is(t, "none");
+}
+P(p_shift) {
+    CssVAlign *v = out;
+    (void)arg;
+    v->kw = css_is(t, "sub") ? VA_SUB : css_is(t, "super") ? VA_SUPER : css_is(t, "baseline") ? VA_BASELINE : VA_LEN;
+    return v->kw == VA_LEN ? css_length(cx, t, n, LEN_PCT | LEN_NUMBER, &v->len) : 1;
+}
+P(p_dominant) {
+    static const char *const names[] = {"auto", "middle", "central", "hanging", "text-after-edge", "text-before-edge", "alphabetic", "baseline",
+                                        "mathematical", "ideographic", "text-bottom", "text-top", "before-edge", "after-edge", NULL};
+    static const u8 to[] = {0, 1, 2, 3, 4, 5, 0, 0, 1, 4, 4, 5, 5, 4};
+    int k = css_keyword(t, names);
+    UNUSED;
+    if (k >= 0) *(u8 *)out = to[k];
+    return k >= 0;
+}
+P(p_paint_order) {
+    int stroke = -1, fill = -1;
+    UNUSED;
+    for (int i = 0; i < n; i++) {
+        if (css_is(&t[i], "stroke")) stroke = i;
+        else if (css_is(&t[i], "fill")) fill = i;
+        else if (!css_is(&t[i], "markers") && !css_is(&t[i], "normal")) return 0;
+    }
+    *(u8 *)out = stroke >= 0 && (fill < 0 || stroke < fill);
+    return n;
+}
 P(p_paint) {
     CssPaint *p = out;
     (void)arg;
+    if (css_is(t, "context-fill") || css_is(t, "context-stroke")) {
+        p->url = css_is(t, "context-fill") ? "context-fill" : "context-stroke";
+        return 1;
+    }
     if (css_is(t, "none")) {
         p->none = 1;
         return 1;
@@ -930,11 +978,6 @@ P(p_paint) {
         return k ? 1 + k : 0;
     }
     return css_color(cx, t, n, &p->color);
-}
-P(p_ref) {
-    UNUSED;
-    *(const char **)out = t->type == T_URL ? t->s : NULL;
-    return t->type == T_URL ? 1 : css_is(t, "none") ? 1 : 0;
 }
 P(p_dash) {
     CssList *l = out;
@@ -1031,6 +1074,12 @@ const CssProp css_props[] = {
     {"stroke-dasharray", F(dash), p_dash, NULL, "none"},
     {"stroke-dashoffset", F(dash_offset), p_len, SVG_LEN, "0"},
     {"text-anchor", F(text_anchor), p_kw, k_anchor, "start"},
+    {"marker-start", F(marker[0]), p_ref, NULL, "none"},
+    {"marker-mid", F(marker[1]), p_ref, NULL, "none"},
+    {"marker-end", F(marker[2]), p_ref, NULL, "none"},
+    {"paint-order", F(stroke_first), p_paint_order, NULL, "normal"},
+    {"dominant-baseline", F(dominant_baseline), p_dominant, NULL, "auto"},
+    {"color-interpolation-filters", F(filter_srgb), p_flag, "srgb", "linearRGB"},
 
     {"display", F(display), p_display, NULL, "inline"},
     {"position", F(position), p_position, NULL, "static"},
@@ -1143,8 +1192,31 @@ const CssProp css_props[] = {
     {"container-name", F(container_name), p_names, NULL, "none"},
     {"stop-color", F(stop_color), p_color, NULL, "black"},
     {"stop-opacity", F(stop_opacity), p_alpha, NULL, "1"},
-    {"clip-path", F(clip_path), p_ref, NULL, "none"},
-    {"mask", F(mask), p_ref, NULL, "none"},
+    {"flood-color", F(flood_color), p_color, NULL, "black"},
+    {"flood-opacity", F(flood_opacity), p_alpha, NULL, "1"},
+    {"lighting-color", F(lighting_color), p_color, NULL, "white"},
+    {"baseline-shift", F(baseline_shift), p_shift, NULL, "baseline"},
+    {"vector-effect", F(fixed_stroke), p_flag, "non-scaling-stroke", "none"},
+    {"transform-box", F(transform_fill_box), p_flag, "fill-box", "view-box"},
+    {"mask-type", F(mask_alpha), p_flag, "alpha", "luminance"},
+    {"clip-path", F(clip_path), css_shape, NULL, "none"},
+    {"shape-outside", F(shape_outside), css_shape, ARG(1), "none"},
+    {"shape-margin", F(shape_margin), p_len, PAD, "0"},
+    {"shape-image-threshold", F(shape_threshold), p_alpha, NULL, "0"},
+    {"filter", F(filter), css_filter, NULL, "none"},
+    {"mask-image", F(mask_image), p_bg_image, NULL, "none"},
+    {"mask-position", F(mask_pos), p_bg_pos, NULL, "0% 0%"},
+    {"mask-size", F(mask_size), p_bg_size, NULL, "auto"},
+    {"mask-repeat", F(mask_repeat), p_bg_repeat, NULL, "repeat"},
+    {"mask-origin", F(mask_origin), p_bg_area, NULL, "border-box"},
+    {"mask-clip", F(mask_clip), p_bg_area, NULL, "border-box"},
+    {"mask-mode", F(mask_mode), p_kw, k_mask_mode, "match-source"},
+    {"mask-composite", F(mask_composite), p_kw, k_composite, "add"},
+    {"border-image-source", F(border_image), p_bg_image, NULL, "none"},
+    {"border-image-slice", F(bi_slice), css_border_sides, ARG(0), "100%"},
+    {"border-image-width", F(bi_width), css_border_sides, ARG(1), "1"},
+    {"border-image-outset", F(bi_outset), css_border_sides, ARG(2), "0"},
+    {"border-image-repeat", F(bi_repeat), p_bi_repeat, NULL, "stretch"},
 };
 const int css_prop_count = K_COUNT(css_props);
 
@@ -1168,7 +1240,7 @@ static const struct { const char *from, *to; } aliases[] = {
     {"border-start-end-radius", "border-top-right-radius"}, {"border-end-start-radius", "border-bottom-left-radius"},
     {"border-end-end-radius", "border-bottom-right-radius"}, {"inset-inline-start", "left"}, {"inset-inline-end", "right"},
     {"inset-block-start", "top"}, {"inset-block-end", "bottom"}, {"text-combine", "text-combine-upright"},
-    {"text-combine-horizontal", "text-combine-upright"}};
+    {"text-combine-horizontal", "text-combine-upright"}, {"alignment-baseline", "dominant-baseline"}};
 
 #define SLOTS 1024
 static u16 slots[SLOTS]; /* id + 1 */
