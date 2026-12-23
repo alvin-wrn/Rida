@@ -139,6 +139,7 @@ WebDoc *web_doc_open(WebEnv *env, const char *url, const u8 *data, size_t n, con
     }
     Loader l = {d, css_cascade_new(&d->arena, &d->view), 0};
     use_sheet(&l, web_env_default_sheet(env, web_ua_css), 0, NULL, 0);
+    use_sheet(&l, web_env_default_sheet(env, web_ua_math_css), 0, NULL, 0);
     if (view->user_css) use_sheet(&l, web_env_default_sheet(env, view->user_css), 0, NULL, 0);
     author_sheets(&l);
     css_cascade_run(l.c, d->root, d->url);

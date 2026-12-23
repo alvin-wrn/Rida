@@ -133,6 +133,13 @@ void reader_go_place(int place);
 u32 reader_paper(void);
 void reader_layout_params(RidaLayout *l);
 
+/* reader_flow.c: follows the text when pages are shared out again. The place
+ * is where the reader was before. */
+void reader_flow_check(int page, float part);
+
+/* reader.c */
+void reader_outline_reload(void); /* its heights belong to a layout */
+
 /* reader_panel.c, reader_style.c */
 void reader_panel_draw(R r);
 void reader_style_draw(R r);

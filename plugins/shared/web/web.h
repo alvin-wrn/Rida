@@ -59,6 +59,9 @@ int web_doc_text(const WebDoc *doc, WebTextFn fn, void *user);
 /* `href` is absolute inside the book, fragment included, or an external URL. */
 typedef int (*WebLinkFn)(void *user, const char *href, float x, float y, float w, float h);
 int web_doc_links(const WebDoc *doc, WebLinkFn fn, void *user);
+/* The same for what lies between two heights: cheap in a long strip. */
+int web_doc_text_in(const WebDoc *doc, float y0, float y1, WebTextFn fn, void *user);
+int web_doc_links_in(const WebDoc *doc, float y0, float y1, WebLinkFn fn, void *user);
 /* Vertical position of an element by id. */
 int web_doc_anchor(const WebDoc *doc, const char *id, float *y);
 /* Visits elements having an id, in document order. */

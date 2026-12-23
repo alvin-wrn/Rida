@@ -487,8 +487,14 @@ static float set_line(Lines *q, Atom *v, int alt, int from, int to, float y, flo
     line.f1 = in->nfrags;
     for (int i = line.f0; i < line.f1; i++) {
         Frag *f = &in->frags[i];
-        float up, down, sh = 0;
+        float up, down, sh = 0, rx = 0, ry = 0;
         for (const Box *c = f->type == FRAG_BOX ? f->box : f->box->parent; c && c->type == BOX_INLINE; c = c->parent) {
+            if (c->style->position == POS_RELATIVE) { /* takes along everything inside */
+                float dx, dy;
+                web_relative_offset(c, q->w, -1, &dx, &dy);
+                rx += dx;
+                ry += dy;
+            }
             if (c->style->vertical_align.kw == VA_BASELINE) continue;
             half_leading(d, c->style, &up, &down);
             sh += raise(d, c, parent_style(c, q->b), up, down);
@@ -500,8 +506,8 @@ static float set_line(Lines *q, Atom *v, int alt, int from, int to, float y, flo
             f->box->y = f->y;
             float dx, dy;
             web_relative_offset(f->box, q->w, -1, &dx, &dy);
-            f->x = f->box->x += dx;
-            f->y = f->box->y += dy;
+            f->x = f->box->x += dx + rx;
+            f->y = f->box->y += dy + ry;
             continue;
         }
         half_leading(d, f->box->style, &up, &down);
@@ -515,6 +521,8 @@ static float set_line(Lines *q, Atom *v, int alt, int from, int to, float y, flo
             f->y = line.baseline - sh;
             f->h = up + down;
         }
+        f->x += rx;
+        f->y += ry;
     }
     K_PUSH(in->lines, in->nlines, in->clines, line);
     q->in_n = 0;

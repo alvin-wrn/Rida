@@ -374,6 +374,7 @@ Style *css_anonymous_style(KArena *a, const Style *parent, u8 display) {
     Style *s = k_arena_alloc(a, sizeof(*s));
     start_style(NULL, s, parent);
     s->display = display;
+    for (int i = 0; i < 4; i++) s->border_width[i].v = 0; /* "medium" counts only with a border style */
     return s;
 }
 

@@ -26,6 +26,9 @@ typedef struct Document {
 
 /* Blocking: workers only. */
 Document *document_open(const wchar_t *path, const char *password, const RidaLayout *l, int *status);
+/* How many pages there really are. Some formats only guess until they are laid
+ * out, which this does: page_count alone could leave the last ones out. */
+int document_pages(Document *d);
 void document_ref(Document *d);
 void document_unref(Document *d); /* may close: avoid on the UI thread for big files */
 void document_release_later(Document *d);

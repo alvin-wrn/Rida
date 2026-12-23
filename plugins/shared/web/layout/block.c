@@ -56,6 +56,7 @@ static void mark_through(Box *b, int depth) {
         if (s->padding[i].v != 0 || css_has_pct(s->padding[i]) || s->border_width[i].v > 0) through = 0;
     if (css_is_len(s->height) && (s->height.v != 0 || css_has_pct(s->height))) through = 0;
     if (css_is_len(s->min_height) && (s->min_height.v != 0 || css_has_pct(s->min_height))) through = 0;
+    if (s->aspect > 0) through = 0;
     for (Box *c = b->first; c && depth < WEB_MAX_NESTING; c = c->next) {
         mark_through(c, depth + 1);
         if (!b->lines && web_in_flow(c) && !c->through) through = 0;

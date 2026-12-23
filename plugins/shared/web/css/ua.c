@@ -56,8 +56,13 @@ const char web_ua_css[] =
     "svg:not(:root){overflow:hidden}"
     "video,audio,iframe{background:rgba(128,128,128,.18)}video:not([width]),iframe:not([width]){width:300px}"
     "video:not([height]),iframe:not([height]){height:150px}video[poster]{height:auto}"
-    "audio{display:inline-block;width:300px;height:32px;border-radius:16px}audio:not([controls]){display:none}"
+    "audio{display:inline-block;width:300px;height:32px;border-radius:16px}audio:not([controls]){display:none}";
+
+/* apart because C99 only promises string literals of 4095 characters */
+const char web_ua_math_css[] =
     "math{font-family:'Cambria Math',serif}annotation,annotation-xml{display:none}"
     "msup>:nth-child(2),msubsup>:nth-child(3),mover>:nth-child(2){vertical-align:super;font-size:.7em}"
     "msub>:nth-child(2),msubsup>:nth-child(2),munder>:nth-child(2){vertical-align:sub;font-size:.7em}"
+    "mfrac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:.85em;margin:0 .15em}"
+    "mfrac>:first-child{border-bottom:1px solid;padding:0 .2em}mfrac>*{line-height:1.2}"
     "mi{font-style:italic}mo{margin:0 .2em}";

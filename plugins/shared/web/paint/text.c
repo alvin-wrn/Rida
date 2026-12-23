@@ -179,6 +179,8 @@ void web_paint_text(Painter *p, const Box *block, const Frag *f, float x, float 
     u32 color = s->text_fill.current ? s->color.v : s->text_fill.v;
     if (color >> 24) {
         KPaint paint = k_solid(color);
+        /* inline boxes make no layer of their own: their opacity goes to the ink */
+        for (const Box *c = b->parent; c && c->type == BOX_INLINE; c = c->parent) paint.alpha *= K_CLAMP(c->style->opacity, 0, 1);
         run(&n, in, f, x, y, &paint);
     }
     if (s->text_emphasis.kind) emphasis(&n, in, f, x, y);

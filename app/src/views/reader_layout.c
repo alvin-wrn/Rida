@@ -407,6 +407,8 @@ static void relayout_done(void *arg) {
             reader_measure();
             if (rd.goal_page >= 0) go(rd.goal_page, rd.goal_y, rd.goal_part, rd.goal_centered);
             else reader_go_part(rd.anchor_page, rd.anchor_offset);
+            reader_flow_check(rd.anchor_page, rd.anchor_offset);
+            reader_outline_reload();
             if (rd.find_open && rd.find[0]) rd.find_at = ui.time;
         }
     }
@@ -417,10 +419,10 @@ static void relayout_done(void *arg) {
 void reader_check_layout(void) {
     float w = K_CLAMP(floorf(rd.view.w), 320, 1100), h = rd.view.h;
     if (style.spread) w = K_CLAMP(floorf((rd.view.w - COLUMN_GAP) / 2), 220, 900);
-    if (!rd.reflow || rd.relayout) return;
+    if (rd.relayout) return;
     if (style.paged || style.spread) h = K_MAX(h - SHEET_TOP - SHEET_BOTTOM, 120); /* no picture is taller than the sheet */
     int taller = fabsf(h - rd.layout_h) > 1 && (style.paged || style.spread);
-    if ((w != rd.layout_w || taller) && !rd.relayout_at) rd.relayout_at = ui.time + 0.2; /* wait for the resize to settle */
+    if (rd.reflow && (w != rd.layout_w || taller) && !rd.relayout_at) rd.relayout_at = ui.time + 0.2; /* wait for the resize to settle */
     if (!rd.relayout_at) return;
     if (ui.time < rd.relayout_at) {
         ui.animating = 1;
@@ -443,7 +445,7 @@ void reader_check_layout(void) {
 void reader_style_changed(int typography) {
     style_save();
     if (!rd.doc) return;
-    if (rd.reflow && typography) rd.relayout_at = ui.time + 0.12;
+    if (rd.doc->f->set_layout && typography) rd.relayout_at = ui.time + 0.12;
 
     if (!rd.reflow) tiles_clear();
     /* the arrangement may have changed: same place, new rows */

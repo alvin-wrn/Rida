@@ -74,7 +74,7 @@ typedef struct Copy { Document *d; TextPos a, b; KBuf out; } Copy;
 
 static void copy_work(void *arg) {
     Copy *c = arg;
-    int n = c->d->f->page_count(c->d->d);
+    int n = document_pages(c->d);
     for (int p = c->a.page; p <= c->b.page && p < n; p++) {
         PageText *t = pagetext_load(c->d, p, 0);
         pagetext_copy(t, c->a, c->b, &c->out);

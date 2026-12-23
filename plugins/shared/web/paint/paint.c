@@ -427,8 +427,14 @@ static void paint_group(Painter *p, const Box *b, float x, float y, int layer) {
     (void)layer;
     p->depth++;
     KMat m = p->m;
-    int moved = s->transform.n > 0, faded = s->opacity < 1 || s->blend;
-    if (moved) p->m = k_mat_mul(k_mat_mul(web_box_transform(b), k_mat(1, 0, 0, 1, x, y)), p->m), x = y = 0;
+    int moved = s->transform.n > 0 || b->tcy, faded = s->opacity < 1 || s->blend;
+    if (b->tcy) { /* turned back against the sideways page, around its centre */
+        float cx = b->w / 2, cy = b->h / 2;
+        p->m = k_mat_mul(k_mat(0, -1, 1, 0, x + cx - cy, y + cx + cy), p->m);
+    } else if (moved) {
+        p->m = k_mat_mul(k_mat_mul(web_box_transform(b), k_mat(1, 0, 0, 1, x, y)), p->m);
+    }
+    if (moved) x = y = 0;
     if (faded) {
         KClipState save = k_canvas_save(p->c);
         RectF ink = {x + b->ink[0], y + b->ink[1], b->ink[2] - b->ink[0], b->ink[3] - b->ink[1]};

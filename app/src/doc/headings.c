@@ -35,7 +35,7 @@ static int letters(const char *s, int *word) {
 int headings_find(Document *d, Heading **out, const volatile LONG *cancel) {
     float weight[128] = {0}; /* characters by height, in half units */
     Line *v = NULL;
-    int n = 0, cap = 0, pages = d->f->page_count(d->d), sample = K_MIN(pages, 60);
+    int n = 0, cap = 0, pages = document_pages(d), sample = K_MIN(pages, 60);
     *out = NULL;
     if (!d->f->text || pages < 5) return 0;
     for (int i = 0; i < sample && !*cancel; i++) {

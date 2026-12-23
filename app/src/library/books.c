@@ -243,6 +243,11 @@ static void write_book(KBuf *o, const Book *b) {
         big(o, "counted", b->counts.stamp), number(o, "n_pages", b->counts.pages), number(o, "n_paragraphs", b->counts.paragraphs);
         number(o, "n_words", b->counts.words), number(o, "n_letters", b->counts.letters);
     }
+    if (b->nstarts) {
+        k_buf_str(o, ", \"starts\": [");
+        for (int i = 0; i < b->nstarts; i++) k_buf_fmt(o, "%s%d", i ? "," : "", b->starts[i]);
+        k_buf_byte(o, ']');
+    }
     if (b->nmarks) {
         k_buf_str(o, ", \"marks\": [");
         for (int i = 0; i < b->nmarks; i++) {
@@ -343,7 +348,11 @@ static void read_book(const KJson *j) {
     b->counts.stamp = get_big(j, "counted"), b->counts.pages = k_json_num(j, "n_pages", 0);
     b->counts.paragraphs = k_json_num(j, "n_paragraphs", 0), b->counts.words = k_json_num(j, "n_words", 0);
     b->counts.letters = k_json_num(j, "n_letters", 0);
-    const KJson *l = k_json_get(j, "marks");
+    const KJson *l = k_json_get(j, "starts");
+    int cstarts = 0;
+    for (l = l ? l->child : NULL; l; l = l->next)
+        if (l->type == K_JSON_NUMBER) K_PUSH(b->starts, b->nstarts, cstarts, (int)l->num);
+    l = k_json_get(j, "marks");
     for (l = l ? l->child : NULL; l; l = l->next) {
         Bookmark m = {(int)k_json_num(l, "page", 0), (float)k_json_num(l, "offset", 0), (u64)k_json_num(l, "time", 0), get_text(l, "label")};
         K_PUSH(b->marks, b->nmarks, b->cmarks, m);

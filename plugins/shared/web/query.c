@@ -32,6 +32,7 @@ typedef struct Walk {
     void *user;
     KBuf buf;
     int stop, depth;
+    float y0, y1;
     /* a link being gathered along a line */
     const WebNode *open;
     float r[4];
@@ -137,6 +138,7 @@ static void lines(Walk *w, const Frame *f, const Box *b, float x, float y) {
 
 static void walk(Walk *w, const Frame *f, const Box *b, float x, float y) {
     if (w->stop || w->depth > WEB_MAX_NESTING || (b->style->visibility != VIS_VISIBLE && !b->first)) return;
+    if (!f && !w->d->vertical && (y + b->ink[3] < w->y0 || y + b->ink[1] > w->y1)) return;
     w->depth++;
     Frame in = {f, b->slices, x, y};
     if (b->slices) {
@@ -156,20 +158,24 @@ static void walk(Walk *w, const Frame *f, const Box *b, float x, float y) {
     w->depth--;
 }
 
-static int run(const WebDoc *d, WebTextFn text, WebLinkFn link, void *user) {
+static int run(const WebDoc *d, float y0, float y1, WebTextFn text, WebLinkFn link, void *user) {
     Walk w;
     memset(&w, 0, sizeof(w));
     w.d = d;
     w.text = text;
     w.link = link;
     w.user = user;
+    w.y0 = y0;
+    w.y1 = y1;
     if (d->root_box) walk(&w, NULL, d->root_box, 0, 0);
     k_buf_free(&w.buf);
     return !w.stop;
 }
 
-int web_doc_text(const WebDoc *d, WebTextFn fn, void *user) { return run(d, fn, NULL, user); }
-int web_doc_links(const WebDoc *d, WebLinkFn fn, void *user) { return run(d, NULL, fn, user); }
+int web_doc_text(const WebDoc *d, WebTextFn fn, void *user) { return run(d, -1e30f, 1e30f, fn, NULL, user); }
+int web_doc_links(const WebDoc *d, WebLinkFn fn, void *user) { return run(d, -1e30f, 1e30f, NULL, fn, user); }
+int web_doc_text_in(const WebDoc *d, float y0, float y1, WebTextFn fn, void *user) { return run(d, y0, y1, fn, NULL, user); }
+int web_doc_links_in(const WebDoc *d, float y0, float y1, WebLinkFn fn, void *user) { return run(d, y0, y1, NULL, fn, user); }
 
 /* ---- anchors ----------------------------------------------------------------------- */
 

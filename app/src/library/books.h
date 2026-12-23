@@ -41,6 +41,7 @@ typedef struct Book {
     double seconds; /* spent reading */
     int page, pages;
     float offset, zoom, progress; /* progress 0..1 */
+    int *starts, nstarts; /* characters before each page, and in all; see reader_flow.c */
     int favorite;
     int missing;     /* could not be read last time; not saved */
     /* the reader's own, NULL if untouched */

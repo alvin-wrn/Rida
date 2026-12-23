@@ -124,7 +124,7 @@ static void deliver(void *arg) {
 
 static void work(void *arg) {
     Search *s = arg;
-    int n = s->d->f->page_count(s->d->d), nn = 0;
+    int n = document_pages(s->d), nn = 0;
     u32 needle[256];
     for (const char *p = s->needle; *p && nn < 256;) needle[nn++] = fold(k_utf8_next(&p, NULL));
     Batch *b = k_alloc(sizeof(*b));

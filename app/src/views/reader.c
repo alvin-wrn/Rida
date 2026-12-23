@@ -104,6 +104,13 @@ static void outline_done(void *arg) {
     else job_run(JOB_LATER, guess_work, guess_done, o);
 }
 
+void reader_outline_reload(void) {
+    Open *o = k_alloc(sizeof(*o));
+    document_ref(rd.doc);
+    o->d = rd.doc;
+    job_run(JOB_SOON, outline_work, outline_done, o);
+}
+
 static void event(RidaEventType type) {
     RidaEvent e;
     memset(&e, 0, sizeof(e));
@@ -220,6 +227,9 @@ static void open_done(void *arg) {
     rd.page = rd.anchor_page;
     reader_measure();
     if (rd.nrows && (rd.anchor_page || rd.anchor_offset > 0)) reader_go_part(rd.anchor_page, rd.anchor_offset);
+    /* unclamped: the number of pages may still be a guess */
+    if ((style.remember || o->reload) && b->zoom != 0) reader_flow_check(b->page, b->offset);
+    else reader_flow_check(0, 0);
     if (o->title[0]) {
         b->file_stamp = b->file_stamp ? b->file_stamp : book_stamp(b);
         if (!b->file_title) book_set(&b->file_title, o->title);

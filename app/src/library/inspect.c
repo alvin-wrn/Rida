@@ -141,7 +141,7 @@ static void count_work(void *arg) {
     int status;
     Document *d = document_open(q->path, NULL, &l, &status);
     if (!d) return;
-    int n = d->f->page_count(d->d);
+    int n = document_pages(d);
     q->c.pages = n;
     for (int i = 0; i < n && !stopping; i++) {
         PageText *t = pagetext_load(d, i, 0);

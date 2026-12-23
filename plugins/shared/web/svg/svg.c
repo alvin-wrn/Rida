@@ -16,6 +16,7 @@ typedef struct Svg {
     KCanvas *c;
     int depth, budget;
     float vw, vh;          /* size of the nearest viewport, for percentages */
+    const Style *use, *home; /* inside a <use>: its style, and that of the place where the target was written */
 } Svg;
 
 /* ---- attributes -------------------------------------------------------------- */
@@ -279,14 +280,22 @@ static void release(KPaint *p) {
     if (p->shader) web_gradient_free(p);
 }
 
+/* Styles were computed where the elements are written. A paint equal to the one inherited there is taken for inherited. */
+static int inherited_paint(const CssPaint *a, const CssPaint *b) {
+    return a->none == b->none && a->url == b->url && !memcmp(&a->color, &b->color, sizeof(a->color));
+}
+
 static void draw_path(const Svg *s, const Style *st, const KPath *p, KMat m) {
     KPaint paint;
-    if (paint_for(s, &st->fill, st, p, m, st->fill_opacity, &paint)) {
+    const CssPaint *fill = &st->fill, *stroke = &st->stroke;
+    if (s->use && inherited_paint(fill, &s->home->fill)) fill = &s->use->fill;
+    if (s->use && inherited_paint(stroke, &s->home->stroke)) stroke = &s->use->stroke;
+    if (paint_for(s, fill, st, p, m, st->fill_opacity, &paint)) {
         k_canvas_fill_path(s->c, p, m, st->fill_evenodd, &paint);
         release(&paint);
     }
     float width = css_px(st->stroke_width, sqrtf((s->vw * s->vw + s->vh * s->vh) / 2));
-    if (width <= 0 || !paint_for(s, &st->stroke, st, p, m, st->stroke_opacity, &paint)) return;
+    if (width <= 0 || !paint_for(s, stroke, st, p, m, st->stroke_opacity, &paint)) return;
     float dash[32], sum = 0;
     int nd = K_MIN(st->dash.n, 32);
     for (int i = 0; i < nd; i++) sum += dash[i] = K_MAX(css_px(((const CssLen *)st->dash.v)[i], s->vw), 0);
@@ -526,10 +535,14 @@ static void element(Svg *s, const WebNode *n, KMat m) {
     } else if (!strcmp(t, "use")) {
         const WebNode *to = find(s, href(n));
         KMat q = k_mat_mul(k_mat(1, 0, 0, 1, len(s, n, "x", s->vw, 0), len(s, n, "y", s->vh, 0)), m);
+        const Style *use = s->use, *home = s->home;
+        if (to && to->parent && to->parent->style) s->use = st, s->home = to->parent->style;
         if (to && (!strcmp(to->name, "symbol") || !strcmp(to->name, "svg")))
             viewport(s, to, q, len(s, n, "width", s->vw, s->vw), len(s, n, "height", s->vh, s->vh), 1);
         else if (to && to->ns == WEB_NS_SVG)
             element(s, to, q);
+        s->use = use;
+        s->home = home;
     } else if (!strcmp(t, "image")) {
         if (st->visibility == VIS_VISIBLE) image(s, n, m);
     } else if (!strcmp(t, "text")) {
@@ -549,7 +562,7 @@ static void element(Svg *s, const WebNode *n, KMat m) {
 }
 
 void web_svg_paint(const WebDoc *d, const WebNode *n, KCanvas *c, KMat m, float w, float h) {
-    Svg s = {d, n, c, 0, MAX_ELEMENTS, w, h};
+    Svg s = {d, n, c, 0, MAX_ELEMENTS, w, h, NULL, NULL};
     viewport(&s, n, m, w, h, 0);
 }
 

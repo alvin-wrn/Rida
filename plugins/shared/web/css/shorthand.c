@@ -198,6 +198,7 @@ static int background(Out *o, const CssTok *t, int n) {
                 /* one box keyword sets both origin and clip */
                 if (k == CLIP && got[ORIGIN] && part[ORIGIN].n) put(&part[CLIP], &part[ORIGIN].v[part[ORIGIN].n - 1], 1);
                 else put(&part[k], defaults[k], 1);
+                if (k == POSITION) put(&part[k], &zero_pct, 1); /* a single value would centre the other axis */
             }
         i = e + 1;
     }

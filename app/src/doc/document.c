@@ -39,6 +39,15 @@ Document *document_open(const wchar_t *path, const char *password, const RidaLay
     return d;
 }
 
+int document_pages(Document *d) {
+    RidaPageInfo p = {0, 0, 0};
+    AcquireSRWLockShared(&d->lock);
+    if (!(d->f->flags & RIDA_FORMAT_REFLOW) && d->f->prepare_page && d->f->page_info(d->d, 0, &p) == RIDA_OK && (p.flags & RIDA_PAGE_ESTIMATED)) d->f->prepare_page(d->d, 0);
+    int n = d->f->page_count(d->d);
+    ReleaseSRWLockShared(&d->lock);
+    return n;
+}
+
 void document_ref(Document *d) { InterlockedIncrement(&d->refs); }
 
 void document_unref(Document *d) {

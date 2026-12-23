@@ -7,6 +7,6 @@
 void web_hints(const WebNode *n, KBuf *css);
 
 /* Default rules, and the ones every reflowable book starts from (ua.c). */
-extern const char web_ua_css[];
+extern const char web_ua_css[], web_ua_math_css[];
 
 #endif
