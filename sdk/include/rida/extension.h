@@ -133,7 +133,8 @@ typedef struct RidaUi {
     void (*columns_begin)(void *ctx, const float *widths, int count);
     void (*column_next)(void *ctx);
     void (*columns_end)(void *ctx);
-    /* A part of the view with its own scrolling. No nesting. */
+    /* A part of the view with its own scrolling; height 0 = down to the end of what
+     * is seen. No nesting. */
     void (*scroll_begin)(void *ctx, const char *id, float height);
     void (*scroll_end)(void *ctx);
     /* A coloured mark at the left of the group that is open. */

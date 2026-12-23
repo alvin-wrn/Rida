@@ -1,0 +1,14 @@
+{
+  "id": "quotes",
+  "type": "extension",
+  "api": 1,
+  "version": "1.0.0",
+  "name": "Quotes",
+  "author": "Rīdā",
+  "description": {
+    "en": "Keep the passages you like in lists of your own, from all your documents.",
+    "es": "Guarda los pasajes que te gustan en listas tuyas, de todos tus documentos."
+  },
+  "entry": "quotes.dll",
+  "icon": "M10.500 6.500C7 7.500 5 10 5 13.500v3A1.500 1.500 0 0 0 6.500 18h2.500a1.500 1.500 0 0 0 1.500-1.500V14A1.500 1.500 0 0 0 9 12.500H5.200M19 6.500c-3.500 1-5.500 3.500-5.500 7v3A1.500 1.500 0 0 0 15 18h2.500a1.500 1.500 0 0 0 1.500-1.500V14a1.500 1.500 0 0 0-1.500-1.500h-3.800"
+}

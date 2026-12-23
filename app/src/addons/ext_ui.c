@@ -26,7 +26,7 @@ typedef struct Flow {
     UiScroll *scroll;
     u32 scroll_id;
     R scroll_r;
-    float scroll_top, scroll_w;
+    float scroll_top, scroll_w, bottom; /* bottom: of what can be seen */
 } Flow;
 
 /* ---- places ---- */
@@ -64,6 +64,14 @@ static R place(Flow *f, float h, float want) {
     R r = r_make(f->row_x, f->row_y, want, h);
     f->row_x += want + TIGHT;
     f->row_h = K_MAX(f->row_h, h);
+    return r;
+}
+
+/* What can be pressed has a margin of its own: in a group it goes outside, so
+ * that all the texts start at the same place. */
+static R outwards(const Flow *f, R r, float by) {
+    if (!f->in_group || r.x > f->x) return r;
+    r.x -= by, r.w += f->in_row ? by : 2 * by;
     return r;
 }
 
@@ -139,7 +147,7 @@ static int passage(void *c, const char *name, const char *t, int lines) {
     float h = 0;
     t = t ? t : "";
     if (f->in_row) row_end(c);
-    R r = place(f, text_height(f->w - 16, t, FONT_BODY, lines) + 8, 0);
+    R r = outwards(f, place(f, text_height(f->w - (f->in_group ? 0 : 16), t, FONT_BODY, lines) + 8, 0), 8);
     if (away(r)) return 0;
     int click = ui_click(ui_id(name ? name : t, (int)f->seed), r, &h);
     ui_fill(r, ui_alpha(theme.hover, h), 7);
@@ -166,7 +174,7 @@ static void group_end(void *c) {
     row_end(c);
     f->x -= 14, f->w += 28, f->y += 14 - GAP;
     ui_fill_close(f->back, f->y - f->group_y);
-    if (f->mark) ui_fill(r_make(f->x + 5, f->group_y + 12, 4, f->y - f->group_y - 24), f->mark, 2);
+    if (f->mark) ui_fill(r_make(f->x + 3, f->group_y + 12, 3, f->y - f->group_y - 24), f->mark, 2);
     f->y += GAP;
     f->in_group = 0;
 }
@@ -204,7 +212,7 @@ static void scroll_begin(void *c, const char *name, float h) {
     scroll_end(c);
     f->scroll_id = ui_id(name ? name : "", (int)f->seed);
     f->scroll = scroll_of(f->scroll_id);
-    f->scroll_r = r_make(f->x, f->y, f->w, K_MAX(h, 60));
+    f->scroll_r = r_make(f->x, f->y, f->w, h > 0 ? K_MAX(h, 60) : K_MAX(f->bottom - f->y - GAP, 160));
     f->scroll_w = f->w;
     ui_scroll_begin(f->scroll_id, f->scroll_r, f->scroll);
     f->w -= 16; /* the bar */
@@ -277,7 +285,7 @@ static int list_item(void *c, const char *title, const char *detail, int selecte
     float h;
     u32 id = ident(c, title, s, sizeof(s));
     Flow *f = c;
-    R r = place(c, detail && *detail ? 50 : ROW, 0);
+    R r = outwards(f, place(c, detail && *detail ? 50 : ROW, 0), 10);
     if (!f->in_row) f->y -= GAP - 2; /* items of a list sit close together */
     if (away(r)) return 0;
     int click = ui_click(id, r, &h);
@@ -380,6 +388,7 @@ float ext_ui_run(u32 seed, R r, u32 ground, void (*build)(void *, const RidaUi *
     memset(&f, 0, sizeof(f));
     f.seed = seed, f.ground = ground;
     f.x = r.x, f.y = r.y, f.w = r.w;
+    f.bottom = r.y + r.h;
     RidaUi u = {sizeof(RidaUi), &f, r.w, heading, text, muted, group_begin, group_end, space, button, list_item, toggle, choice,
                 number, text_field, color, r.h, row_begin, row_end, columns_begin, column_next, columns_end, scroll_begin, scroll_end,
                 group_color, icon_button, slider, text_area, passage, key, focus};
