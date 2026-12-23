@@ -12,6 +12,12 @@ static int nshown, cshown;
 
 static int cmp(const void *a, const void *b) { return (((const Mark *)a)->y > ((const Mark *)b)->y) - (((const Mark *)a)->y < ((const Mark *)b)->y); }
 
+/* The same colour, to be read on that paper. */
+static u32 legible(u32 c, u32 paper) {
+    if ((paper >> 16 & 255) + (paper >> 8 & 255) * 2 + (paper & 255) < 512) return c;
+    return 0xFF000000u | (c >> 1 & 0x7F7F7F);
+}
+
 static void draw(void *user, const RidaPaint *p) {
     (void)user;
     for (int i = nshown - 1; i >= 0; i--)
@@ -35,7 +41,7 @@ static void draw(void *user, const RidaPaint *p) {
         const Note *n = note_find(m->note);
         u32 c = palette[n->color];
         p->rect(p->ctx, m->x - side / 2, m->y - side / 2, side, side, side * 0.3f, (c & 0xFFFFFF) | (edit_is(n, 1) ? 0x90000000u : 0x48000000u));
-        p->icon(p->ctx, icon, m->x, m->y, side * p->zoom * 0.72f, c);
+        p->icon(p->ctx, icon, m->x, m->y, side * p->zoom * 0.72f, legible(c, p->paper));
     }
 }
 
@@ -54,7 +60,7 @@ static int pointer(void *user, RidaPointer *p) {
             app->show_floating(app->ctx, "editor", &f);
         }
         note_name(n, tip, sizeof(tip));
-        p->tip = tip;
+        if (!edit_is(n, 1)) p->tip = tip;
         return 1;
     }
     return 0;

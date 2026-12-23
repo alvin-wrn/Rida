@@ -13,6 +13,7 @@
 #define I_TRASH "M5 7h14M10 7V4.500h4V7M7 7l.8 11.500a1.500 1.500 0 0 0 1.500 1.400h5.400a1.500 1.500 0 0 0 1.500-1.400L17 7"
 #define I_COPY "M9.500 8.500h8A1.500 1.500 0 0 1 19 10v8a1.500 1.500 0 0 1-1.500 1.500h-8A1.500 1.500 0 0 1 8 18v-8a1.500 1.500 0 0 1 1.500-1.500zM5 15.500V6a1.500 1.500 0 0 1 1.500-1.500H14"
 #define I_EXPORT "M12 15V4.500M7.500 8.500L12 4l4.500 4.500M5 14v4a1.500 1.500 0 0 0 1.500 1.500h11A1.500 1.500 0 0 0 19 18v-4"
+#define I_CHECK "M5 12.500l4.500 4.500L19 7.500"
 #define DOT "  \xC2\xB7  "
 
 const u32 palette[COLORS] = {0xFFE8B84A, 0xFF7DBB6A, 0xFF6BA6DC, 0xFFE07F9C, 0xFFB08AE0, 0xFFE58B4E};
@@ -147,7 +148,7 @@ static void card(const RidaUi *ui, Note *n, int show_doc) {
     snprintf(label, sizeof(label), "%s##go%u", name, id);
     go = ui->list_item(c, label, detail, 0);
     snprintf(label, sizeof(label), "edit%u", id);
-    edit = ui->icon_button(c, label, I_EDIT, tr("Edit", "Editar"), open);
+    edit = ui->icon_button(c, label, open ? I_CHECK : I_EDIT, open ? tr("Done", "Hecho") : tr("Edit", "Editar"), 0);
     snprintf(label, sizeof(label), "copy%u", id);
     if (roomy && ui->icon_button(c, label, I_COPY, tr("Copy as Markdown", "Copiar como Markdown"), 0)) export_copy(n);
     snprintf(label, sizeof(label), "remove%u", id);
@@ -171,6 +172,7 @@ static void card(const RidaUi *ui, Note *n, int show_doc) {
 static void undo_bar(const RidaUi *ui) {
     void *c = ui->ctx;
     char s[80];
+    if (store_problem()) ui->text(c, store_problem());
     if (store_failing()) ui->text(c, tr("Your notes are not being saved: the folder of the extension cannot be used.", "Tus notas no se est\xC3\xA1n guardando: no se puede usar la carpeta de la extensi\xC3\xB3n."));
     if (!removed_count()) return;
     snprintf(s, sizeof(s), removed_count() == 1 ? tr("1 note deleted", "1 nota eliminada") : tr("%d notes deleted", "%d notas eliminadas"), removed_count());

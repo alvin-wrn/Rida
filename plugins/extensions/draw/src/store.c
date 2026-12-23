@@ -121,7 +121,7 @@ static int get_item(Doc *d, const char *s) {
         return 0;
     }
     shape_box(&x);
-    if ((it = with_id(d, x.id)) != NULL) item_free(it);
+    if (x.id < d->next_id && (it = with_id(d, x.id)) != NULL) item_free(it);
     else it = item_new(d);
     *it = x;
     d->next_id = K_MAX(d->next_id, x.id + 1);

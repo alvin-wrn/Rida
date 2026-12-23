@@ -35,6 +35,7 @@ void store_load(void);
 void store_changed(void); /* written a moment later, by a worker */
 void store_flush(void);   /* now */
 int store_failing(void);
+const char *store_problem(void); /* what was wrong with the file when it was read, or NULL */
 List *list_new(u32 id, const char *name); /* id 0 = a new one */
 List *list_find(u32 id);
 Quote *quote_new(void);

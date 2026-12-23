@@ -251,6 +251,14 @@ static void migrate(void) {
     app->log(app->ctx, t);
 }
 
+static int damaged; /* 1: in part; 2: the previous file is used; 3: all of it */
+
+const char *store_problem(void) {
+    if (damaged == 1) return tr("Part of the notes was damaged. A copy of the file was kept in the folder of the extension.", "Parte de las notas estaba da\xC3\xB1" "ada. Se guard\xC3\xB3 una copia del archivo en la carpeta de la extensi\xC3\xB3n.");
+    if (damaged == 2) return tr("The file of notes was damaged and the previous one is used. A copy was kept in the folder of the extension.", "El archivo de notas estaba da\xC3\xB1" "ado y se usa el anterior. Se guard\xC3\xB3 una copia en la carpeta de la extensi\xC3\xB3n.");
+    if (damaged) return tr("The file of notes was damaged and could not be read. A copy was kept in the folder of the extension.", "El archivo de notas estaba da\xC3\xB1" "ado y no se pudo leer. Se guard\xC3\xB3 una copia en la carpeta de la extensi\xC3\xB3n.");
+    return NULL;
+}
 void store_load(void) {
     wchar_t *path = in_dir(L"notes.json"), *bak = in_dir(L"notes.bak.json");
     int bad = 0, got = read_file(path, &bad);
@@ -261,8 +269,8 @@ void store_load(void) {
     } else if (got == -1 || bad > 0) {
         put_aside(path);
         int other = got == -1 ? read_file(bak, &bad) == 1 : 0;
-        app->notify(app->ctx, other ? tr("The file of notes was damaged. A copy was kept and the previous one is used", "El archivo de notas estaba da\xC3\xB1" "ado. Se guard\xC3\xB3 una copia y se usa el anterior")
-                                    : tr("Part of the notes was damaged. A copy of the file was kept", "Parte de las notas estaba da\xC3\xB1" "ada. Se guard\xC3\xB3 una copia del archivo"));
+        damaged = got > 0 ? 1 : other ? 2 : 3;
+        app->notify(app->ctx, store_problem());
         app->log(app->ctx, "notes.json is damaged; a copy was kept beside it");
         backed_up = 1; /* the good one must not be replaced by the damaged one */
         store_changed();

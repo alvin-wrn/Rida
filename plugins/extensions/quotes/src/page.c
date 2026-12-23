@@ -224,6 +224,7 @@ static void quotes_column(const RidaUi *ui) {
         if (!*query && !current && ui->icon_button(c, "export", I_EXPORT, tr("Export all as Markdown", "Exportar todas como Markdown"), 0)) export_file(0);
         ui->row_end(c);
     }
+    if (store_problem()) ui->text(c, store_problem());
     if (store_failing()) ui->text(c, tr("Your quotes are not being saved: the folder of the extension cannot be used.", "Tus citas no se est\xC3\xA1n guardando: no se puede usar la carpeta de la extensi\xC3\xB3n."));
     if (removed_what(s, sizeof(s))) {
         ui->group_begin(c);

@@ -286,7 +286,7 @@ void ui_progress(R r, float v) {
 }
 
 /* Overlays are remembered and drawn last, by ui_overlays. */
-static struct { R anchor; char text[160]; double since; u32 id; } tip;
+static struct { R anchor; char text[160]; double since; u32 id; int asked; } tip; /* asked: for this frame */
 static struct { char text[240]; double until; } toast;
 
 void ui_tooltip(R anchor, const char *text) {
@@ -295,6 +295,7 @@ void ui_tooltip(R anchor, const char *text) {
         tip.id = id;
         tip.since = ui.time;
     }
+    tip.asked = 1;
     tip.anchor = anchor;
     k_strlcpy(tip.text, text, sizeof(tip.text));
 }
@@ -307,7 +308,8 @@ void ui_toast(const char *text) {
 
 void ui_overlays(void);
 void ui_overlays(void) {
-    if (tip.id && tip.id != ui.hot) tip.id = 0;
+    if (!tip.asked || tip.id != ui.hot) tip.id = 0;
+    tip.asked = 0;
     if (tip.id && !ui.down) {
         float t = (float)(ui.time - tip.since);
         if (t < 0.45f) {

@@ -224,14 +224,14 @@ void edit_fields(const RidaUi *ui, Note *n, int floating) {
     u32 id = n->id;
     ui->row_begin(c, NULL, 0);
     changed |= ui->color(c, "##color", palette, COLORS, &n->color);
-    if (ui->icon_button(c, "copy", copy, tr("Copy as Markdown", "Copiar como Markdown"), 0)) export_copy(n);
-    if (ui->icon_button(c, "remove", trash, tr("Delete", "Eliminar"), 0)) {
+    if (floating && ui->icon_button(c, "copy", copy, tr("Copy as Markdown", "Copiar como Markdown"), 0)) export_copy(n);
+    if (floating && ui->icon_button(c, "remove", trash, tr("Delete", "Eliminar"), 0)) {
         ui->row_end(c);
         note_remove(id);
         app->notify(app->ctx, tr("Note deleted. The list of notes can bring it back", "Nota eliminada. La lista de notas puede recuperarla"));
         return;
     }
-    if (ui->icon_button(c, "done", done, tr("Done", "Hecho"), 0)) {
+    if (floating && ui->icon_button(c, "done", done, tr("Done", "Hecho"), 0)) {
         ui->row_end(c);
         edit_close();
         return;
