@@ -27,7 +27,22 @@
     X(RETRY, "Try again")                                                               \
     X(LOADING, "Loading")                                                               \
     X(SETUP_WELCOME, "Welcome to R\xC4\xAB" "d\xC4\x81")                               \
-    X(SETUP_LANGUAGE, "Choose your language")                                           \
+    X(PLACE, "Folder of add-ons")                                                       \
+    X(SETUP_PLACE, "Where do you want the add-ons?")                                    \
+    X(SETUP_PLACE_HINT, "What you choose next is downloaded there.")                    \
+    X(PLACE_HINT, "It is read with all its subfolders, so you can arrange it as you like, or drop an add-on in it.") \
+    X(PLACE_COPY_HINT, "If you change it, what you have is copied to the new one.")     \
+    X(PLACE_OTHER, "Choose another folder")                                             \
+    X(PLACE_USUAL, "Use the usual one")                                                 \
+    X(PLACE_USE, "Use this folder")                                                     \
+    X(PLACE_FAILED, "That folder cannot be used: nothing can be written in it")         \
+    X(PLACE_GONE, "The folder of add-ons was not found. The usual one is being used.")  \
+    X(PLACE_AGAIN, "Read the folder again")                                             \
+    X(EXTENSION_SLOW, "{0} is slowing the window down. You can turn it off in Add-ons.") \
+    X(EXTENSION_SLOW_ROW, "Has held the window for {0} ms")                             \
+    X(EXTENSION_STUCK, "The extension \"{0}\" does not answer.\n\nClose R\xC4\xAB" "d\xC4\x81, and open it without that extension the next time?") \
+    X(EXTENSION_BLAMED, "{0} was turned off: with it, the app could not go on the last time") \
+    X(SETUP_LANGUAGE,"Choose your language")                                           \
     X(SETUP_LANGUAGE_HINT, "You can change it at any time in Settings.")                \
     X(SETUP_THEME, "Choose a theme")                                                    \
     X(SETUP_THEME_HINT, "It is applied right away, so you can compare.")                \
@@ -350,5 +365,6 @@ const char *tr_fill(char *buf, size_t size, const char *text, const char *a0, co
 const char *i18n_language(void); /* "en"; "" before one is chosen */
 int i18n_missing(void);          /* texts the present language lacks */
 int i18n_load(const char *id, const wchar_t *file);
+int i18n_load_text(const char *id, const char *json, size_t n);
 
 #endif

@@ -7,6 +7,30 @@ computer, and folders to leave out. Leaving out always wins, and covers
 everything inside the folder. A document in a folder that is left out can still
 be opened by hand.
 
+With formats for Markdown or HTML installed, every such file in those folders is
+listed, and programs bring many. If the whole computer is included, leave out the
+folders of your projects, or turn the format off when you do not need it.
+
+## Where add-ons are kept
+
+You choose the folder the first time, and can change it in Settings > Extensions.
+The usual one is `%APPDATA%\Rida\addons`. It is read with all its subfolders, six
+levels deep: any folder with a `plugin.json` is an add-on, whatever its name.
+
+- **Arrange it as you like.** Move the add-ons to subfolders of your own, with the
+  app closed. Updates go beside the version they replace when its folder has the
+  name of the add-on; otherwise to `<kind>s/<name>/<version>`.
+- **Add one by hand** by leaving its folder there. *Read the folder again* finds it
+  without restarting. If an add-on is there twice, the newest version counts.
+- **Changing the folder copies** what you have to the new one. The old one is left
+  as it is. If the new one has other things in it, a folder `Rida` is made inside.
+- **What is deleted.** When you remove an add-on, only the files the app downloaded
+  are deleted, at the next start. In the usual folder, one put by hand is deleted
+  whole; in a folder of yours it stays, with its `plugin.json` renamed to
+  `plugin.removed`.
+- If the folder is on a drive that is not connected, the usual one is used until
+  it is back.
+
 ## Add-ons that are off
 
 Formats and extensions can be turned off and on without removing them. There is

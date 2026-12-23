@@ -2,6 +2,7 @@
 #include "views/reader_layers.h"
 
 #include "addons/extensions.h"
+#include "addons/guard.h"
 #include "core/jobs.h"
 #include "core/paths.h"
 #include "render/ink.h"
@@ -78,7 +79,9 @@ void reader_layers_draw(const Leaf *l) {
             snprintf(id, sizeof(id), "%s %d %u", layers[i].key, l->page, rd.serial);
             painter.n = 0;
             ink_begin(k_hash(id, strlen(id), 0));
+            GuardCall g2 = guard_enter(layers[i].owner);
             layers[i].draw(layers[i].user, &p);
+            guard_leave(g2);
             ink_end(r, rd.zoom);
             for (int k = 0; k < painter.n; k++) {
                 const Over *o = &painter.over[k];
@@ -97,7 +100,9 @@ static int send(const char *key, int type, int page, float x, float y) {
     if (!layer_find(key, &l) || !l.pointer) return 0;
     RidaPointer p = {sizeof(p), type, page, x, y, rd.zoom, ui.ctrl | ui.shift << 1 | ui.alt << 2, ui.clicks, RIDA_CURSOR_DEFAULT, NULL};
     static const int cursors[] = {-1, UI_CURSOR_ARROW, UI_CURSOR_HAND, UI_CURSOR_TEXT, UI_CURSOR_CROSS};
+    GuardCall g = guard_enter(l.owner);
     int took = l.pointer(l.user, &p);
+    guard_leave(g);
     if (took && p.cursor > 0 && p.cursor < K_COUNT(cursors)) ui.cursor = cursors[p.cursor];
     if (took && p.tip && *p.tip && !ui.down && ui.mx >= 0) ui_tooltip(r_make(ui.mx - 10, ui.my - 10, 20, 20), p.tip);
     return took;

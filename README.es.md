@@ -3,7 +3,7 @@
 <h1 align="center">Rīdā</h1>
 
 <p align="center">Un lector de documentos ligero para Windows, escrito desde cero en C99.<br>
-EPUB, PDF, DjVu y Word. Sin librerías, sin frameworks, sin entorno de ejecución.</p>
+EPUB, PDF, DjVu, Word, Markdown y HTML. Sin librerías, sin frameworks, sin entorno de ejecución.</p>
 
 <p align="center"><a href="docs/tour.es.md">Recorrido</a> · <a href="#compilar">Compilar</a> · <a href="#crear-complementos">Crear complementos</a> · <a href="README.md">English</a></p>
 
@@ -11,8 +11,8 @@ EPUB, PDF, DjVu y Word. Sin librerías, sin frameworks, sin entorno de ejecució
 
 ## Qué hace
 
-- **Abre** EPUB 2 y 3, PDF, DjVu y Word (docx). Cada formato es un complemento;
-  solo descargas los que usas.
+- **Abre** EPUB 2 y 3, PDF, DjVu, Word (docx), Markdown y HTML. Cada formato es un
+  complemento; solo descargas los que usas.
 - **Rápido.** Los archivos se abren leyendo su índice, no su contenido. Las
   páginas se dibujan por partes en otros hilos, y solo lo que está en pantalla.
   Usa la tarjeta gráfica que más conviene, la que elijas o el procesador.
@@ -23,7 +23,8 @@ EPUB, PDF, DjVu y Word. Sin librerías, sin frameworks, sin entorno de ejecució
 - **Recuerda.** Posición, marcadores, subrayados, notas y tiempo de lectura. Todo
   se queda en tu equipo.
 - **Ampliable.** Temas, idiomas, formatos y extensiones se buscan, instalan,
-  actualizan y desactivan desde la propia aplicación.
+  actualizan y desactivan desde la propia aplicación, y se guardan en la carpeta
+  que elijas.
 
 | | |
 |---|---|

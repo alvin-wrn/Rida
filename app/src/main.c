@@ -7,9 +7,11 @@
 #include "addons/addons.h"
 #include "addons/extensions.h"
 #include "addons/formats.h"
+#include "addons/place.h"
 #include "app_version.h"
 #include "core/crash.h"
 #include "core/fonts.h"
+#include "core/i18n.h"
 #include "core/jobs.h"
 #include "core/log.h"
 #include "core/paths.h"
@@ -79,6 +81,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
     if (!gfx_init(window_handle(), mode >= 0 ? (GfxMode)mode : (GfxMode)(int)setting_num("renderer", GFX_AUTO), setting("renderer.gpu", NULL))) return 1;
     window_translucency((float)setting_num("opacity", 1), setting_num("blur", 0) != 0);
     if (!setup) {
+        if (place_missing()) ui_toast(T(PLACE_GONE));
         formats_update();
         library_init();
         extensions_start_all();

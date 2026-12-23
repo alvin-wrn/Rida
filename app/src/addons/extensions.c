@@ -1,6 +1,7 @@
 #include "addons/ext_state.h"
 
 #include "addons/addons.h"
+#include "addons/guard.h"
 #include "core/i18n.h"
 #include "core/log.h"
 #include "core/paths.h"
@@ -50,7 +51,9 @@ void extension_start(const char *id) {
     if (ok) {
         ext_api(e);
         e->api = x;
+        GuardCall g = guard_enter(e->id);
         ok = x->load(&e->app);
+        guard_leave(g);
     }
     e->running = ok;
     app_log("extension %s: %s", id, ok ? "running" : "failed");
@@ -66,11 +69,14 @@ void extension_stop(const char *id) {
     Ext *e = find(id);
     if (!e || !e->running) return;
     e->running = 0;
+    GuardCall g = guard_enter(e->id);
     if (e->api->unload) e->api->unload();
+    guard_leave(g);
     ext_forget(e);
 }
 
 void extensions_start_all(void) {
+    guard_start();
     for (int i = 0; i < addons_count(); i++)
         if (addons_at(i)->kind == ADDON_EXTENSION) extension_start(addons_at(i)->id);
 }
@@ -81,10 +87,18 @@ void extensions_stop_all(void) {
 
 /* ---- events ---- */
 
+static int tell(Ext *e, const RidaEvent *ev) {
+    if (!e->running || !e->api->event) return 0;
+    GuardCall g = guard_enter(e->id);
+    int r = e->api->event(ev);
+    guard_leave(g);
+    return r != 0;
+}
+
 int extensions_emit(const RidaEvent *ev) {
     int handled = 0;
     for (int i = 0; i < count; i++)
-        if (exts[i]->running && exts[i]->api->event) handled |= exts[i]->api->event(ev) != 0;
+        handled |= tell(exts[i], ev);
     return handled;
 }
 
@@ -99,6 +113,13 @@ void extensions_emit_text(RidaEventType type, const char *text) {
 
 /* ---- commands ---- */
 
+static void run(Ext *e, int index) {
+    const Command k = e->commands[index]; /* it may remove itself */
+    GuardCall g = guard_enter(e->id);
+    k.run(k.user);
+    guard_leave(g);
+}
+
 int extension_commands(unsigned place, ExtCommand *out, int max) {
     int n = 0;
     for (int i = 0; i < count; i++)
@@ -112,10 +133,7 @@ int extension_commands(unsigned place, ExtCommand *out, int max) {
 }
 
 void extension_run(ExtCommand c) {
-    if (c.ext < count && exts[c.ext]->running && c.index < exts[c.ext]->ncommands) {
-        Command *k = &exts[c.ext]->commands[c.index];
-        k->run(k->user);
-    }
+    if (c.ext < count && exts[c.ext]->running && c.index < exts[c.ext]->ncommands) run(exts[c.ext], c.index);
 }
 
 /* Letters that are being written are not shortcuts. */
@@ -126,7 +144,7 @@ void extension_shortcuts(void) {
         for (int k = 0; exts[i]->running && k < exts[i]->ncommands; k++) {
             Command *c = &exts[i]->commands[k];
             if (c->key && !written(c->key, c->mods) && ui_key(c->key, c->mods)) {
-                c->run(c->user);
+                run(exts[i], k);
                 return; /* it may have changed the list */
             }
         }
@@ -156,13 +174,20 @@ int extension_views(RidaViewPlace place, ExtView *out, int max) {
     return n;
 }
 
+static float build(Ext *e, const View *v, u32 id, R r, u32 ground) {
+    GuardCall g = guard_enter(e->id);
+    float h = ext_ui_run(id, r, ground, v->build, v->user);
+    guard_leave(g);
+    return h;
+}
+
 void extension_view_draw(ExtView o, R r) {
     if (o.ext >= count || o.index >= exts[o.ext]->nviews) return;
     View *v = &exts[o.ext]->views[o.index];
     u32 id = ui_id(v->key, 0);
     UiScroll s = v->scroll;
     ui_scroll_begin(id, r, &s);
-    float h = ext_ui_run(id, r_make(r.x + 16, r.y + 16 - s.y, r.w - 32, K_MAX(r.h - 32, 0)), theme.raised, v->build, v->user);
+    float h = build(exts[o.ext], v, id, r_make(r.x + 16, r.y + 16 - s.y, r.w - 32, K_MAX(r.h - 32, 0)), theme.raised);
     ui_scroll_end(id, r, &s, h + 32);
     /* build() may have removed the view */
     if (o.index < exts[o.ext]->nviews) exts[o.ext]->views[o.index].scroll = s;
@@ -173,14 +198,14 @@ float extension_settings_draw(const char *id, R r) {
     float h = 0;
     for (int k = 0; e && e->running && k < e->nviews; k++)
         if (e->views[k].place == RIDA_VIEW_SETTINGS)
-            h += ext_ui_run(ui_id(e->views[k].key, 1), r_make(r.x, r.y + h, r.w, 0), theme.raised, e->views[k].build, e->views[k].user);
+            h += build(e, &e->views[k], ui_id(e->views[k].key, 1), r_make(r.x, r.y + h, r.w, 0), theme.raised);
     return h;
 }
 
 float extension_float_draw(ExtView o, R r, float scroll) {
     if (o.ext >= count || o.index >= exts[o.ext]->nviews) return 0;
     View *v = &exts[o.ext]->views[o.index];
-    return ext_ui_run(ui_id(v->key, 2), r_make(r.x, r.y - scroll, r.w, r.h), theme.surface, v->build, v->user);
+    return build(exts[o.ext], v, ui_id(v->key, 2), r_make(r.x, r.y - scroll, r.w, r.h), theme.surface);
 }
 
 ExtFloat *extension_float(ExtView o) { return o.ext < count && o.index < exts[o.ext]->nviews ? &exts[o.ext]->views[o.index].floating : NULL; }
@@ -192,7 +217,7 @@ void extension_float_closed(ExtView o) {
     e.struct_size = sizeof(e);
     e.type = RIDA_EVENT_VIEW_CLOSED;
     e.text = exts[o.ext]->views[o.index].id;
-    exts[o.ext]->api->event(&e);
+    tell(exts[o.ext], &e);
 }
 
 /* ---- layers ---- */
@@ -202,7 +227,7 @@ int extension_layers(ExtLayer *out, int max) {
     for (int i = 0; i < count; i++)
         for (int k = 0; exts[i]->running && k < exts[i]->nlayers && n < max; k++) {
             const Layer *l = &exts[i]->layers[k];
-            ExtLayer o = {l->key, l->draw, l->pointer, l->user};
+            ExtLayer o = {exts[i]->id, l->key, l->draw, l->pointer, l->user};
             out[n++] = o;
         }
     return n;

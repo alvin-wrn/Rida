@@ -1,5 +1,6 @@
 /* The functions offered to extensions. */
 #include "addons/ext_state.h"
+#include "addons/guard.h"
 
 #include "core/i18n.h"
 #include "core/jobs.h"
@@ -74,13 +75,39 @@ static void app_command_state(void *c, const char *id, int selected) {
     if (k) k->selected = selected != 0, ui_redraw();
 }
 
-static void app_post(void *c, void (*fn)(void *), void *user) { (void)c, ui_post(fn, user); }
+/* Functions of an extension that wait for their turn. */
+typedef struct Call {
+    Ext *e;
+    void (*work)(void *), (*fn)(void *);
+    void *user;
+} Call;
 
-static void app_run_async(void *c, void (*work)(void *), void (*done)(void *), void *user) {
-    (void)c;
-    if (work) job_run(JOB_SOON, work, done, user);
+static void call_now(void *arg) {
+    Call *q = arg;
+    GuardCall g = guard_enter(q->e->id);
+    if (q->fn) q->fn(q->user);
+    guard_leave(g);
+    k_free(q);
 }
 
+static void call_work(void *arg) {
+    Call *q = arg;
+    q->work(q->user);
+}
+
+static Call *call_new(void *c, void (*work)(void *), void (*fn)(void *), void *user) {
+    Call *q = k_alloc(sizeof(*q));
+    q->e = c, q->work = work, q->fn = fn, q->user = user;
+    return q;
+}
+
+static void app_post(void *c, void (*fn)(void *), void *user) {
+    if (fn) ui_post(call_now, call_new(c, NULL, fn, user));
+}
+
+static void app_run_async(void *c, void (*work)(void *), void (*done)(void *), void *user) {
+    if (work) job_run(JOB_SOON, call_work, call_now, call_new(c, work, done, user));
+}
 static int app_document_open(void *c, const wchar_t *path) {
     (void)c;
     if (!path) return 0;
@@ -277,7 +304,9 @@ static void later_now(void *arg) {
             break;
         }
     (void)DeleteTimerQueueTimer(NULL, l->timer, NULL);
+    GuardCall g = guard_enter(l->e->id);
     if (l->fn) l->fn(l->user);
+    guard_leave(g);
     k_free(l);
     ui_redraw();
 }

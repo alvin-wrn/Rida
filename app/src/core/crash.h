@@ -3,5 +3,6 @@
 #define APP_CRASH_H
 
 void crash_init(void);
+void crash_tell(void (*fn)(void)); /* called too, on the thread that crashed */
 
 #endif

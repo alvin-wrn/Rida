@@ -1,6 +1,7 @@
 #include "addons/addons.h"
 
 #include "addons/extensions.h"
+#include "addons/place.h"
 #include "core/i18n.h"
 #include "core/log.h"
 #include "core/paths.h"
@@ -17,6 +18,7 @@
 typedef struct Installed {
     Addon a;
     KArena arena;
+    wchar_t *dir;
 } Installed;
 
 static Installed *list[256];
@@ -24,6 +26,8 @@ static int count;
 static u32 generation = 1;
 
 static const char *const kinds[ADDON_KINDS] = {"format", "theme", "language", "extension"};
+
+const char *addon_kind_id(AddonKind k) { return kinds[k]; }
 
 const char *addon_kind_icon(AddonKind k) {
     static const char *const icons[ADDON_KINDS] = {ICON_FORMAT, ICON_THEME, ICON_LANGUAGE, ICON_EXTENSION};
@@ -90,12 +94,6 @@ const char *addon_description(const Addon *a) {
     return k_json_str(d, i18n_language(), k_json_str(d, "en", d->child && d->child->str ? d->child->str : ""));
 }
 
-wchar_t *addon_dir(const Addon *a) {
-    char rel[256];
-    snprintf(rel, sizeof(rel), "addons/%s/%s", a->id, a->version);
-    return path_join_utf8(path_data_dir(), rel);
-}
-
 int addons_count(void) { return count; }
 const Addon *addons_at(int i) { return &list[i]->a; }
 u32 addons_generation(void) { return generation; }
@@ -104,6 +102,25 @@ static int index_of(const char *id) {
     for (int i = 0; i < count; i++)
         if (!strcmp(list[i]->a.id, id)) return i;
     return -1;
+}
+
+/* An update goes beside the version it replaces, wherever the reader has put it. */
+wchar_t *addon_dir(const Addon *a) {
+    int i = index_of(a->id);
+    if (i >= 0 && a == &list[i]->a) return path_dup(list[i]->dir);
+    wchar_t *up = i < 0 ? NULL : path_parent(list[i]->dir), *own = k_utf8_to_wide(a->id), *dir;
+    if (up && !_wcsicmp(path_file_name(up), own)) {
+        dir = path_join_utf8(up, a->version);
+    } else {
+        char rel[256];
+        wchar_t *root = place_root();
+        snprintf(rel, sizeof(rel), "%ss/%s/%s", kinds[a->kind], a->id, a->version);
+        dir = path_join_utf8(root, rel);
+        k_free(root);
+    }
+    k_free(own);
+    k_free(up);
+    return dir;
 }
 
 const Addon *addons_find(const char *id) {
@@ -141,81 +158,68 @@ int addon_enable(const char *id, int on) {
 
 /* The arena of a replaced entry is not freed: a job may still be reading it.
  * It is a few hundred bytes per installation. */
-static int add(const char *id, const char *version) {
-    char rel[256];
-    if (!safe_name(id, 0) || !safe_name(version, 0) || count == K_COUNT(list)) return 0;
-    snprintf(rel, sizeof(rel), "addons/%s/%s/plugin.json", id, version);
-    wchar_t *p = path_join_utf8(path_data_dir(), rel);
+static Installed *read_dir(const wchar_t *dir) {
+    wchar_t *p = path_join(dir, L"plugin.json");
     size_t n;
     u8 *d = k_file_load(p, &n);
     k_free(p);
     Installed *e = k_alloc(sizeof(*e));
     const KJson *j = d ? k_json_parse(&e->arena, (char *)d, n) : NULL;
     k_free(d);
-    if (!j || !addon_parse(&e->a, &e->arena, j) || strcmp(e->a.id, id) || strcmp(e->a.version, version)) {
-        app_log("add-on %s %s is not usable", id, version);
-        k_arena_free(&e->arena);
-        k_free(e);
-        return 0;
+    if (j && addon_parse(&e->a, &e->arena, j)) {
+        e->dir = path_dup(dir);
+        return e;
     }
-    int i = index_of(id);
+    char *u = k_wide_to_utf8(path_file_name(dir));
+    app_log("add-on in %s is not usable", u);
+    k_free(u);
+    k_arena_free(&e->arena);
+    k_free(e);
+    return NULL;
+}
+
+/* Of the same add-on twice, the newest counts. */
+static void add_found(const wchar_t *dir, void *user) {
+    (void)user;
+    Installed *e = read_dir(dir);
+    int i = e ? index_of(e->a.id) : -1;
+    if (!e || (i < 0 && count == K_COUNT(list)) || (i >= 0 && version_compare(list[i]->a.version, e->a.version) >= 0)) return;
     if (i < 0) i = count++;
+    list[i] = e;
+}
+
+int addon_register(const Addon *a, const wchar_t *dir) {
+    Installed *e = read_dir(dir);
+    if (!e || strcmp(e->a.id, a->id)) return 0;
+    int i = index_of(a->id);
+    if (i < 0 && count == K_COUNT(list)) return 0;
+    place_sign(dir, a);
+    if (i < 0) i = count++;
+    else if (_wcsicmp(list[i]->dir, dir)) place_discard(list[i]->dir);
     list[i] = e;
     generation++;
     return 1;
 }
 
-int addon_register(const char *id, const char *version) {
-    char key[128];
-    if (!add(id, version)) return 0;
-    snprintf(key, sizeof(key), "addon.%s", id);
-    setting_set(key, version);
-    settings_save();
-    return 1;
-}
-
-static void add_setting(const char *key, const char *value, void *user) {
+/* Until 0.1 the settings said which version was in use, and the others in the
+ * folder were waiting to be deleted. */
+static void retire(const wchar_t *dir, void *user) {
     (void)user;
-    add(key + strlen("addon."), value);
+    char key[128];
+    wchar_t *up = path_parent(dir);
+    char *id = up ? k_wide_to_utf8(path_file_name(up)) : NULL, *version = k_wide_to_utf8(path_file_name(dir));
+    snprintf(key, sizeof(key), "addon.%s", id ? id : "");
+    if (strcmp(setting(key, ""), version)) place_discard(dir);
+    k_free(version);
+    k_free(id);
+    k_free(up);
 }
 
-/* Removes versions that are no longer registered. */
-static void clean(void) {
-    wchar_t *root = path_join(path_data_dir(), L"addons"), *pat = path_join(root, L"*");
-    WIN32_FIND_DATAW d;
-    HANDLE h = FindFirstFileW(pat, &d);
-    if (h != INVALID_HANDLE_VALUE) {
-        do {
-            if (d.cFileName[0] == L'.' || !(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
-            char *id = k_wide_to_utf8(d.cFileName), key[128];
-            snprintf(key, sizeof(key), "addon.%s", id);
-            const char *keep = setting(key, NULL);
-            wchar_t *dir = path_join(root, d.cFileName);
-            if (!keep) {
-                path_remove_tree(dir);
-            } else {
-                wchar_t *vp = path_join(dir, L"*"), *wk = k_utf8_to_wide(keep);
-                WIN32_FIND_DATAW v;
-                HANDLE hv = FindFirstFileW(vp, &v);
-                if (hv != INVALID_HANDLE_VALUE) {
-                    do {
-                        if (v.cFileName[0] == L'.' || !wcscmp(v.cFileName, wk)) continue;
-                        wchar_t *old = path_join(dir, v.cFileName);
-                        path_remove_tree(old);
-                        k_free(old);
-                    } while (FindNextFileW(hv, &v));
-                    FindClose(hv);
-                }
-                k_free(wk);
-                k_free(vp);
-            }
-            k_free(dir);
-            k_free(id);
-        } while (FindNextFileW(h, &d));
-        FindClose(h);
-    }
-    k_free(pat);
+static void read_all(void) {
+    wchar_t *root = place_root();
+    place_scan(root, add_found, NULL);
     k_free(root);
+    generation++;
 }
 
 int addon_in_use(const Addon *a) {
@@ -268,8 +272,7 @@ int addon_remove(const char *id) {
     if (a->kind != ADDON_EXTENSION && addons_count_kind(a->kind) - addon_enabled(a) < 1) return 0;
     if (addon_in_use(a) && !use_another(a->kind, id)) return 0;
     if (a->kind == ADDON_EXTENSION) extension_stop(id);
-    snprintf(key, sizeof(key), "addon.%s", id);
-    setting_set(key, NULL);
+    place_discard(list[i]->dir);
     snprintf(key, sizeof(key), "off.%s", id); /* installed again, it starts on */
     setting_set(key, NULL);
     settings_save();
@@ -278,11 +281,39 @@ int addon_remove(const char *id) {
     return 1;
 }
 
+static void use_chosen(void);
+
 void addons_load(void) {
-    clean();
-    setting_each("addon.", add_setting, NULL);
-    const char *lang = setting("language", NULL), *th = setting("theme", NULL);
+    if (!setting("addons.read", NULL)) {
+        wchar_t *root = place_root();
+        if (setting("setup", NULL)) place_scan(root, retire, NULL);
+        k_free(root);
+        setting_set("addons.read", "1");
+    }
+    place_clean();
+    read_all();
     theme_builtin(1); /* colours for the window that asks for a theme */
+    use_chosen();
+}
+
+/* What is in the folder now, which may have been arranged by hand. */
+void addons_reload(void) {
+    char was[K_COUNT(list)][64];
+    int n = 0;
+    for (int i = 0; i < count; i++)
+        if (list[i]->a.kind == ADDON_EXTENSION) k_strlcpy(was[n++], list[i]->a.id, sizeof(was[0]));
+    count = 0;
+    read_all();
+    for (int i = 0; i < n; i++)
+        if (!addons_find(was[i])) extension_stop(was[i]);
+    for (int i = 0; setting("setup", NULL) && i < count; i++)
+        if (list[i]->a.kind == ADDON_EXTENSION && !extension_running(list[i]->a.id)) extension_start(list[i]->a.id);
+    use_chosen();
+}
+
+/* The language and the theme of the settings, or any other if they are gone. */
+static void use_chosen(void) {
+    const char *lang = setting("language", NULL), *th = setting("theme", NULL);
     if (!lang || !addon_use(lang)) {
         setting_set("language", NULL);
         use_another(ADDON_LANGUAGE, NULL);

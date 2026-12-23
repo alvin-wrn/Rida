@@ -7,8 +7,10 @@ público. La interfaz aparece en inglés; en español es igual.
 
 ![Primeros pasos](images/setup.png)
 
-Rīdā no trae dentro ningún idioma, tema ni formato: los eliges aquí, y solo se
-descargan esos. Después puedes añadir o quitar los que quieras.
+Primero, la carpeta de los complementos: la habitual ya está puesta, así que puedes
+seguir sin más. Rīdā no trae dentro ningún idioma, tema ni formato: los eliges
+después, y solo se descargan esos, en esa carpeta. Más adelante puedes añadir o
+quitar los que quieras, y organizar la carpeta a tu gusto, con subcarpetas.
 
 ## Biblioteca
 

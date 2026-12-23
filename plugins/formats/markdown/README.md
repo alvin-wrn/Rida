@@ -9,3 +9,6 @@ Opens Markdown files as pages for reading.
 - Title and author from the front matter
 
 Mathematics between `$` signs and diagrams are shown as they were written.
+
+A link to a part of another document (`other.md#part`) opens that document at its
+beginning, for now.

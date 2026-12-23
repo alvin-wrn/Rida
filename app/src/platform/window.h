@@ -25,6 +25,9 @@ void window_title(const char *utf8);
 
 /* Changes from the setup dialog to the main window. */
 void window_reshape(int width, int height, int resizable);
+/* Whether messages were attended since the last reset: false inside a function
+ * that holds the thread, true if it shows a dialog. */
+int window_pumped(int reset);
 void window_minimize(void);
 void window_toggle_maximize(void);
 int window_is_maximized(void);

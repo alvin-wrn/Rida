@@ -49,6 +49,7 @@ void app_show_addons(AddonKind kind) {
 
 void app_setup_finished(void) {
     in_setup = 0;
+    view = VIEW_LIBRARY;
     setting_set("setup", "done");
     settings_save();
     window_reshape(1180, 780, 1);
@@ -101,7 +102,8 @@ void app_frame(void) {
     books_save_later();
     if (in_setup) {
         titlebar(&r, NULL);
-        setup_draw(r);
+        if (view == VIEW_BROWSER) browser_draw(r); /* the folder of add-ons */
+        else setup_draw(r);
         return;
     }
     follow_addons();

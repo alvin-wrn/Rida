@@ -16,11 +16,16 @@ static void place(char *out, size_t size, DWORD64 at) {
     snprintf(out, size, "%ls+0x%llx", path_file_name(file), (unsigned long long)(at - (DWORD64)(ULONG_PTR)m));
 }
 
+static void (*tell)(void);
+
+void crash_tell(void (*fn)(void)) { tell = fn; }
+
 static LONG WINAPI on_crash(EXCEPTION_POINTERS *e) {
     char s[160];
     CONTEXT c = *e->ContextRecord;
     place(s, sizeof(s), (DWORD64)(ULONG_PTR)e->ExceptionRecord->ExceptionAddress);
     app_log("CRASH 0x%08lx at %s", e->ExceptionRecord->ExceptionCode, s);
+    if (tell) tell();
     for (int i = 0; i < 24 && c.Rip; i++) {
         DWORD64 base, frame;
         void *data;

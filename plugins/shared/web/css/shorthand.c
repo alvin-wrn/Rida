@@ -69,6 +69,21 @@ static int any_order(Out *o, const CssTok *t, int n) {
     return n > 0;
 }
 
+/* position image type; "none" is for whichever of the last two is not given */
+static int list_style(Out *o, const CssTok *t, int n) {
+    int i = 0;
+    while (i < n && !css_is(&t[i], "none")) i = css_skip(t, n, i);
+    if (i >= n) return any_order(o, t, n);
+    CssTok *rest = k_arena_alloc(o->a, (size_t)(n + 1) * sizeof(*rest));
+    int m = 0;
+    for (int k = 0; k < n; k++)
+        if (!css_is(&t[k], "none")) rest[m++] = t[k];
+    if (n - m > 2 || (m && !any_order(o, rest, m))) return 0;
+    if (!o->v[1].v) set(o, 1, t + i, 1);
+    if (!o->v[2].v) set(o, 2, t + i, 1);
+    return 1;
+}
+
 /* The same value for the four sides, or for two: border, border-inline */
 static int border(Out *o, const CssTok *t, int n) {
     Out sub = *o;
@@ -429,7 +444,7 @@ static const struct {
     {"mask", background, "mask-image mask-position mask-size mask-repeat mask-origin mask-clip mask-mode mask-composite"},
     {"marker", same, "marker-start marker-mid marker-end"},
     {"border-image", border_image, "border-image-source border-image-slice border-image-width border-image-outset border-image-repeat"},
-    {"list-style", any_order, "list-style-position list-style-image list-style-type"},
+    {"list-style", list_style, "list-style-position list-style-image list-style-type"},
     {"outline", any_order, "outline-width outline-style outline-color"},
     {"text-decoration", decoration, "text-decoration-line text-decoration-style text-decoration-color text-decoration-thickness"},
     {"text-emphasis", emphasis, "text-emphasis-style text-emphasis-color"},

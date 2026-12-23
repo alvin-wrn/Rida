@@ -46,7 +46,7 @@ void extension_float_closed(ExtView v); /* tells its owner */
 
 /* Layers over the pages, the first ones below. */
 typedef struct ExtLayer {
-    const char *key;
+    const char *owner, *key; /* owner: for guard_enter */
     void (*draw)(void *user, const RidaPaint *p);
     int (*pointer)(void *user, RidaPointer *p); /* may be NULL */
     void *user;

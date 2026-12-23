@@ -164,10 +164,66 @@ a copy of what you cannot read instead of writing over it, and say so.
 A document can be renamed or moved: `RIDA_EVENT_DOCUMENT_MOVED` has the path it had in
 `text`. Never write to the documents.
 
+## Threads
+
+The app *calls* an extension on the thread of the interface: `load`, `event`,
+commands, views and layers. That is what lets a view be described with plain
+calls, without locks. It is not where your work has to be done. You have as many
+threads as you want:
+
+- **`run_async(work, done, user)`** runs `work` on one of the threads of the app and
+  then `done` back on the interface. Call it several times and they run at the same
+  time, as many as the computer has room for.
+- **Threads of your own** (`CreateThread`, a pool, whatever you like) are fine too.
+  When there is something to show, call `post` from them.
+
+What `work` does cannot touch the app, except `log` and `post`. So copy what you
+need before, and show the result after. This counts the words of four texts at once:
+
+```c
+typedef struct Part { char *text; int words; } Part;
+static int left, total;
+
+static void count(void *user) { /* on another thread; four of them at once */
+    Part *p = user;
+    for (const char *s = p->text; *s; s++) p->words += *s != ' ' && (s[1] == ' ' || !s[1]);
+}
+
+static void counted(void *user) { /* on the interface, one after another: no lock needed */
+    Part *p = user;
+    char s[64];
+    total += p->words;
+    free(p->text);
+    free(p);
+    if (--left) return;
+    snprintf(s, sizeof(s), "%d words", total);
+    app->notify(app->ctx, s);
+}
+
+static void start(Part *parts[4]) {
+    left = 4, total = 0;
+    for (int i = 0; i < 4; i++) app->run_async(app->ctx, count, counted, parts[i]);
+}
+```
+
+### If an extension is slow anyway
+
+The app measures every call it makes to an extension:
+
+- One that holds the window more than 100 ms is noted in `rida.log`. If it happens
+  three times, or once for a whole second, the reader is told which extension it is,
+  and Add-ons shows for how long.
+- If a call does not return in 4 seconds, the reader can close Rīdā and open it the
+  next time without that extension.
+- If the app crashes inside a call to an extension, that extension is off the next
+  time.
+
+An extension is code inside the program, so this cannot *prevent* a slow call from
+holding the window; it makes it brief, visible and easy to get out of.
+
 ## Rules
 
-- Everything runs on the UI thread. Anything that may take more than a couple of
-  milliseconds goes in `run_async`.
+- Nothing slow on the thread of the interface: see [Threads](#threads).
 - Icons are SVG paths in a 24x24 box, drawn as 1.6 strokes. Never characters.
 - Deleting something the reader made can always be undone, or is asked first.
 - An extension has the same rights as the app. Yours will be read before it is

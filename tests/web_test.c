@@ -494,6 +494,16 @@ static void cascade(void) {
         CHECK(word(&p, "ioo").found && word(&p, "q.").found && word(&p, "5.").found && word(&p, "m7").found && word(&p, "**").found);
         DONE;
     }
+    { /* "none" is the image or the type, whichever is not said */
+        PAGE("<ul style='list-style:none'><li>aa</ul><ul><li style='list-style:none inside'>bb</ul>");
+        CHECK(word(&p, "aa").found && word(&p, "bb").found && !word(&p, "\xE2\x80\xA2").found);
+        DONE;
+    }
+    {
+        PAGE("<ul style='list-style:none disc'><li>aa</ul>");
+        CHECK(word(&p, "\xE2\x80\xA2").found);
+        DONE;
+    }
     { /* boxes across the columns, however deep; positioned boxes stay in theirs */
         PAGE("<style>i{display:block;break-inside:avoid;height:20px;width:30px}</style><div style='columns:2;column-gap:0'>"
              "<i style='background:#010101'></i><i style='background:#020202;position:relative'></i>"

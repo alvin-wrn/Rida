@@ -2,9 +2,7 @@
  * Add-ons: everything that can be installed. A kind is a folder in the
  * repository, a "type" in the manifest and a section of its own in the app.
  *
- * On disk: <data>/addons/<id>/<version>/plugin.json and its files. The setting
- * "addon.<id>" says which version is installed; folders nobody refers to are
- * removed at the next start, when no DLL inside can be in use.
+ * On disk they are folders with a plugin.json: see place.h for where.
  *
  * UI thread only, except where noted.
  */
@@ -39,15 +37,18 @@ typedef struct Addon {
 /* Returns the text in the current language ("description": "..." or {"en":..}). */
 const char *addon_description(const Addon *a);
 const char *addon_kind_icon(AddonKind kind);
+const char *addon_kind_id(AddonKind kind); /* "format", as in the manifest */
 
 /* ---- installed ---- */
 
 void addons_load(void);
+void addons_reload(void); /* reads the folder again */
 int addons_count(void);
 const Addon *addons_at(int i);
 const Addon *addons_find(const char *id);
 int addons_count_kind(AddonKind kind); /* those switched on */
-wchar_t *addon_dir(const Addon *a); /* k_free */
+/* Where it is, or where one of the catalog has to go. k_free */
+wchar_t *addon_dir(const Addon *a);
 /* Formats and extensions can be switched off without removing them. The last
  * format stays on: returns 0 and does nothing. */
 int addon_enabled(const Addon *a);
@@ -81,6 +82,11 @@ int catalog_busy(void);
 /* Every frame: if the language in use lacks texts and there is a newer one,
  * it is installed. */
 void catalog_follow_language(void);
+/* First run: reads the texts in the language of Windows without installing it,
+ * to have words to ask with. */
+void catalog_borrow_language(void);
+/* The one that suits this computer best; NULL if there is none. */
+Addon *catalog_own_language(void);
 /* Text of the presentation page: NULL while loading, "" if there is none. */
 const char *catalog_readme(Addon *a);
 const char *catalog_readme_base(const Addon *a);
@@ -88,6 +94,6 @@ const char *catalog_readme_base(const Addon *a);
 /* ---- used by both ---- */
 
 int addon_parse(Addon *out, KArena *arena, const KJson *json);
-int addon_register(const char *id, const char *version);
+int addon_register(const Addon *from_catalog, const wchar_t *dir);
 
 #endif

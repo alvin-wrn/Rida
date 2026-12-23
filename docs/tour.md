@@ -7,8 +7,10 @@ domain.
 
 ![First steps](images/setup.png)
 
-Rīdā comes with no language, theme or format inside: you choose them here, and only
-those are downloaded. You can add or remove them later.
+First, the folder for the add-ons: the usual one is already there, so you can just go
+on. Rīdā comes with no language, theme or format inside: you choose them next, and
+only those are downloaded, to that folder. You can add or remove them later, and
+[arrange the folder](using.md#where-add-ons-are-kept) as you like.
 
 ## Library
 

@@ -3,7 +3,7 @@
 <h1 align="center">Rīdā</h1>
 
 <p align="center">A light document reader for Windows, written from scratch in C99.<br>
-EPUB, PDF, DjVu and Word. No libraries, no frameworks, no runtime.</p>
+EPUB, PDF, DjVu, Word, Markdown and HTML. No libraries, no frameworks, no runtime.</p>
 
 <p align="center"><a href="docs/tour.md">Tour</a> · <a href="docs/using.md">Using it</a> · <a href="#building">Building</a> · <a href="#making-add-ons">Making add-ons</a> · <a href="README.es.md">Español</a></p>
 
@@ -11,8 +11,8 @@ EPUB, PDF, DjVu and Word. No libraries, no frameworks, no runtime.</p>
 
 ## What it does
 
-- **Opens** EPUB 2 and 3, PDF, DjVu and Word (docx). Each format is an add-on;
-  you download only the ones you use.
+- **Opens** EPUB 2 and 3, PDF, DjVu, Word (docx), Markdown and HTML. Each format is
+  an add-on; you download only the ones you use.
 - **Fast.** Files are opened by reading their index, not their content. Pages are
   drawn in tiles on worker threads, and only what is on the screen is drawn. It
   uses the graphics card that suits best, the one you choose, or the processor.
@@ -23,7 +23,7 @@ EPUB, PDF, DjVu and Word. No libraries, no frameworks, no runtime.</p>
 - **Remembers.** Position, bookmarks, highlights, notes, reading time. All of it
   stays on your computer.
 - **Extensible.** Themes, languages, formats and extensions are found, installed,
-  updated and turned off from inside the app.
+  updated and turned off from inside the app, and kept in the folder you choose.
 
 | | |
 |---|---|

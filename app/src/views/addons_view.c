@@ -1,6 +1,7 @@
 /* Finding, installing and removing add-ons. Each kind has its own section. */
 #include "addons/addons.h"
 #include "addons/extensions.h"
+#include "addons/guard.h"
 #include "core/i18n.h"
 #include "ui/icon.h"
 #include "views/views.h"
@@ -126,7 +127,14 @@ static void row(R r, const Addon *a) {
     float nw = K_MIN(ui_text_width(a->name, FONT_STRONG) + 10, t.w);
     ui_text(r_left(&t, nw), a->name, FONT_STRONG, off ? theme.muted : theme.text, UI_LEFT);
     if (query[0]) ui_text(t, kind_name(a->kind), FONT_SMALL, theme.accent, UI_LEFT);
-    ui_text(in, subtitle(a, s, sizeof(s)), FONT_SMALL, theme.muted, UI_LEFT);
+    int held = inst && a->kind == ADDON_EXTENSION ? guard_worst(a->id) : 0;
+    if (held) {
+        char ms[16];
+        snprintf(ms, sizeof(ms), "%d", held);
+        ui_text(in, tr_fill(s, sizeof(s), T(EXTENSION_SLOW_ROW), ms, NULL), FONT_SMALL, theme.danger, UI_LEFT);
+    } else {
+        ui_text(in, subtitle(a, s, sizeof(s)), FONT_SMALL, theme.muted, UI_LEFT);
+    }
     actions(act, a);
     if (click) {
         k_strlcpy(detail, a->id, sizeof(detail));
@@ -243,7 +251,7 @@ void addons_draw(R r) {
     }
     detail[0] = 0;
     R head = r_inset(r_top(&r, 90), 0, 18);
-    if (ui_icon_button(ui_id("addons.refresh", 0), r_center(r_right(&head, 38), 36, 36), ICON_REFRESH, T(RETRY), 0)) catalog_refresh();
+    if (ui_icon_button(ui_id("addons.refresh", 0), r_center(r_right(&head, 38), 36, 36), ICON_REFRESH, T(RETRY), 0)) catalog_refresh(), addons_reload();
     r_right(&head, 8);
     R field = r_right(&head, K_MIN(280, head.w * 0.5f));
     if (ui_text_field(ui_id("addons.search", 0), r_center(field, field.w, 38), query, sizeof(query), T(ADDONS_SEARCH), ICON_SEARCH))

@@ -14,6 +14,10 @@ accepted in a pull request.**
 To publish a change, raise `version` in `plugin.json`. A version that was already
 published never changes: the app checks the SHA-256 of what it downloads.
 
+To try it before, or to give it to somebody without publishing it, put its folder,
+with `plugin.json` and what `entry` names, anywhere in the
+[folder of add-ons](using.md#where-add-ons-are-kept).
+
 ## `plugin.json`
 
 | Field | |

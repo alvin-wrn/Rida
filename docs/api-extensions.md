@@ -240,12 +240,14 @@ reader makes goes in files.
 
 ## Threads
 
-Everything is called on the UI thread, and everything here has to be called from it,
-except `log` and `post`.
+The app calls your functions on the UI thread, and everything here has to be called
+from it, except `log` and `post`. Your work can be on as many threads as you want:
+[the guide](extensions.md#threads) explains how, with an example, and what happens to
+an extension that holds the window.
 
 | | |
 |---|---|
-| `run_async(work, done, user)` | `work` on another thread, then `done` on the UI thread. `done` may be `NULL` |
+| `run_async(work, done, user)` | `work` on another thread, then `done` on the UI thread. Several calls run at the same time, and may end in any order. `done` may be `NULL` |
 | `post(fn, user)` | on the UI thread, as soon as possible, from any thread |
 | `post_later(milliseconds, fn, user)` **1.1** | once. Dropped if the extension is unloaded before |
 

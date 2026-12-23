@@ -3,6 +3,7 @@
  * middle and, on the right, what there is inside. It opens documents and fonts,
  * chooses where to move a file, and decides what the library may look into.
  */
+#include "addons/place.h"
 #include "core/fonts.h"
 #include "core/i18n.h"
 #include "core/paths.h"
@@ -27,7 +28,7 @@ static EntryOrder order;
 static int reversed;
 static UiScroll scroll, places_scroll;
 
-static int choosing(void) { return mode == BROWSE_LIBRARY || mode == BROWSE_MOVE; }
+static int choosing(void) { return mode == BROWSE_LIBRARY || mode == BROWSE_MOVE || mode == BROWSE_PLACE; }
 
 const char *entry_icon(EntryKind k) { return k == ENTRY_DRIVE ? ICON_DRIVE : k == ENTRY_FILE ? ICON_FILE : ICON_FOLDER; }
 
@@ -218,7 +219,7 @@ static void path_bar(R r) {
 /* ---- left side ---- */
 
 static void side(R r) {
-    const char *title = mode == BROWSE_LIBRARY ? T(FOLDERS) : mode == BROWSE_MOVE ? T(BROWSE_FOLDER) : mode == BROWSE_FONT ? T(FONT_INSTALL) : T(BROWSE_FILE);
+    const char *title = mode == BROWSE_LIBRARY ? T(FOLDERS) : mode == BROWSE_MOVE ? T(BROWSE_FOLDER) : mode == BROWSE_PLACE ? T(ADDONS) : mode == BROWSE_FONT ? T(FONT_INSTALL) : T(BROWSE_FILE);
     u32 id = ui_id("br.places", 0);
     ui_text(r_inset(r_top(&r, 44), 10, 0), title, FONT_HEADING, theme.text, UI_LEFT);
     r_top(&r, 8);
@@ -406,6 +407,12 @@ static void buttons(R r, const wchar_t *folder, const Entry *file) {
             leave();
             return;
         }
+    } else if (mode == BROWSE_PLACE) {
+        if (ui_button(ui_id("br.place", 0), r_right(&r, ui_button_width(T(PLACE_USE))), T(PLACE_USE), BTN_PRIMARY, folder != NULL)) {
+            place_change(folder);
+            leave();
+            return;
+        }
     } else if (ui_button(ui_id("br.open", 0), r_right(&r, ui_button_width(T(OPEN))), T(OPEN), BTN_PRIMARY, file != NULL)) {
         open_entry(file);
         return;
@@ -415,7 +422,7 @@ static void buttons(R r, const wchar_t *folder, const Entry *file) {
         leave();
         return;
     }
-    if (folder && mode == BROWSE_MOVE) {
+    if (folder && mode != BROWSE_DOCUMENT && mode != BROWSE_FONT) {
         char *u = k_wide_to_utf8(folder);
         ui_icon(r_left(&r, 28), ICON_FOLDER, 18, theme.accent);
         ui_text(r_inset(r, 6, 0), u, FONT_BODY, theme.muted, UI_LEFT);

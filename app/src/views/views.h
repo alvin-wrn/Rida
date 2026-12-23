@@ -8,7 +8,7 @@
 
 typedef enum { VIEW_LIBRARY, VIEW_READER, VIEW_ADDONS, VIEW_SETTINGS, VIEW_BROWSER, VIEW_EXTENSION, VIEW_BOOK } ViewId;
 
-typedef enum { BROWSE_DOCUMENT, BROWSE_LIBRARY, BROWSE_FONT, BROWSE_MOVE } BrowseMode; /* LIBRARY and MOVE choose a folder */
+typedef enum { BROWSE_DOCUMENT, BROWSE_LIBRARY, BROWSE_FONT, BROWSE_MOVE, BROWSE_PLACE } BrowseMode; /* LIBRARY, MOVE and PLACE choose a folder */
 
 void app_frame(void);
 void app_go(ViewId v);

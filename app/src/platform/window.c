@@ -183,8 +183,17 @@ static void release(LPARAM lp, int screen) {
     input();
 }
 
+static int pumped;
+
+int window_pumped(int reset) {
+    int r = pumped;
+    if (reset) pumped = 0;
+    return r;
+}
+
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     static wchar_t high;
+    pumped |= m == WM_ENABLE || m == WM_TIMER || m == WM_NCHITTEST || m == WM_PAINT;
     switch (m) {
     case WM_NCCALCSIZE:
         if (wp && IsZoomed(h) && !fullscreen) {

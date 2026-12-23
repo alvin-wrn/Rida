@@ -29,11 +29,8 @@ const char *tr(StringId id) { return loaded[id] ? loaded[id] : spell(id); }
 const char *i18n_language(void) { return language; }
 int i18n_missing(void) { return missing; }
 
-int i18n_load(const char *id, const wchar_t *file) {
-    size_t n;
-    u8 *d = k_file_load(file, &n);
-    const KJson *j = d ? k_json_parse(&arena, (char *)d, n) : NULL, *s = k_json_get(j, "strings");
-    k_free(d);
+int i18n_load_text(const char *id, const char *text, size_t n) {
+    const KJson *s = k_json_get(k_json_parse(&arena, text, n), "strings");
     if (!s) return 0;
     missing = 0;
     for (int i = 0; i < STR_COUNT; i++) {
@@ -45,6 +42,13 @@ int i18n_load(const char *id, const wchar_t *file) {
     return 1;
 }
 
+int i18n_load(const char *id, const wchar_t *file) {
+    size_t n;
+    u8 *d = k_file_load(file, &n);
+    int ok = d && i18n_load_text(id, (char *)d, n);
+    k_free(d);
+    return ok;
+}
 const char *tr_fill(char *buf, size_t size, const char *t, const char *a0, const char *a1) {
     size_t n = 0;
     while (*t && n + 1 < size) {

@@ -123,6 +123,7 @@ void catalog_refresh(void) {
 
 typedef struct Install {
     Addon *a;
+    wchar_t *dir;
     int use;
     enum { FAILED, DAMAGED, DONE } result;
 } Install;
@@ -144,7 +145,7 @@ static void install_work(void *arg) {
     KBuf files[K_COUNT(a->files)];
     memset(files, 0, sizeof(files));
     int ok = a->nfiles > 0, have[K_COUNT(a->files)] = {0};
-    wchar_t *dir = addon_dir(a);
+    const wchar_t *dir = in->dir;
     in->result = FAILED;
     /* everything is downloaded and checked before anything is written */
     for (int i = 0; ok && i < a->nfiles; i++) {
@@ -170,7 +171,6 @@ static void install_work(void *arg) {
         k_free(p);
     }
     if (ok) in->result = DONE;
-    k_free(dir);
     for (int i = 0; i < a->nfiles; i++) k_buf_free(&files[i]);
 }
 
@@ -180,7 +180,7 @@ static void install_done(void *arg) {
     char text[256];
     installing--;
     a->busy = 0;
-    if (in->result == DONE && !addon_register(a->id, a->version)) in->result = FAILED;
+    if (in->result == DONE && !addon_register(a, in->dir)) in->result = FAILED;
     if (in->result == DONE) {
         if (in->use) addon_use(a->id);
         if (a->kind == ADDON_EXTENSION) extension_start(a->id);
@@ -190,6 +190,7 @@ static void install_done(void *arg) {
         app_log("install of %s failed (%d)", a->id, in->result);
         if (i18n_language()[0]) ui_toast(tr_fill(text, sizeof(text), in->result == DAMAGED ? T(INSTALL_DAMAGED) : T(INSTALL_FAILED), a->name, NULL));
     }
+    k_free(in->dir);
     k_free(in);
 }
 
@@ -214,8 +215,64 @@ void catalog_install(Addon *a, int use) {
     installing++;
     Install *in = k_alloc(sizeof(*in));
     in->a = a;
+    in->dir = addon_dir(a);
     in->use = use;
     job_run(JOB_NOW, install_work, install_done, in);
+}
+
+/* ---- words for the first run ---- */
+
+Addon *catalog_own_language(void) {
+    wchar_t locale[LOCALE_NAME_MAX_LENGTH] = L"";
+    GetUserDefaultLocaleName(locale, K_COUNT(locale));
+    char *mine = k_wide_to_utf8(locale);
+    Addon *best = NULL;
+    for (int i = 0; i < count; i++) {
+        Addon *a = &items[i];
+        if (a->kind != ADDON_LANGUAGE) continue;
+        const char *l = k_json_str(a->json, "locale", a->id);
+        size_t n = strlen(l);
+        int same = !k_strnicmp(l, mine, n) && (!mine[n] || mine[n] == '-');
+        if (!best || same || !strcmp(a->id, "en")) best = a; /* English for the rest */
+        if (same) break;
+    }
+    k_free(mine);
+    return best;
+}
+
+typedef struct Borrow { char *url, locale[32], sha256[65]; KBuf data; int ok; } Borrow;
+
+static void borrow_work(void *arg) {
+    Borrow *b = arg;
+    char hex[65];
+    b->ok = fetch(b->url, &b->data, 4 << 20, NULL);
+    if (!b->ok) return;
+    k_sha256_hex(b->data.data, b->data.len, hex);
+    b->ok = !k_stricmp(hex, b->sha256);
+}
+
+static void borrow_done(void *arg) {
+    Borrow *b = arg;
+    if (b->ok && !i18n_language()[0]) i18n_load_text(b->locale, (char *)b->data.data, b->data.len);
+    k_buf_free(&b->data);
+    k_free(b->url);
+    k_free(b);
+    ui_redraw();
+}
+
+void catalog_borrow_language(void) {
+    static int asked;
+    const Addon *a = asked || i18n_language()[0] || state != CATALOG_READY ? NULL : catalog_own_language();
+    for (int i = 0; a && i < a->nfiles; i++) {
+        if (strcmp(a->files[i].path, a->entry)) continue;
+        Borrow *b = k_alloc(sizeof(*b));
+        asked = 1;
+        b->url = fetch_resolve(location, a->files[i].url);
+        k_strlcpy(b->locale, k_json_str(a->json, "locale", a->id), sizeof(b->locale));
+        k_strlcpy(b->sha256, a->files[i].sha256, sizeof(b->sha256));
+        job_run(JOB_NOW, borrow_work, borrow_done, b);
+        return;
+    }
 }
 
 /* ---- presentation pages ---- */

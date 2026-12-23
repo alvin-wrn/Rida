@@ -51,7 +51,8 @@ page and how many characters come before, blanks excluded, as highlights do.
 Formats that share out their text again, like DOCX, also count from the start of
 the document.
 
-`addons/ext_api.c` has the functions offered to extensions and `addons/ext_ui.c` the
+`addons/guard.c` is around every call to an extension: it measures them, and a thread of
+its own notices the one that does not return. `addons/ext_api.c` has the functions offered to extensions and `addons/ext_ui.c` the
 controls of their views.
 
 ## Pages that are not laid out yet
@@ -65,7 +66,8 @@ what has been shown.
 ## What is stored
 
 Everything is in `%APPDATA%\Rida`: `settings.json`, `books.json` (positions,
-bookmarks, highlights, corrected titles, reading time), `addons/`, `fonts/`,
+bookmarks, highlights, corrected titles, reading time), `addons/` unless another folder was
+chosen (`addons/place.c`), `fonts/`,
 `extensions/` (what each extension writes, kept when it is removed) and `rida.log`. The content of documents is never modified. `Rida.exe --data FOLDER`
 uses another folder, and `--catalog FOLDER` reads the store from disk.
 

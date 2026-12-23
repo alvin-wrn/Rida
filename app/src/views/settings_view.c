@@ -1,10 +1,12 @@
 #include "addons/addons.h"
 #include "addons/extensions.h"
+#include "addons/place.h"
 #include "app_version.h"
 #include "core/i18n.h"
 #include "core/settings.h"
 #include "library/library.h"
 #include "library/roots.h"
+#include "platform/shell.h"
 #include "platform/window.h"
 #include "ui/icon.h"
 #include "views/reader.h"
@@ -163,7 +165,33 @@ static float extensions(R r, float y) {
         y += 40;
     }
     if (ui_button(ui_id("set.moreext", 0), r_make(r.x, y, ui_button_width(T(ADDONS)), 36), T(ADDONS), BTN_NORMAL, 1)) app_show_addons(ADDON_EXTENSION);
+    y = settings_heading(r, y + 66, T(PLACE), T(PLACE_HINT));
+    y = settings_place(r, y);
+    y += ui_text_wrap(r_make(r.x, y, r.w, 0), T(PLACE_COPY_HINT), FONT_SMALL, theme.muted, 0) + 14;
+    if (ui_button(ui_id("place.again", 0), r_make(r.x, y, ui_button_width(T(PLACE_AGAIN)), 36), T(PLACE_AGAIN), BTN_QUIET, !place_changing())) addons_reload();
     return y + 56;
+}
+
+/* Where they are kept: also a step of the first run. */
+float settings_place(R r, float y) {
+    wchar_t *root = place_root();
+    char *u = k_wide_to_utf8(root);
+    R c = r_make(r.x, y, r.w, 50), in;
+    ui_fill(c, theme.surface, 12);
+    in = r_inset(c, 12, 6);
+    if (place_changing()) ui_spinner(r_right(&in, 34), theme.accent);
+    else if (ui_icon_button(ui_id("place.show", 0), r_right(&in, 36), ICON_FORWARD, T(SHOW_FOLDER), 0)) show_in_folder(root);
+    ui_icon(r_left(&in, 28), ICON_FOLDER, 19, theme.accent);
+    r_left(&in, 10);
+    ui_text(in, u, FONT_BODY, theme.text, UI_LEFT);
+    k_free(u);
+    k_free(root);
+    y += 60;
+    float w = ui_button_width(T(PLACE_OTHER));
+    int free_now = !place_changing() && !catalog_busy();
+    if (ui_button(ui_id("place.other", 0), r_make(r.x, y, w, 36), T(PLACE_OTHER), BTN_NORMAL, free_now)) app_browse(BROWSE_PLACE);
+    if (!place_is_usual() && ui_button(ui_id("place.usual", 0), r_make(r.x + w + 8, y, ui_button_width(T(PLACE_USUAL)), 36), T(PLACE_USUAL), BTN_QUIET, free_now)) place_change(NULL);
+    return y + 52;
 }
 
 static float about(R r, float y) {
