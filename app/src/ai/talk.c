@@ -43,6 +43,14 @@ TalkMessage *talk_waiting(const Talk *t) {
     return t->n && !t->v[t->n - 1].who ? &t->v[t->n - 1] : NULL;
 }
 
+int talk_taken(void) {
+    for (int i = 0; i < n; i++) {
+        const TalkMessage *m = talk_waiting(all[i]);
+        if (m && m->given) return 1;
+    }
+    return 0;
+}
+
 void talk_news_again(void) {
     long most = 0;
     for (int i = 0; i < n; i++) {

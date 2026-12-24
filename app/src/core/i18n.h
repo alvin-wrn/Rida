@@ -521,9 +521,13 @@
     X(AI_EXAMPLE, "Give me an example") \
     X(AI_STATE_LISTENING, "Listening") \
     X(AI_STATE_THINKING, "Working on it") \
-    X(AI_STATE_AWAY, "Not listening: it will see this when it returns") \
+    X(AI_STATE_AWAY, "Not listening") \
     X(AI_STATE_NONE, "No agent has connected yet") \
     X(AI_STATE_OFF, "Agents cannot take part now") \
+    X(THINKING, "Thinking") \
+    X(ONLY_FOLLOWING_YOU, "Following you, without listening to questions") \
+    X(NOT_SEEN_YET, "It has not seen this yet: it will when it listens again.") \
+    X(SEEN_WITHOUT_ANSWER, "It saw this and has not answered. Tell it in its chat to go on listening.") \
     X(AI_WROTE, "{0} has written in this document") \
     X(AI_WROTE_PAGE, "{0} has written on page {1}") \
     X(AI_SEE, "See") \

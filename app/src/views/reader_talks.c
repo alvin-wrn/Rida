@@ -3,6 +3,7 @@
 #include "core/i18n.h"
 #include "platform/shell.h"
 #include "ui/icon.h"
+#include "views/agent_state.h"
 #include "views/reader_talk.h"
 #include "views/views.h"
 
@@ -63,6 +64,7 @@ static float row(R r, float y, int i) {
     if (rd.reflow) snprintf(s, sizeof(s), "%.50s", who ? who : "");
     else snprintf(s, sizeof(s), "%.40s, %d", who ? who : "", t->page_a + 1);
     ui_text(r_make(b.x + 22, b.y + b.h - 26, w, 20), s, FONT_SMALL, theme.accent, UI_LEFT);
+    if (agent_thinks(t)) agent_dots(r_make(b.x + b.w - 40, b.y + b.h - 27, 30, 20), 5, theme.accent);
     if (t->unread) ui_fill(r_make(b.x + b.w - 18, b.y + 12, 9, 9), theme.accent, 4.5f);
     return b.h + 6;
 }
@@ -74,6 +76,7 @@ void reader_talks_draw(R r) {
     if (ui_button(ui_id("talks.ask", 0), r_left(&top, ui_button_width(T(AI_ASK))), T(AI_ASK), BTN_PRIMARY, reader_can_ask())) reader_ask_page();
     if (n && ui_icon_button(ui_id("talks.clear", 0), r_right(&top, 36), ICON_TRASH, T(AI_CLEAR), 0)) ui_ask(T(AI_CLEAR), T(AI_CLEAR_TEXT), T(REMOVE), 1, clear, NULL);
     if (n && ui_icon_button(ui_id("talks.copy", 0), r_right(&top, 36), ICON_COPY, T(COPY_ALL), 0)) reader_talk_copy(NULL);
+    agent_presence(r_inset(r_top(&r, 30), 18, 4));
     if (!n) {
         R c = r_inset(r, 20, 16);
         ui_text(r_top(&c, 26), T(AI_TALKS_NONE), FONT_STRONG, theme.text, UI_LEFT);

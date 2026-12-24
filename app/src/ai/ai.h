@@ -23,8 +23,9 @@ void ai_step(void);  /* every frame, when everything is drawn */
 /* The last agent that asked, NULL = none yet. *busy: it has just done so. */
 const char *ai_guest(int *busy);
 
-typedef enum { AGENT_NONE, AGENT_AWAY, AGENT_THINKING, AGENT_LISTENING } Agent;
-Agent ai_agent(void); /* what the last one is doing */
+/* FOLLOWING: it waits to see where the reader goes, and questions do not reach it. */
+typedef enum { AGENT_NONE, AGENT_AWAY, AGENT_THINKING, AGENT_FOLLOWING, AGENT_LISTENING } Agent;
+Agent ai_agent(void); /* what the last one is doing. UI thread */
 
 const char *ai_password(void);
 void ai_new_password(void); /* those who had the old one are out */

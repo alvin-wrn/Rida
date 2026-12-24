@@ -91,6 +91,8 @@ const wchar_t *path_data_dir(void) {
 }
 void document_release_later(Document *d) { (void)d; }
 void talk_step(void) {}
+static volatile LONG taken;
+int talk_taken(void) { return taken != 0; }
 void share_track(void) {}
 long share_moment(void) { return 7; }
 void share_seek(Share *s) { (void)s; }
@@ -379,6 +381,19 @@ static void together(void) {
     CHECK(finish(h, 4) < 1500);
     talk_news = 0;
     for (int i = 0; i < 4; i++) CHECK(secret(t[i].g));
+    CHECK(ai_agent() == AGENT_THINKING);
+    /* between one listening and the next it is still said to listen, until it does something else */
+    CHECK(secret(ask("POST", "/tools/listen", key(), "{\"seconds\": 1}")));
+    Sleep(100);
+    CHECK(ai_agent() == AGENT_LISTENING);
+    CHECK(secret(ask("POST", "/tools/look", key(), "")));
+    CHECK(ai_agent() == AGENT_THINKING);
+    /* who waits for changes does not get questions */
+    start(t, h, 1, "/tools/wait_for_change", "{\"seconds\": 1}");
+    Sleep(300);
+    CHECK(ai_agent() == AGENT_FOLLOWING);
+    finish(h, 1);
+    Sleep(100);
     CHECK(ai_agent() == AGENT_THINKING);
 }
 

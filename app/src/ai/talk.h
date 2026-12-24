@@ -64,6 +64,8 @@ void talk_changed(void);
 /* The question that waits for an answer, NULL if there is none. */
 TalkMessage *talk_waiting(const Talk *t);
 
+int talk_taken(void); /* an agent has got a question that it has not answered */
+
 void talk_news_again(void);
 
 /* The newest question that an agent has not got twice, 0 = none. Got once and not

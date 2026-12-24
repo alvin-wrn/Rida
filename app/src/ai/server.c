@@ -154,8 +154,23 @@ void ai_set(AiLevel level) {
     if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
 }
 
+/* What the agent does also changes because time goes by, without anything to
+ * draw it. */
+static Agent seen;
+static UINT_PTR looking;
+
+static void CALLBACK look_again(HWND none, UINT message, UINT_PTR id, DWORD time) {
+    (void)none, (void)message, (void)time;
+    if (ai_agent() == seen && seen > AGENT_AWAY) return;
+    KillTimer(NULL, id);
+    looking = 0;
+    ui_redraw();
+}
+
 void ai_step(void) {
     int busy;
+    seen = ai_agent();
+    if (seen > AGENT_AWAY && !looking) looking = SetTimer(NULL, 0, 1000, look_again);
     talk_step();
     if (!on) return;
     share_track();

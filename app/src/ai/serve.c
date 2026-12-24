@@ -14,11 +14,13 @@
 
 #define TRIES 40
 #define BUSY 2500       /* ms that the mark glows */
-#define THINKS 90000    /* ms since its last question that it is taken to be there */
+#define THINKS 30000    /* ms since it last asked for something that it is taken to be at work */
+#define ANSWERS 300000  /* the same, when it has a question to answer */
+#define BETWEEN 15000   /* from one listening to the next, when nothing came */
 
 static char guest[80];
-static volatile LONG listening;
-static volatile LONG64 guest_at;
+static volatile LONG listening, following;
+static volatile LONG64 guest_at, heard_at; /* heard_at: it listened until the time went by; 0 = it has done something since */
 
 const char *ai_guest(int *busy) {
     *busy = *guest && GetTickCount64() - (ULONGLONG)guest_at < BUSY;
@@ -27,8 +29,10 @@ const char *ai_guest(int *busy) {
 
 Agent ai_agent(void) {
     if (!ai_on() || !*guest) return AGENT_NONE;
-    if (listening > 0) return AGENT_LISTENING;
-    return GetTickCount64() - (ULONGLONG)guest_at < THINKS ? AGENT_THINKING : AGENT_AWAY;
+    ULONGLONG now = GetTickCount64(), heard = (ULONGLONG)heard_at;
+    if (listening > 0 || (heard && now - heard < BETWEEN)) return AGENT_LISTENING;
+    if (following > 0) return AGENT_FOLLOWING;
+    return !heard && now - (ULONGLONG)guest_at < (talk_taken() ? ANSWERS : THINKS) ? AGENT_THINKING : AGENT_AWAY;
 }
 
 /* ---- in the UI thread ---- */
@@ -40,6 +44,7 @@ static void on_ui(void *arg) {
     if (strcmp(guest, q->s->client)) app_log("AI Mode: %s is asking", q->s->client);
     k_strlcpy(guest, q->s->client, sizeof(guest));
     guest_at = (LONG64)GetTickCount64();
+    heard_at = 0;
     q->fn(q->s);
     ui_redraw();
     SetEvent(q->done); /* q is gone from here on */
@@ -63,13 +68,13 @@ static int wait_for(Share *s, int listen) {
     int changes = !listen || share_yes(s->args, "changes", 0), found = 0;
     ULONGLONG end = GetTickCount64() + (ULONGLONG)(k_json_num(s->args, "seconds", listen ? 50 : 20) * 1000);
     ask_ui(s, greet);
-    InterlockedIncrement(&listening);
+    InterlockedIncrement(listen ? &listening : &following);
     ui_post(redraw, NULL);
     while (!found && ai_on() && (!s->alive || s->alive(s->user)) && GetTickCount64() < end) {
         if ((listen && talk_news) || (changes && share_moment() != since)) found = 1;
         else Sleep(80);
     }
-    InterlockedDecrement(&listening);
+    InterlockedDecrement(listen ? &listening : &following);
     guest_at = (LONG64)GetTickCount64();
     ui_post(redraw, NULL);
     return found ? 2 : 1;
@@ -158,6 +163,10 @@ static void serve_it(Share *s, const char *client, const char *tool, const KJson
 void serve(Share *s, const char *client, const char *tool, const KJson *args, int (*alive)(void *), void *user) {
     long pass = ai_pass();
     serve_it(s, client, tool, args, alive, user);
+    if (s->waited == 1 && !strcmp(tool, "listen") && (!alive || alive(user))) { /* it will surely come back at once */
+        heard_at = (LONG64)GetTickCount64();
+        ui_post(redraw, NULL);
+    }
     if (pass == ai_pass() && ai_on()) return;
     clear(s);
     share_refuse(s, "unavailable", "The person has just turned AI Mode off or renewed the password. Do not insist: tell them that you can no longer see what they read.");

@@ -13,6 +13,7 @@
 #include "program/program.h"
 #include "ui/icon.h"
 #include "ui/titlebar.h"
+#include "views/agent_state.h"
 #include "views/reader.h"
 #include "views/reading_style.h"
 #include "views/views.h"
@@ -66,13 +67,20 @@ static void companion(R r, int apart) {
     int busy;
     float h;
     const char *who = ai_guest(&busy);
+    int part = ai_level() == AI_PART, here = ai_agent() > AGENT_AWAY;
     u32 id = ui_id("ai.mark", 0);
     float glow = ui_anim(ui_id("ai.glow", 0), busy ? 1.0f : 0.0f, 10);
     if (ui_click(id, r, &h)) app_show_ai();
     if (apart) ui_fill(r, ui_alpha(theme.raised, 0.85f), 9);
     ui_fill(r, ui_alpha(theme.accent, 0.10f * h + 0.28f * glow), 9);
-    ui_icon(r, ICON_COMPANION, 19, theme.accent);
-    if (ui.hot == id) ui_tooltip(r, busy ? tr_fill(s, sizeof(s), T(AI_TIP_WITH), who, NULL) : T(AI_TIP));
+    if (part && ai_agent() == AGENT_THINKING && talk_taken()) agent_dots(r, 5, theme.accent);
+    else ui_icon(r, ICON_COMPANION, 19, here ? theme.accent : theme.muted);
+    if (part && ai_agent() == AGENT_LISTENING) ui_fill(r_make(r.x + r.w / 2 + 6, r.y + r.h / 2 - 11, 7, 7), theme.accent, 3.5f);
+    if (ui.hot != id) return;
+    if (part && who) {
+        snprintf(s, sizeof(s), "%.70s: %s", who, agent_says());
+        ui_tooltip(r, s);
+    } else ui_tooltip(r, busy ? tr_fill(s, sizeof(s), T(AI_TIP_WITH), who, NULL) : T(AI_TIP));
 }
 
 void app_show_updates(void) {

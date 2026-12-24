@@ -64,9 +64,19 @@ También puedes pedirle que te siga mientras lees.
 
 Se abre una caja al lado. Escribe, o elige una de las preguntas habituales.
 <kbd>Intro</kbd> envía, y <kbd>Mayús</kbd>+<kbd>Intro</kbd> cambia de línea. La caja
-dice qué hace tu agente: *Escuchando*, *Trabajando en ello* o que no está escuchando.
-En este último caso la pregunta espera, y le llega cuando vuelve; si se ha parado,
-dile en su chat que siga escuchando.
+dice qué hace tu agente:
+
+| Ves | Significa |
+|---|---|
+| Un punto encendido, *Escuchando* | Recibe al momento lo que escribas |
+| Tres puntos que rebotan, *Pensando* | Tiene tu pregunta y prepara la respuesta |
+| Tres puntos, *Trabajando en ello* | Consulta algo en Rīdā, sin una pregunta tuya |
+| *Te sigue* | Ve por dónde vas, pero no recibe preguntas |
+| Un punto gris, *No está escuchando* | La pregunta espera a que vuelva. Si se ha parado, dile en su chat que siga escuchando |
+
+La marca de arriba de la ventana, los globos de la página y la lista del panel lateral
+muestran lo mismo, también con la caja cerrada. Si en cinco minutos no hay respuesta,
+los puntos se paran y la caja lo dice.
 
 ### Lo que deja
 

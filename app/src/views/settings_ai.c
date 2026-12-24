@@ -4,6 +4,7 @@
 #include "core/settings.h"
 #include "platform/shell.h"
 #include "ui/icon.h"
+#include "views/agent_state.h"
 #include "views/settings_parts.h"
 
 static float line(R r, float y, const char *icon, const char *text) {
@@ -68,6 +69,7 @@ float settings_ai(R r, float y) {
     y += 46;
     y += ui_text_wrap(r_make(r.x, y, r.w, 0), level == AI_OFF ? T(AI_IS_OFF) : level == AI_LOOK ? T(AI_LOOK_TEXT) : T(AI_PART_TEXT), FONT_BODY, theme.text, 0) + 4;
     if (level) ui_text(r_make(r.x, y, r.w, 22), who ? tr_fill(s, sizeof(s), T(AI_WITH), who, NULL) : T(AI_WAITING), FONT_SMALL, theme.accent, UI_LEFT), y += 22;
+    if (level == AI_PART && who) agent_presence(r_make(r.x, y, r.w, 22)), y += 22;
     if (level) y = prompt(r, y + 24);
     if (level == AI_PART) {
         y = settings_heading(r, y + 34, T(AI_ALLOW), NULL);

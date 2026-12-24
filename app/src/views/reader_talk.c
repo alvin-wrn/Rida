@@ -5,6 +5,7 @@
 #include "platform/shell.h"
 #include "platform/window.h"
 #include "ui/icon.h"
+#include "views/agent_state.h"
 #include "views/reader_layers.h"
 #include "views/views.h"
 
@@ -27,6 +28,7 @@ static struct {
     u32 serial;
     R at, where;    /* its mark, and the box */
     int focus, count;
+    float tail;     /* the height of what goes after the messages */
     UiScroll scroll;
     int pressed_here, hidden;
     float x, y;     /* the mouse, while hidden from the page */
@@ -300,7 +302,8 @@ static void badge(int id, R r, u32 color, const char *icon, int fresh) {
     R b = r_center(r, s, s);
     ui_shadow(b, s / 2, 8, 0.3f);
     ui_fill(b, color, s / 2);
-    ui_icon(b, icon, 14, 0xFFFFFFFF);
+    if (icon) ui_icon(b, icon, 14, 0xFFFFFFFF);
+    else agent_dots(b, 3.4f, 0xFFFFFFFF);
     if (fresh) ui_fill(r_make(b.x + b.w - 8, b.y - 1, 9, 9), theme.accent, 4.5f);
     badges[nbadges].id = id;
     badges[nbadges++].r = r;
@@ -326,7 +329,7 @@ static void draw_one(Talk *t, int current) {
     }
     if (!some) return;
     if (current) box.at = last;
-    if (t->n) badge(t->id, last, color, ICON_TALK, t->unread);
+    if (t->n) badge(t->id, last, color, agent_thinks(t) ? NULL : ICON_TALK, t->unread);
 }
 
 void reader_talk_draw(void) {
@@ -424,7 +427,7 @@ static void source(const TalkMessage *m, R b) {
     ui_text(in, s, FONT_SMALL, theme.text, UI_LEFT);
 }
 
-static void messages(const Talk *t, R r, float y) {
+static void messages(const Talk *t, const char *who, R r, float y) {
     for (int i = 0; i < t->n; i++) {
         const TalkMessage *m = &t->v[i];
         R b = r_make(r.x, y, r.w, message_height(m, r.w) - 4);
@@ -435,16 +438,7 @@ static void messages(const Talk *t, R r, float y) {
         markdown_say(r_make(b.x + 10, b.y + 24, b.w - 20, 0), m->text, manner(m), (u32)m->id);
         if (m->source) source(m, r_make(b.x + 8, b.y + b.h - 36, b.w - 16, 28));
     }
-}
-
-static const char *state(void) {
-    if (ai_level() != AI_PART) return T(AI_STATE_OFF);
-    switch (ai_agent()) {
-    case AGENT_LISTENING: return T(AI_STATE_LISTENING);
-    case AGENT_THINKING: return T(AI_STATE_THINKING);
-    case AGENT_AWAY: return T(AI_STATE_AWAY);
-    default: return T(AI_STATE_NONE);
-    }
+    agent_tail(t, who, r_make(r.x, y, r.w, 0), 1);
 }
 
 static void undo_removal(void *none) {
@@ -480,7 +474,7 @@ static void content(Talk *t, R p, float middle, float quote, float field, float 
         if (t->kind == TALK_TEXT && ui_icon_button(ui_id("talk.keep", 0), r_right(&top, 32), ICON_HIGHLIGHT, T(AI_KEEP), 0)) keep(t);
     }
     ui_text(r_top(&top, 20), who ? who : T(AI_AGENT), FONT_STRONG, theme.text, UI_LEFT);
-    ui_text(top, state(), FONT_SMALL, ai_agent() == AGENT_LISTENING ? theme.accent : theme.muted, UI_LEFT);
+    agent_presence(top);
     r_top(&in, 6);
     if (quote > 0) {
         R q = r_top(&in, quote);
@@ -490,14 +484,16 @@ static void content(Talk *t, R p, float middle, float quote, float field, float 
     }
     if (t->n) {
         R m = r_top(&in, middle);
-        if (box.count != t->n) { /* the last one, from its start */
-            float last = message_height(&t->v[t->n - 1], m.w - (content_h > m.h + 1 ? 12 : 0));
+        float mw = m.w - (content_h > m.h + 1 ? 12 : 0), tail = agent_tail(t, who, r_make(0, 0, mw, 0), 0);
+        if (box.count != t->n || box.tail != tail) { /* the last one, from its start */
+            float last = message_height(&t->v[t->n - 1], mw) + tail;
             box.scroll.content = content_h; /* already: the target is kept inside it */
             box.scroll.target = K_MAX(content_h - K_MAX(m.h, last), 0);
             box.count = t->n;
+            box.tail = tail;
         }
         ui_scroll_begin(scroll, m, &box.scroll);
-        messages(t, r_make(m.x, m.y, m.w - (content_h > m.h + 1 ? 12 : 0), m.h), m.y - box.scroll.y);
+        messages(t, who, r_make(m.x, m.y, mw, m.h), m.y - box.scroll.y);
         ui_scroll_end(scroll, m, &box.scroll, content_h);
         r_top(&in, 8);
     }
@@ -543,9 +539,11 @@ void reader_talk_begin(R r) {
     float w = K_MIN(WIDTH, r.w - 2 * EDGE), in = w - 2 * PAD, content_h = 0;
     char v[4][140], flat[400];
     for (int i = 0; i < t->n; i++) content_h += message_height(&t->v[i], in);
+    content_h += agent_tail(t, NULL, r_make(0, 0, in, 0), 0);
     if (content_h > r.h * 0.42f) { /* there will be a scroll bar */
         content_h = 0;
         for (int i = 0; i < t->n; i++) content_h += message_height(&t->v[i], in - 12);
+        content_h += agent_tail(t, NULL, r_make(0, 0, in - 12, 0), 0);
     }
     float middle = K_MIN(content_h, r.h * 0.42f), quote = t->quote && !t->n ? ui_text_measure(in - 12, reader_talk_flat(t->quote, flat, sizeof(flat)), FONT_SMALL, 2) + 12 : 0;
     float field = K_CLAMP(ui_text_area_height(in - 40, box.text), 40, 120);

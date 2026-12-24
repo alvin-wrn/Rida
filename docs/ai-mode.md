@@ -65,9 +65,19 @@ You can also ask it to follow you while you read.
 
 A box opens beside it. Write, or choose one of the usual questions. <kbd>Enter</kbd>
 sends, and <kbd>Shift</kbd>+<kbd>Enter</kbd> makes a new line. The box tells what your
-agent is doing: *Listening*, *Working on it*, or *Not listening*. In this last case
-your question waits, and it gets it when it comes back; if it has stopped, tell it in
-its chat to go on listening.
+agent is doing:
+
+| You see | It means |
+|---|---|
+| A lit dot, *Listening* | It gets what you write at once |
+| Three dots that bounce, *Thinking* | It has your question and is preparing the answer |
+| Three dots, *Working on it* | It is looking at something in Rīdā, without a question of yours |
+| *Following you* | It sees where you go, but does not get questions |
+| A grey dot, *Not listening* | Your question waits until it comes back. If it has stopped, tell it in its chat to go on listening |
+
+The mark at the top of the window, the bubbles on the page and the list in the side
+panel show the same, also with the box closed. If a question is not answered in five
+minutes, the dots stop and the box says so.
 
 ### What it leaves
 
