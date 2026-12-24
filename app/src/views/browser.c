@@ -309,8 +309,12 @@ static void entries(R r) {
         if (row.y > r.y + r.h) break;
         int usable = !choosing() || e->kind != ENTRY_FILE; /* files are only there to be seen */
         if (ui_click(ui_id("br.item", i), row, &h)) {
-            if (sel == i && ui.clicks > 1) open = i;
-            choose(e->path);
+            if (e->kind == ENTRY_FILE) {
+                if (sel == i && ui.clicks > 1) open = i;
+                choose(e->path);
+            } else if (ui.clicks < 2) { /* the second of a double click would enter what is there now */
+                open = i;
+            }
         }
         ui_fill(row, i == sel ? theme.accent_soft : ui_alpha(theme.hover, h), 9);
         R in = r_inset(row, 12, 0);
@@ -468,7 +472,7 @@ void browser_draw(R r) {
     }
     r_top(&r, 10);
     R low = r_inset(r_bottom(&r, 52), 0, 8);
-    R right = r_right(&r, r.w > 620 ? K_CLAMP(r.w * 0.32f, 230, 320) : 0);
+    R right = r_right(&r, r.w > 620 && mode != BROWSE_FONT ? K_CLAMP(r.w * 0.32f, 230, 320) : 0); /* it tells about documents, not fonts */
     r_right(&r, right.w ? 14 : 0);
     entries(r);
 
