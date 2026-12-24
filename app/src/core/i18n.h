@@ -256,6 +256,8 @@
     X(ARRANGEMENT, "Layout")                                                            \
     X(MOVE_SCROLL, "Scroll")                                                            \
     X(MOVE_PAGES, "Page by page")                                                       \
+    X(FLOW_CONTINUOUS, "Continuous")                                                    \
+    X(FLOW_SHEETS, "Separate pages")                                                    \
     X(SPREAD_SINGLE, "One page")                                                        \
     X(SPREAD_DOUBLE, "Two pages")                                                       \
     X(SPREAD_BOOK, "With cover")                                                        \

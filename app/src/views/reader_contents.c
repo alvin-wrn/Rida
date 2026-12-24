@@ -86,7 +86,11 @@ static void open_all(int on) {
 static int current(void) {
     int here = -1;
     float at = rd.nrows ? rd.leaves[rd.rows[reader_row_at(rd.scroll)].first].y0 : 0;
-    if (!rd.paged && rd.nrows) at = (float)((rd.scroll - rd.leaves[rd.pages[rd.page].leaf].y) / (double)rd.zoom);
+    if (rd.sheets && rd.nrows) {
+        double middle = rd.scroll + (double)rd.view.h * 0.4;
+        const Leaf *l = &rd.leaves[rd.rows[reader_row_at(middle)].first];
+        at = K_CLAMP(l->y0 + (float)(middle - l->y) / rd.zoom, l->y0, l->y1) - rd.view.h * 0.4f / rd.zoom;
+    } else if (!rd.paged && rd.nrows) at = (float)((rd.scroll - rd.leaves[rd.pages[rd.page].leaf].y) / (double)rd.zoom);
     for (int i = 0; i < rd.noutline; i++) {
         const OutlineItem *o = &rd.outline[i];
         if (o->page >= 0 && (o->page < rd.page || (o->page == rd.page && o->y <= at + rd.view.h * 0.4f / rd.zoom))) here = i;

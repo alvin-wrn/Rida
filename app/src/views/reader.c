@@ -259,10 +259,7 @@ static void start(const wchar_t *path, int reload) {
     o->reload = reload;
     k_strlcpy(o->password, rd.password, sizeof(o->password));
     rd.font_scale = (float)setting_num("font_scale", 1);
-    if (!rd.layout_w) {
-        rd.layout_w = K_CLAMP(floorf(ui.w), 320, 1100);
-        rd.layout_h = K_MAX(ui.h - 44, 300);
-    }
+    if (!rd.layout_w) reader_layout_size(ui.w, K_MAX(ui.h - 44, 300), &rd.layout_w, &rd.layout_h);
     /* the first document is measured before the reader is ever drawn */
     if (rd.view.h < 1) rd.view = r_make(0, 44, ui.w, K_MAX(ui.h - 44, 300));
     reader_layout_params(&o->layout);
@@ -555,9 +552,9 @@ static void prefetch(int last, float scale, u32 paper) {
         for (int k = rd.rows[i].first; k < rd.rows[i].first + rd.rows[i].n; k++) {
             const Leaf *l = &rd.leaves[k];
             const Page *p = &rd.pages[l->page];
-            float from = (float)(bottom - l->y);
+            float from = (float)(bottom - l->y) + l->y0 * rd.zoom, to = K_MIN(from + (float)ahead, l->y1 * rd.zoom);
             if (!reader_ready(l->page)) reader_prepare(l->page);
-            else tiles_prefetch(rd.doc, l->page, p->w * rd.zoom, p->h * rd.zoom, scale, paper, from, from + (float)ahead);
+            else tiles_prefetch(rd.doc, l->page, p->w * rd.zoom, p->h * rd.zoom, scale, paper, K_MAX(from, l->y0 * rd.zoom), to);
         }
     int before = reader_row_at(rd.scroll) - 1;
     if (before >= 0) reader_prepare(rd.leaves[rd.rows[before].first].page);
@@ -577,9 +574,10 @@ static void pages(R r) {
         for (int k = rd.rows[i].first; k < rd.rows[i].first + rd.rows[i].n; k++) {
             const Leaf *l = &rd.leaves[k];
             R lr = reader_leaf_rect(l);
-            if (!rd.reflow) {
-                ui_shadow(lr, 2, 14, 0.25f);
-                ui_fill(lr, sheet, 0);
+            if (!rd.reflow || rd.sheets) {
+                R whole = reader_sheet_rect(l);
+                ui_shadow(whole, 2, 14, 0.25f);
+                ui_fill(whole, sheet, 0);
             }
             if (!reader_ready(l->page)) {
                 reader_prepare(l->page);
@@ -637,7 +635,21 @@ static void pages(R r) {
 }
 
 int reader_quiet(void) { return rd.doc && rd.quiet; }
-u32 reader_ground(void) { return rd.reflow ? reader_paper() : theme.desk; }
+
+static int far_from(u32 a, u32 b) {
+    int d = 0;
+    for (int s = 0; s < 24; s += 8) d += abs((int)(a >> s & 255) - (int)(b >> s & 255));
+    return d;
+}
+
+u32 reader_ground(void) {
+    u32 paper = reader_paper(), sheet, ink, link;
+    if (!rd.reflow) return theme.desk;
+    if (!rd.sheets) return paper;
+    if (far_from(paper, theme.desk) >= 24) return theme.desk;
+    style_colors(style.sheet, 1, &sheet, &ink, &link); /* black on black: the sheets would not be seen */
+    return ui_mix(paper, ink, 0.13f);
+}
 
 void reader_draw(R r) {
     if (!rd.doc) {

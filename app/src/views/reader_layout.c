@@ -11,6 +11,14 @@
 #define COLUMN_GAP 24.0f /* between columns of text */
 #define SHEET_TOP 30.0f  /* above and below the text, page by page */
 #define SHEET_BOTTOM 34.0f
+#define LOOSE_TOP 46.0f  /* the same, in sheets that scroll */
+#define LOOSE_BOTTOM 54.0f
+#define LOOSE_WIDTH 860.0f /* at most: beyond that they stop looking like pages */
+#define LOOSE_SHAPE 1.4142f
+#define PEEK 8.0f        /* of the desk above a sheet one goes to */
+
+static int cuts(void) { return rd.reflow && (style.paged || style.spread || style.sheets); }
+static int loose(void) { return rd.reflow && style.sheets && !style.paged; }
 
 u32 reader_paper(void) {
     u32 paper, ink, link;
@@ -65,14 +73,16 @@ static void measure_pages(void) {
     rd.total = y + (rd.paged ? 0 : 60);
 }
 
-/* Chapters cut in slices as tall as the window, between lines. */
+/* Chapters cut in slices between lines: as tall as the window, or as a sheet. */
 static void measure_slices(void) {
     int columns = style.spread ? 2 : 1;
-    float tall = K_MAX(rd.view.h - SHEET_TOP - SHEET_BOTTOM, 120);
-    double y = 0;
+    float tall = rd.sheets ? K_MAX(rd.layout_h, 120) : K_MAX(rd.view.h - SHEET_TOP - SHEET_BOTTOM, 120);
+    float above = rd.sheets ? LOOSE_TOP : SHEET_TOP, full = rd.sheets ? above + tall + LOOSE_BOTTOM : rd.view.h;
+    float between = rd.sheets ? 4 : COLUMN_GAP;
+    double y = rd.sheets ? 16 : 0;
     for (int i = 0; i < rd.n; i++) {
         Page *p = &rd.pages[i];
-        float at = 0, x0 = columns == 2 ? -p->w - COLUMN_GAP / 2 : -p->w / 2;
+        float at = 0, x0 = columns == 2 ? -p->w - between / 2 : -p->w / 2;
         int column = 0, first = rd.nleaves;
         p->leaf = rd.nleaves;
         do {
@@ -82,30 +92,35 @@ static void measure_slices(void) {
             } else if (p->blank) {
                 for (int k = (int)(cut * 2), low = (int)((at + tall * 0.4f) * 2); k > low; k--)
                     if (k < p->nblank && p->blank[k]) {
-                        cut = (float)k / 2;
+                        int top = k; /* half way to the line above: what is marked in the next one stays out */
+                        while (top > low && p->blank[top - 1]) top--;
+                        cut = (float)((k + top) / 2) / 2;
                         break;
                     }
             }
-            leaf(i, at, cut, x0 + (float)column * (p->w + COLUMN_GAP), y + (double)SHEET_TOP);
+            leaf(i, at, cut, x0 + (float)column * (p->w + between), y + (double)above);
             at = cut;
             while (p->blank && at < p->h && (int)(at * 2) < p->nblank && p->blank[(int)(at * 2)]) at += 0.5f;
             if (++column == columns || at >= p->h - 1) {
-                row(first, y, (float)columns * p->w, rd.view.h);
-                y += (double)rd.view.h;
+                int alone = rd.sheets && column < columns;
+                if (alone) rd.leaves[first].x = -p->w / 2;
+                row(first, y, (float)(alone ? 1 : columns) * p->w, full);
+                y += (double)(full + (rd.sheets ? GAP : 0));
                 first = rd.nleaves;
                 column = 0;
             }
         } while (at < p->h - 1 && rd.nleaves < 400000);
     }
-    rd.total = y;
+    rd.total = y + (rd.sheets ? 60 : 0);
 }
 
 void reader_measure(void) {
     rd.nleaves = rd.nrows = 0;
-    rd.paged = style.paged || (rd.reflow && style.spread);
+    rd.sheets = loose();
+    rd.paged = style.paged || (rd.reflow && style.spread && !rd.sheets);
     if (!rd.reflow) {
         measure_pages();
-    } else if (rd.paged) {
+    } else if (rd.paged || rd.sheets) {
         measure_slices();
     } else {
         double y = 0;
@@ -149,11 +164,21 @@ R reader_leaf_rect(const Leaf *l) {
     return r_make(r.x, r.y + l->y0 * rd.zoom, r.w, (l->y1 - l->y0) * rd.zoom);
 }
 
-double reader_locate(int page, float y) {
-    if (!rd.nleaves) return 0;
+R reader_sheet_rect(const Leaf *l) {
+    R r = reader_leaf_rect(l);
+    const Row *w = &rd.rows[l->row];
+    return rd.sheets ? r_make(r.x, rd.view.y + (float)(w->y - rd.scroll), r.w, w->h) : r;
+}
+
+static const Leaf *leaf_with(int page, float y) {
     int i = rd.pages[K_CLAMP(page, 0, rd.n - 1)].leaf;
     while (i + 1 < rd.nleaves && rd.leaves[i + 1].page == page && y >= rd.leaves[i + 1].y0) i++;
-    const Leaf *l = &rd.leaves[i];
+    return &rd.leaves[i];
+}
+
+double reader_locate(int page, float y) {
+    if (!rd.nleaves) return 0;
+    const Leaf *l = leaf_with(page, y);
     const Row *r = &rd.rows[l->row];
     if (rd.paged && r->h <= rd.view.h + 1) return r->y;
     return l->y + (double)((y - l->y0) * rd.zoom);
@@ -186,7 +211,15 @@ void reader_anchor_save(void) {
     const Row *r = &rd.rows[reader_row_at(rd.scroll)];
     const Leaf *l = &rd.leaves[r->first];
     float y = l->y0;
-    if (!rd.paged || r->h > rd.view.h + 1) y += (float)((rd.scroll - l->y) / (double)rd.zoom);
+    rd.anchor_rest = 0;
+    if (rd.sheets) {
+        /* a margin or a gap is no place of the text: the nearest one, and how far it is */
+        float in = (float)(rd.scroll - l->y), tall = (l->y1 - l->y0) * rd.zoom, inside;
+        if (in > tall - 1 && r + 1 < rd.rows + rd.nrows) l = &rd.leaves[r[1].first], in = 0;
+        inside = l->y0 > 0 ? 0.25f : 0; /* clear of rounding, which would give the sheet before */
+        y = l->y0 + K_CLAMP(in, inside, K_MAX(tall - 0.25f, inside)) / rd.zoom;
+        rd.anchor_rest = rd.scroll - reader_locate(l->page, y);
+    } else if (!rd.paged || r->h > rd.view.h + 1) y += (float)((rd.scroll - l->y) / (double)rd.zoom);
     rd.anchor_page = l->page;
     rd.anchor_offset = y / K_MAX(rd.pages[l->page].h, 1);
 }
@@ -195,7 +228,7 @@ void reader_anchor_restore(void) {
     if (!rd.nrows) return;
     int p = K_CLAMP(rd.anchor_page, 0, rd.n - 1);
     double moving = rd.paged ? 0 : rd.target - rd.scroll; /* do not kill a scroll in progress */
-    rd.scroll = K_MAX(reader_locate(p, rd.anchor_offset * rd.pages[p].h), 0);
+    rd.scroll = K_MAX(reader_locate(p, rd.anchor_offset * rd.pages[p].h) + (rd.sheets ? rd.anchor_rest : 0), 0);
     rd.target = rd.scroll + moving;
 }
 
@@ -206,7 +239,9 @@ static void go(int page, float y, float part, int centered) {
     page = K_CLAMP(page, 0, rd.n - 1);
     if (part >= 0) y = part * rd.pages[page].h;
     double t = reader_locate(page, y);
-    if (!rd.paged) t -= centered ? (double)rd.view.h / 3 : rd.reflow || y > 0 ? 0 : 8;
+    const Leaf *l = leaf_with(page, y);
+    if (rd.sheets && !centered && y < l->y0 + 1) t = rd.rows[l->row].y - (double)PEEK; /* the whole sheet, not only its text */
+    else if (!rd.paged) t -= centered ? (double)rd.view.h / 3 : rd.reflow || y > 0 ? 0 : 8;
     rd.target = K_MAX(t, 0);
     /* far jumps are instant: nobody wants to see 300 pages fly by */
     if (rd.paged || fabs(rd.target - rd.scroll) > (double)rd.view.h * 2.5) rd.scroll = rd.target;
@@ -239,7 +274,10 @@ void reader_turn(int n) {
 void reader_place(int *now, int *total) {
     if (!rd.reflow) *now = rd.page + 1, *total = rd.n;
     else if (rd.paged) *now = reader_row_at(rd.scroll) + 1, *total = rd.nrows;
-    else {
+    else if (rd.sheets) {
+        *total = K_MAX(rd.nrows, 1);
+        *now = rd.scroll + (double)rd.view.h >= rd.total - 1 ? *total : reader_row_at(rd.scroll + (double)rd.view.h * 0.4) + 1;
+    } else {
         double h = K_MAX((double)rd.view.h, 100);
         *total = K_MAX((int)ceil(rd.total / h), 1);
         *now = K_CLAMP((int)(rd.scroll / h + 0.5) + 1, 1, *total);
@@ -250,6 +288,7 @@ void reader_place(int *now, int *total) {
 void reader_go_place(int place) {
     if (!rd.reflow) reader_go(place - 1, 0);
     else if (rd.paged) reader_turn(place - 1 - reader_row_at(rd.scroll));
+    else if (rd.sheets && rd.nrows) rd.goal_page = -1, rd.scroll = rd.target = K_MAX(rd.rows[K_CLAMP(place - 1, 0, rd.nrows - 1)].y - (double)PEEK, 0);
     else rd.goal_page = -1, rd.scroll = rd.target = K_CLAMP((double)(place - 1) * (double)rd.view.h, 0, K_MAX(rd.total - (double)rd.view.h, 0));
     ui_redraw();
 }
@@ -258,7 +297,7 @@ void reader_go_place(int place) {
 
 int reader_ready(int page) {
     const Page *p = &rd.pages[page];
-    return p->prepared && (!rd.reflow || !rd.paged || p->blank);
+    return p->prepared && (!cuts() || p->blank);
 }
 
 typedef struct Prepare { Document *d; LONG epoch; int page, cuts; u8 *blank; int nblank; } Prepare;
@@ -323,8 +362,8 @@ static void prepare_done(void *arg) {
 
 void reader_prepare(int page) {
     if (page < 0 || page >= rd.n || reader_ready(page) || rd.pages[page].preparing) return;
-    int cuts = rd.reflow && style.paged + style.spread > 0;
-    if (!rd.doc->f->prepare_page && !cuts) {
+    int cut = cuts();
+    if (!rd.doc->f->prepare_page && !cut) {
         rd.pages[page].prepared = 1;
         return;
     }
@@ -334,7 +373,7 @@ void reader_prepare(int page) {
     p->d = rd.doc;
     p->epoch = rd.doc->epoch;
     p->page = page;
-    p->cuts = cuts;
+    p->cuts = cut;
     job_run(JOB_NOW, prepare_work, prepare_done, p);
 }
 
@@ -416,12 +455,22 @@ static void relayout_done(void *arg) {
     k_free(r);
 }
 
+void reader_layout_size(float view_w, float view_h, float *w, float *h) {
+    *w = K_CLAMP(floorf(view_w), 320, 1100), *h = view_h;
+    if (style.sheets && !style.paged) {
+        *w = style.spread ? K_CLAMP(floorf((view_w - MARGIN * 2 - 4) / 2), 220, LOOSE_WIDTH) : K_CLAMP(floorf(view_w - MARGIN * 2), 280, LOOSE_WIDTH);
+        *h = floorf(*w * LOOSE_SHAPE) - LOOSE_TOP - LOOSE_BOTTOM;
+        return;
+    }
+    if (style.spread) *w = K_CLAMP(floorf((view_w - COLUMN_GAP) / 2), 220, 900);
+    if (style.paged || style.spread) *h = K_MAX(*h - SHEET_TOP - SHEET_BOTTOM, 120); /* no picture is taller than the sheet */
+}
+
 void reader_check_layout(void) {
-    float w = K_CLAMP(floorf(rd.view.w), 320, 1100), h = rd.view.h;
-    if (style.spread) w = K_CLAMP(floorf((rd.view.w - COLUMN_GAP) / 2), 220, 900);
+    float w, h;
+    reader_layout_size(rd.view.w, rd.view.h, &w, &h);
     if (rd.relayout) return;
-    if (style.paged || style.spread) h = K_MAX(h - SHEET_TOP - SHEET_BOTTOM, 120); /* no picture is taller than the sheet */
-    int taller = fabsf(h - rd.layout_h) > 1 && (style.paged || style.spread);
+    int taller = fabsf(h - rd.layout_h) > 1 && cuts();
     if (rd.reflow && (w != rd.layout_w || taller) && !rd.relayout_at) rd.relayout_at = ui.time + 0.2; /* wait for the resize to settle */
     if (!rd.relayout_at) return;
     if (ui.time < rd.relayout_at) {

@@ -41,7 +41,8 @@ código que ves aquí; también puedes [compilarlo tú](#compilar).
   filtros por colección, estado, etiqueta y tipo, varios documentos a la vez y
   una papelera por si te arrepientes.
 - **A tu gusto.** Color de la hoja, contraste, brillo y calidez; cualquier fuente,
-  también las que añadas; una o dos páginas, desplazando o página a página.
+  también las que añadas; una o dos páginas, desplazando o página a página. Los libros
+  de texto adaptable pueden desplazarse sin cortes o como páginas separadas.
 - **En compañía.** Con el [AI Mode](docs/ai-mode.es.md), desactivado hasta que tú lo activas,
   tu agente de IA ve la página, el texto que seleccionas y lo que señalas, también en
   libros escaneados. Déjale solo mirar, o también participar: pregunta sobre un pasaje o

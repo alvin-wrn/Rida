@@ -41,7 +41,8 @@ you can also [build it yourself](#building).
   filters by collection, status, tag and type, several documents at once,
   and a trash in case you change your mind.
 - **Yours.** Page colours, contrast, brightness and warmth; any font, including
-  ones you add; one or two pages, scrolling or page by page.
+  ones you add; one or two pages, scrolling or page by page. Books whose text flows can
+  scroll without a break or as separate pages.
 - **In company.** With [AI Mode](docs/ai-mode.md), which is off until you turn it on, your AI
   agent sees the page, the text you select and what you point at, scanned pages
   included. Let it only look, or also take part: ask about a passage or a part of the

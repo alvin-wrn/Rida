@@ -244,6 +244,8 @@
   "ARRANGEMENT": "Disposición",
   "MOVE_SCROLL": "Desplazar",
   "MOVE_PAGES": "Página a página",
+  "FLOW_CONTINUOUS": "Texto continuo",
+  "FLOW_SHEETS": "Páginas separadas",
   "SPREAD_SINGLE": "Una página",
   "SPREAD_DOUBLE": "Dos páginas",
   "SPREAD_BOOK": "Con portada",

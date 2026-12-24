@@ -30,6 +30,7 @@ void style_load(void) {
     style.warmth = (float)setting_num("read.warmth", 0);
     style.spread = K_CLAMP((int)setting_num("read.spread", 0), 0, 2);
     style.paged = setting_num("read.paged", 0) != 0;
+    style.sheets = setting_num("read.sheets", 0) != 0;
     k_strlcpy(style.font, setting("read.font", ""), sizeof(style.font));
     style.line_height = (float)setting_num("read.line_height", 0);
     style.margin = (float)setting_num("read.margin", 0);
@@ -52,6 +53,7 @@ void style_save(void) {
     setting_set_num("read.warmth", (double)style.warmth);
     setting_set_num("read.spread", style.spread);
     setting_set_num("read.paged", style.paged);
+    setting_set_num("read.sheets", style.sheets);
     setting_set("read.font", style.font[0] ? style.font : NULL);
     setting_set_num("read.line_height", (double)style.line_height);
     setting_set_num("read.margin", (double)style.margin);

@@ -60,6 +60,7 @@ typedef struct Reader {
     Row *rows;
     int nrows, crows;
     int paged;           /* page by page instead of scrolling */
+    int sheets;          /* chapters cut in sheets that scroll, apart from each other */
     double total;
     float zoom, font_scale;
     FitMode fit;
@@ -76,6 +77,7 @@ typedef struct Reader {
     /* place to restore once sizes are known */
     int anchor_page;
     float anchor_offset; /* fraction of the page height */
+    double anchor_rest;  /* DIPs from there to the scroll: the margins and gaps of sheets */
     /* destination inside a chapter not laid out yet: until it is, its height
      * is a guess and so would be the place to scroll to */
     int goal_page;       /* -1 = none */
@@ -124,6 +126,8 @@ void reader_check_layout(void);
 void reader_style_changed(int typography);
 R reader_leaf_rect(const Leaf *l);       /* on screen */
 R reader_page_rect(const Leaf *l);       /* the whole page, of which l is a part */
+R reader_sheet_rect(const Leaf *l);      /* the paper l is on, with its margins */
+void reader_layout_size(float view_w, float view_h, float *w, float *h); /* room for the text of a page */
 int reader_row_at(double y);
 int reader_last_row(void);               /* last one on screen */
 double reader_locate(int page, float y);

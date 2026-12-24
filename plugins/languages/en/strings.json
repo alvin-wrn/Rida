@@ -242,6 +242,8 @@
   "ARRANGEMENT": "Layout",
   "MOVE_SCROLL": "Scroll",
   "MOVE_PAGES": "Page by page",
+  "FLOW_CONTINUOUS": "Continuous",
+  "FLOW_SHEETS": "Separate pages",
   "SPREAD_SINGLE": "One page",
   "SPREAD_DOUBLE": "Two pages",
   "SPREAD_BOOK": "With cover",

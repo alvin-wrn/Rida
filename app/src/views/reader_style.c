@@ -145,6 +145,11 @@ float style_controls(R r, float y, int letters) {
     const char *move[2] = {T(MOVE_SCROLL), T(MOVE_PAGES)};
     changed |= ui_segments(ui_id("style.move", 0), r_make(r.x, y, r.w, 34), move, 2, &style.paged);
     y += 42;
+    if (letters && !style.paged) {
+        const char *flow[2] = {T(FLOW_CONTINUOUS), T(FLOW_SHEETS)};
+        changed |= ui_segments(ui_id("style.flow", 0), r_make(r.x, y, r.w, 34), flow, 2, &style.sheets);
+        y += 42;
+    }
     const char *spread[3] = {T(SPREAD_SINGLE), T(SPREAD_DOUBLE), T(SPREAD_BOOK)};
     changed |= ui_segments(ui_id("style.spread", 0), r_make(r.x, y, r.w, 34), spread, 3, &style.spread);
     y += 48;

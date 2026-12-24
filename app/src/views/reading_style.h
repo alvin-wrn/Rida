@@ -16,6 +16,7 @@ typedef struct ReadingStyle {
     float contrast;       /* 0..1, more than the document has */
     float dim, warmth;    /* 0..1, over the whole window */
     int spread, paged;
+    int sheets;           /* text that scrolls is cut in sheets, with the desk between them */
     char font[80];        /* "" = the book's */
     float line_height, margin, letter, word; /* 0 = the book's */
     int align;
