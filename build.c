@@ -335,6 +335,9 @@ int main(int argc, char **argv) {
                 strcpy(u->flags, "-Iapp/src");
             } else if (!strcmp(name, "pagetext_test")) { /* it includes what it checks */
                 strcpy(u->flags, "-Iapp/src");
+            } else if (!strcmp(name, "beside_test")) {
+                add(&u->src, "app/src/views/beside.c");
+                strcpy(u->flags, "-Iapp/src");
             } else if (!strcmp(name, "titles_test")) {
                 add(&u->src, "app/src/library/titles.c");
                 strcpy(u->flags, "-Iapp/src");

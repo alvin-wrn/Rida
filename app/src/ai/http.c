@@ -446,6 +446,8 @@ void http_start(void) {
     else InterlockedExchange(&running, 0);
 }
 
+int http_busy(void) { return running || attending; }
+
 void http_stop(void) {
     InterlockedExchange(&on, 0);
     SOCKET s = (SOCKET)InterlockedExchangePointer((void *volatile *)&door, (void *)INVALID_SOCKET);

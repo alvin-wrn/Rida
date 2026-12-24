@@ -6,9 +6,11 @@
 #include "platform/window.h"
 #include "ui/icon.h"
 #include "views/agent_state.h"
+#include "views/beside.h"
 #include "views/reader_layers.h"
 #include "views/views.h"
 
+#include <math.h>
 #include <stdio.h>
 
 #define WIDTH 360.0f
@@ -27,6 +29,11 @@ static struct {
     char text[4000];
     u32 serial;
     R at, where;    /* its mark, and the box */
+    R about, page;  /* what it is about, with the mark, and the pages at that height */
+    int side;       /* see beside.h */
+    float view_w, zoom;
+    int moved;      /* the reader has put it at px, py of the view */
+    float px, py, grab_x, grab_y;
     int focus, count;
     float tail;     /* the height of what goes after the messages */
     UiScroll scroll;
@@ -44,6 +51,7 @@ static void close_box(void) {
     box.id = box.draft = 0;
     box.text[0] = 0;
     memset(&box.where, 0, sizeof(box.where));
+    box.side = -1, box.moved = 0;
     ui_focus(0);
     ui_redraw();
 }
@@ -58,6 +66,8 @@ static void open_box(int id) {
     rd.editing = -1;
     memset(&box.at, 0, sizeof(box.at));
 }
+
+int reader_talk_is_open(int id) { return id && box.id == id; }
 
 static void open_draft(const Talk *place) {
     close_box();
@@ -309,27 +319,43 @@ static void badge(int id, R r, u32 color, const char *icon, int fresh) {
     badges[nbadges++].r = r;
 }
 
+/* From side to side, the pages that are at the height of r. Where the text flows,
+ * a page has no paper of its own: its margins are as free as the rest. */
+static R pages_at(R r) {
+    R all = r;
+    for (int i = reader_row_at(rd.scroll), end = reader_last_row(); i <= end; i++)
+        for (int k = rd.rows[i].first; k < rd.rows[i].first + rd.rows[i].n; k++) {
+            R l = reader_leaf_rect(&rd.leaves[k]);
+            if (l.y >= r.y + r.h || r.y >= l.y + l.h) continue;
+            const PageText *t = rd.reflow ? pagetext_get(rd.doc, rd.leaves[k].page) : NULL;
+            if (!t || !t->n) all = r_union(all, l);
+            else for (int j = 0; j < t->n; j++) all = r_union(all, r_make(l.x + t->runs[j].x * rd.zoom, r.y, t->runs[j].w * rd.zoom, r.h));
+        }
+    return all;
+}
+
 static void draw_one(Talk *t, int current) {
     u32 color = talk_colors[t->color];
-    R last = {0, 0, 0, 0}, q;
+    R last = {0, 0, 0, 0}, all = last, q;
     int page, some = 0;
     if (t->kind == TALK_TEXT) {
         t->spot.page_a = t->page_a, t->spot.a = t->a, t->spot.page_b = t->page_b, t->spot.b = t->b, t->spot.text = t->quote;
         if (!on_screen(t->page_a, t->page_b)) return;
-        some = reader_spot_draw(&t->spot, ui_alpha(color, current ? 0.5f : 0.3f), &last);
+        some = reader_spot_draw(&t->spot, ui_alpha(color, current ? 0.5f : 0.3f), &last, &all);
         if (t->spot.a != t->a || t->spot.b != t->b) t->a = t->spot.a, t->b = t->spot.b, talk_changed(); /* the text had moved */
         last = r_make(last.x + last.w + 4, last.y + (last.h - 22) / 2, 22, 22);
     } else if (t->kind == TALK_REGION) {
         if (!reader_talk_region(t, &page, &q)) return;
         some = region_draw(page, q, ui_alpha(color, current ? 0.3f : 0.18f), &last);
+        all = last;
         last = r_make(last.x + last.w - 12, last.y - 10, 22, 22);
     } else {
         const Leaf *l = leaf_with(t->page_a, 0);
         if (l) some = 1, last = reader_leaf_rect(l), last = r_make(K_MIN(last.x + last.w, rd.view.x + rd.view.w - 20) - 36, last.y + 12, 22, 22);
     }
     if (!some) return;
-    if (current) box.at = last;
-    if (t->n) badge(t->id, last, color, agent_thinks(t) ? NULL : ICON_TALK, t->unread);
+    if (current) box.at = last, box.about = all.w > 0 ? r_union(all, last) : last, box.page = pages_at(box.about);
+    if (t->n) badge(t->id, last, color, agent_thinks(t) && !current ? NULL : ICON_TALK, t->unread); /* open, the box has the dots */
 }
 
 void reader_talk_draw(void) {
@@ -347,7 +373,7 @@ void reader_talk_draw(void) {
         ui_fill(r_make(p.x + x * rd.zoom, p.y + y * rd.zoom, w * rd.zoom, h * rd.zoom), ui_alpha(theme.accent, 0.25f), 5);
     }
     if (glow.until > ui.time && glow.serial == rd.serial) {
-        reader_spot_draw(&glow.h, ui_alpha(theme.accent, 0.5f * (float)K_MIN(glow.until - ui.time, 1)), &last);
+        reader_spot_draw(&glow.h, ui_alpha(theme.accent, 0.5f * (float)K_MIN(glow.until - ui.time, 1)), &last, NULL);
         ui.animating = 1;
     }
 }
@@ -521,6 +547,27 @@ static void content(Talk *t, R p, float middle, float quote, float field, float 
     }
 }
 
+/* By its head, wherever the reader wants it; a double click puts it back. */
+static void drag_box(R r, R *p) {
+    if (ui.active == ui_id("talk.drag", 0) && ui.down) {
+        float x = ui.mx - box.grab_x, y = ui.my - box.grab_y;
+        if (fabsf(x - p->x) > 3 || fabsf(y - p->y) > 3) box.moved = 1;
+        if (box.moved) box.px = x - r.x, box.py = y - r.y;
+    }
+    if (box.moved) p->x = r.x + box.px, p->y = r.y + box.py;
+}
+
+static void grab_box(R p, int mine) {
+    u32 id = ui_id("talk.drag", 0);
+    int on = mine && ui.hot == ui_id("talk.box", 0) && r_has(r_make(p.x, p.y, p.w, 48), ui.mx, ui.my); /* not on a button */
+    if (on && ui.pressed && !ui.active) {
+        ui.active = id;
+        box.grab_x = ui.mx - p.x, box.grab_y = ui.my - p.y;
+        if (ui.clicks == 2) box.moved = 0, box.side = -1, ui.active = 0, ui_redraw();
+    }
+    if (ui.active == id || (on && !ui.active)) ui.cursor = UI_CURSOR_MOVE;
+}
+
 void reader_talk_begin(R r) {
     box.hidden = 0;
     if ((box.id || box.draft) && (box.serial != rd.serial || !rd.doc)) close_box();
@@ -548,9 +595,10 @@ void reader_talk_begin(R r) {
     float middle = K_MIN(content_h, r.h * 0.42f), quote = t->quote && !t->n ? ui_text_measure(in - 12, reader_talk_flat(t->quote, flat, sizeof(flat)), FONT_SMALL, 2) + 12 : 0;
     float field = K_CLAMP(ui_text_area_height(in - 40, box.text), 40, 120);
     float h = 20 + 38 + 6 + quote + (t->n ? middle + 8 : 0) + chips(r_make(0, 0, in, 0), v, choices(t, v), 0, NULL) + field;
-    R p = r_make(box.at.x - w / 2, box.at.y + box.at.h + 12, w, h);
-    if (box.at.w <= 0) p.x = r.x + r.w - w - EDGE - 12, p.y = r.y + r.h - h - 80; /* its place is not on the screen */
-    else if (p.y + h > r.y + r.h - EDGE && box.at.y - h - 12 > r.y + EDGE) p.y = box.at.y - h - 12;
+    R p = r_make(r.x + r.w - w - EDGE - 12, r.y + r.h - h - 80, w, h); /* its place is not on the screen */
+    if (box.view_w != r.w || box.zoom != rd.zoom) box.side = -1, box.view_w = r.w, box.zoom = rd.zoom;
+    if (box.at.w > 0) p = beside(r_make(r.x + EDGE, r.y + EDGE, r.w - 2 * EDGE - 12, r.h - 2 * EDGE), box.page, box.about, w, h, &box.side);
+    drag_box(r, &p);
     p.x = K_CLAMP(p.x, r.x + EDGE, K_MAX(r.x + r.w - w - EDGE - 12, r.x + EDGE));
     p.y = K_CLAMP(p.y, r.y + EDGE, K_MAX(r.y + r.h - h - EDGE, r.y + EDGE));
     int over = !ui.blocked && r_has(p, ui.mx, ui.my), going_on = ui.down || ui.released;
@@ -570,6 +618,7 @@ void reader_talk_begin(R r) {
     ui_fill(p, theme.raised, 13);
     if (mine) ui.hot = ui_id("talk.box", 0), ui.cursor = UI_CURSOR_ARROW;
     content(t, p, middle, quote, field, content_h);
+    grab_box(p, mine);
     ui_lift_end(1);
     ui.mx = mx, ui.my = my;
     box.where = p;
@@ -585,10 +634,10 @@ void reader_talk_begin(R r) {
 }
 
 void reader_talk_end(void) {
-    static struct { double scroll; float x, zoom; R at; } was;
+    static struct { double scroll; float x, zoom; R at, about; } was;
     if (box.hidden) ui.mx = box.x, ui.my = box.y;
     box.hidden = 0;
     if (!box.id && !box.draft) return;
-    if (was.scroll != rd.scroll || was.x != rd.scroll_x || was.zoom != rd.zoom || memcmp(&was.at, &box.at, sizeof(R))) ui.animating = 1; /* the box goes after its mark */
-    was.scroll = rd.scroll, was.x = rd.scroll_x, was.zoom = rd.zoom, was.at = box.at;
+    if (was.scroll != rd.scroll || was.x != rd.scroll_x || was.zoom != rd.zoom || memcmp(&was.at, &box.at, sizeof(R)) || memcmp(&was.about, &box.about, sizeof(R))) ui.animating = 1; /* the box goes after its mark */
+    was.scroll = rd.scroll, was.x = rd.scroll_x, was.zoom = rd.zoom, was.at = box.at, was.about = box.about;
 }

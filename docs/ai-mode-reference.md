@@ -87,12 +87,18 @@ until they tell you to stop
   commands at 2 minutes, `seconds` 110. If you can leave a command running and be
   told when it ends, that is the best: listen that way with `seconds` 600.
 - **They see that you are working.** From when you receive a question until you
-  answer, the box says "Working on it", for a minute and a half after your last
-  request. Only if it will take you longer, answer first with a line ("I am
+  answer, the box says "Thinking", for five minutes after your last request. Only if it will take you longer, answer first with a line ("I am
   reading the whole chapter") and then change it with `replace`.
 - **Nothing is lost while you do not listen.** Questions wait, and are kept if the
   app is closed. A question that was given and got no reply in time is given once
   more. Later it is only in `conversations`, with `waiting_for_you` true.
+- **When they say goodbye** ("that is all for today"), stop listening, and end what you
+  started for this: commands in the background, scripts, a server of your own. The server
+  of the app is not yours to close: it goes with the app. If they close it first, `listen`
+  answers `unavailable` and says so.
+- **All the boxes are one talk with you.** In a new one they may say "what we were
+  saying before", of another box or of another page. If you do not have it, because you
+  have just come, it is in `conversations`.
 - **When you arrive,** `questions_waiting` in `look` tells if something is waiting.
 
 ### How to write on the page

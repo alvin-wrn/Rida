@@ -108,8 +108,9 @@ void reader_copy(void) {
 /* ---- drawing spans of text ---- */
 
 /* Fills the text between two positions wherever it is on screen; *last is the
- * end of it, to put something beside. Returns 0 if none of it is visible. */
-static int span(TextPos a, TextPos b, u32 color, R *last) {
+ * end of it, to put something beside, and *all is made to hold all of it (NULL =
+ * not needed). Returns 0 if none of it is visible. */
+static int span(TextPos a, TextPos b, u32 color, R *last, R *all) {
     int any = 0;
     for (int i = reader_row_at(rd.scroll), end = reader_last_row(); i <= end; i++)
         for (int k = rd.rows[i].first; k < rd.rows[i].first + rd.rows[i].n; k++) {
@@ -134,6 +135,7 @@ static int span(TextPos a, TextPos b, u32 color, R *last) {
                 if (!ui_visible(q)) continue;
                 ui_fill(q, color, 2);
                 *last = q;
+                if (all) *all = any ? r_union(*all, q) : q;
                 any = 1;
             }
             ui_clip_pop();
@@ -180,9 +182,9 @@ static int cmp_highlight(const void *x, const void *y) {
     return a->page_a != b->page_a ? a->page_a - b->page_a : a->a - b->a;
 }
 
-int reader_spot_draw(Highlight *h, u32 color, R *last) {
+int reader_spot_draw(Highlight *h, u32 color, R *last, R *all) {
     TextPos a, b;
-    return h->page_a < rd.n && h->page_b < rd.n && locate(h, &a, &b) && span(a, b, color, last);
+    return h->page_a < rd.n && h->page_b < rd.n && locate(h, &a, &b) && span(a, b, color, last, all);
 }
 
 int reader_spot_has(Highlight *h, TextPos p) {
@@ -409,7 +411,7 @@ void reader_selection_draw(void) {
             for (int k = rd.rows[r].first; k < rd.rows[r].first + rd.rows[r].n; k++)
                 shown |= rd.leaves[k].page >= h->page_a && rd.leaves[k].page <= h->page_b;
         if (!shown || !locate(h, &a, &b)) continue;
-        int seen = span(a, b, ui_alpha(highlight_colors[h->color & 3], i == rd.editing ? 0.55f : 0.36f), &last);
+        int seen = span(a, b, ui_alpha(highlight_colors[h->color & 3], i == rd.editing ? 0.55f : 0.36f), &last, NULL);
         if (seen && i == rd.editing) edited = last, editing = 1;
     }
     rd.sel_bar.w = 0;
@@ -419,7 +421,7 @@ void reader_selection_draw(void) {
     }
     if (!rd.has_selection) return;
     order(&a, &b);
-    if (span(a, b, theme.selection, &last) && !rd.selecting && !reader_float_beside_selection()) selection_bar(last);
+    if (span(a, b, theme.selection, &last, NULL) && !rd.selecting && !reader_float_beside_selection()) selection_bar(last);
 }
 
 /* ---- bookmarks ---- */

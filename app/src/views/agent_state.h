@@ -8,6 +8,7 @@
 /* Three dots that bounce, one after another: somebody is thinking. */
 void agent_dots(R r, float size, u32 color);
 int agent_thinks(const Talk *t); /* it has got the question of this conversation, and is at it */
+int agent_here(void);           /* connected: it gets, or has got, what is asked */
 const char *agent_says(void);    /* what it is doing, in a few words */
 void agent_presence(R r);        /* the same with a sign before it */
 

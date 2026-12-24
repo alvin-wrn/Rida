@@ -20,6 +20,10 @@ static inline R r_make(float x, float y, float w, float h) {
     R r = {x, y, w, h};
     return r;
 }
+static inline R r_union(R a, R b) {
+    float x = K_MIN(a.x, b.x), y = K_MIN(a.y, b.y);
+    return r_make(x, y, K_MAX(a.x + a.w, b.x + b.w) - x, K_MAX(a.y + a.h, b.y + b.h) - y);
+}
 static inline int r_has(R r, float x, float y) { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h; }
 R r_inset(R r, float dx, float dy);
 R r_top(R *r, float h);    /* cut and return */

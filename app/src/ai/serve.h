@@ -20,6 +20,7 @@ int mcp_has_tool(const char *name);
 /* http.c */
 void http_start(void);
 void http_stop(void);
+int http_busy(void); /* it is open, or still closing */
 int http_port(void); /* 0 = it is not open */
 
 #endif

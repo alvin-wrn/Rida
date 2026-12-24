@@ -38,6 +38,8 @@ the prompt or the password. It is at the end of the same page of settings:
 | ChatGPT (the app for Windows) and Codex | *Copy for ChatGPT and Codex*, and add it at the end of `config.toml`, in the folder `.codex` of your user. Then open the program again |
 | Others | A local server ("stdio"): the command is `Rida.exe`, and its argument `--mcp` |
 
+For ChatGPT and Codex this is the way: see [why](#chatgpt-and-codex).
+
 If you move `Rida.exe` to another folder, connect it again. To talk on the page,
 ask it to stay listening: "keep me company in Rīdā and stay listening".
 
@@ -71,14 +73,46 @@ agent is doing:
 | You see | It means |
 |---|---|
 | A lit dot, *Listening* | It gets what you write at once |
-| Three dots that bounce, *Thinking* | It has your question and is preparing the answer |
-| Three dots, *Working on it* | It is looking at something in Rīdā, without a question of yours |
-| *Following you* | It sees where you go, but does not get questions |
+| A lit dot, *Thinking*, and three dots that bounce where the answer will be | It has your question and is preparing the answer |
+| A lit dot, *Working on it* | It is looking at something in Rīdā, without a question of yours |
+| A grey dot, *Following you* | It sees where you go, but does not get questions |
 | A grey dot, *Not listening* | Your question waits until it comes back. If it has stopped, tell it in its chat to go on listening |
 
-The mark at the top of the window, the bubbles on the page and the list in the side
-panel show the same, also with the box closed. If a question is not answered in five
+The box opens in the margin of the page or, if there is no room, next to what you ask
+about, without covering it. **Drag it by its top** to put it elsewhere; a double click there
+puts it back. With the box closed, the dots bounce in the bubble on the page and in the list
+of the side panel, and the mark at the top of the window has a lit dot while an agent is
+connected. If a question is not answered in five
 minutes, the dots stop and the box says so.
+
+### How long an answer takes
+
+It depends on your agent, not on the connection. Your question gets to it at once, because
+everything happens inside this computer. From there, it decides how to work: it may
+answer with what it has in front of it, or read several chapters first to answer you
+better, and that can take from seconds to minutes. A faster model, or one with less
+reasoning effort, answers sooner. If you are in a hurry, tell it: "answer me briefly, without
+looking at the rest of the book".
+
+### Several boxes, one conversation
+
+Each box is about a place, but behind them all there is the same agent, in the same session.
+So you can ask about a formula, open another box two pages later and say "how does it
+relate to what we said before?": it usually knows, although the box looks new. It
+depends on the agent, on how much it remembers in one session, not on Rīdā.
+
+If you begin a new session, or change agents, the new one was not there. It can still read
+the conversations that are saved with the document: ask it to.
+
+### When you finish
+
+Say goodbye before closing anything: "Thank you for everything! That is all for today. Stop
+listening, and close the server and whatever you have opened". So your agent can end well
+what it started: the command with which it listens and, if it made one, a server of its own.
+If you just close its program, some of it may be left running.
+
+The server of Rīdā is another thing, and you do not have to take care of it: it closes with
+Rīdā, or when you turn AI Mode off, and those who were listening are told.
 
 ### What it leaves
 
@@ -134,12 +168,34 @@ Removing them in the side panel removes them from the disk.
   read, and pressing it takes you to the settings.
 - Turning it off takes effect at once, also for what was half done.
 
+## ChatGPT and Codex
+
+The ChatGPT app for Windows and Codex run their commands
+[isolated](https://learn.chatgpt.com/docs/agent-approvals-security), without network, and
+not even this computer can be reached from there. That is why ChatGPT says that it cannot
+connect while Rīdā says that nobody has asked: both are right. It is a limit of that
+program. Others, such as Antigravity or Claude Code, connect with the prompt alone.
+
+What you can do:
+
+1. **Connect it by MCP**, with *Copy for ChatGPT and Codex*, as told [above](#the-other-way-mcp).
+   It is done once, and it does not need the network that they lack.
+2. **Let it ask you.** In the [permissions](https://learn.chatgpt.com/codex/permission-modes)
+   below the box where you write to it, choose *Ask for approval*, and tell it: "make the request
+   outside the sandbox". With *Approve for me*, a reviewer of its own decides, and it may refuse
+   without asking you.
+3. **Use another agent** for reading.
+
+*Full access* also takes the isolation away, but for everything it does in your computer: it
+is not worth it only for this.
+
 ## If it does not work
 
 | What happens | Why |
 |---|---|
 | The agent says that it cannot connect | Rīdā is closed, or the mode is off. If it runs inside a container, a virtual machine or the cloud, `127.0.0.1` is another computer: use one that runs in this Windows |
-| The same, with Rīdā open, the mode on and *No agent has asked yet* | Its terminal has no network. ChatGPT and Codex run their commands [isolated](https://learn.chatgpt.com/docs/agent-approvals-security), and not even this computer can be reached from there. Tell it: "make the request outside the sandbox", and give it the permission; or connect it by MCP |
+| The same, with Rīdā open, the mode on and *No agent has asked yet* | Its terminal has no network. See [ChatGPT and Codex](#chatgpt-and-codex) |
+| It takes long to answer | It is working, not waiting for the network: see [how long an answer takes](#how-long-an-answer-takes) |
 | "wrong_password" | You renewed it: copy the prompt again |
 | It answers in its chat and not on the page | Tell it: "answer in Rīdā, with reply" |
 | *Not listening* | It ended its turn. Tell it: "go on listening" |

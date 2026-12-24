@@ -477,7 +477,7 @@
   "AI_PROMPT": "Dale esto a tu agente",
   "AI_PROMPT_HINT": "Cópialo y pégalo en el chat de tu agente: dice todo lo que necesita saber. Sirve cualquiera que pueda usar una terminal en este equipo.",
   "AI_COPY_PROMPT": "Copiar el prompt",
-  "AGENT_CANNOT_CONNECT": "Si tu agente dice que no puede conectarse, su terminal no tiene red, como en ChatGPT y Codex. Dale permiso cuando lo pida, o dile: «haz la petición fuera del sandbox». O conéctalo por MCP, más abajo, de una vez por todas.",
+  "AGENT_CANNOT_CONNECT": "Si tu agente dice que no puede conectarse, su terminal no tiene red, como en ChatGPT y Codex. Conéctalo por MCP, más abajo: así sí funciona. O dile: «haz la petición fuera del sandbox», con sus permisos en «Ask for approval», para que pueda preguntártelo.",
   "COPY_FOR_CHATGPT": "Copiar para ChatGPT y Codex",
   "FOR_CHATGPT_HINT": "Para la aplicación ChatGPT y Codex: añádelo al final del archivo config.toml, en la carpeta .codex de tu usuario, y vuelve a abrir el programa.",
   "AI_NO_PORT": "El servidor interno está arrancando, o no hay ningún puerto libre.",

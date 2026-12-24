@@ -19,6 +19,8 @@ int ai_on(void);
 AiLevel ai_level(void);
 void ai_set(AiLevel level);
 void ai_start(void); /* with the app, if it was left on */
+void ai_stop(void);  /* with the app: whoever waits is told, and nothing is left open */
+int ai_ending(void);
 void ai_step(void);  /* every frame, when everything is drawn */
 /* The last agent that asked, NULL = none yet. *busy: it has just done so. */
 const char *ai_guest(int *busy);

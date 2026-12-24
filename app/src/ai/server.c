@@ -5,6 +5,7 @@
 #include "ai/serve.h"
 #include "ai/talk.h"
 #include "core/i18n.h"
+#include "core/jobs.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/settings.h"
@@ -17,13 +18,14 @@
 
 #define AT_ONCE 8
 
-static volatile LONG on, running, attending, pass;
+static volatile LONG on, running, attending, pass, ending;
 static char password[40];
 
 int ai_on(void) { return on != 0; }
 AiLevel ai_level(void) { return (AiLevel)on; }
 const char *ai_password(void) { return password; }
 long ai_pass(void) { return pass; }
+int ai_ending(void) { return ending != 0; }
 
 /* ---- a question ---- */
 
@@ -135,6 +137,28 @@ void ai_start(void) {
     open_doors();
 }
 
+static void close_doors(void) {
+    app_log("AI Mode: off");
+    http_stop();
+    wchar_t name[120]; /* somebody has to knock for the thread to see it */
+    pipe_name(name, K_COUNT(name));
+    HANDLE h = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+}
+
+void ai_stop(void) {
+    ULONGLONG end = GetTickCount64() + 1500;
+    if (!on) return;
+    InterlockedExchange(&ending, 1);
+    InterlockedExchange(&on, 0);
+    close_doors();
+    while ((running || attending || http_busy()) && GetTickCount64() < end) {
+        ui_run_posted(); /* they may be waiting for this thread */
+        Sleep(5);
+    }
+    app_log(running || attending || http_busy() ? "AI Mode: closed without waiting for all" : "AI Mode: closed");
+}
+
 void ai_set(AiLevel level) {
     int was = (int)on;
     if (was == (int)level) return;
@@ -146,12 +170,7 @@ void ai_set(AiLevel level) {
         open_doors();
         return;
     }
-    app_log("AI Mode: off");
-    http_stop();
-    wchar_t name[120]; /* somebody has to knock for the thread to see it */
-    pipe_name(name, K_COUNT(name));
-    HANDLE h = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
-    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    close_doors();
 }
 
 /* What the agent does also changes because time goes by, without anything to

@@ -64,7 +64,7 @@ static float row(R r, float y, int i) {
     if (rd.reflow) snprintf(s, sizeof(s), "%.50s", who ? who : "");
     else snprintf(s, sizeof(s), "%.40s, %d", who ? who : "", t->page_a + 1);
     ui_text(r_make(b.x + 22, b.y + b.h - 26, w, 20), s, FONT_SMALL, theme.accent, UI_LEFT);
-    if (agent_thinks(t)) agent_dots(r_make(b.x + b.w - 40, b.y + b.h - 27, 30, 20), 5, theme.accent);
+    if (agent_thinks(t) && !reader_talk_is_open(t->id)) agent_dots(r_make(b.x + b.w - 40, b.y + b.h - 27, 30, 20), 5, theme.accent);
     if (t->unread) ui_fill(r_make(b.x + b.w - 18, b.y + 12, 9, 9), theme.accent, 4.5f);
     return b.h + 6;
 }

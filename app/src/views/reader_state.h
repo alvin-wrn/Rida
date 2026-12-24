@@ -184,7 +184,7 @@ int reader_highlight_at(TextPos p); /* index, -1 */
 void reader_highlight(int color); /* the selection; -1 = as the last one */
 void reader_highlight_keep(const Highlight *h); /* takes its texts */
 int reader_selection_spot(Highlight *out);     /* place and text; 0 = nothing there */
-int reader_spot_draw(Highlight *h, u32 color, R *last); /* 0 = not on the screen */
+int reader_spot_draw(Highlight *h, u32 color, R *last, R *all); /* 0 = not on the screen; all: NULL or what it takes */
 int reader_spot_has(Highlight *h, TextPos p);
 void reader_highlight_remove(int i); /* with a chance to regret it */
 void reader_bookmark_toggle(void);

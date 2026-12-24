@@ -20,6 +20,8 @@ int agent_thinks(const Talk *t) {
     return m && m->given && ai_level() == AI_PART && ai_agent() == AGENT_THINKING;
 }
 
+int agent_here(void) { return ai_level() == AI_PART && (ai_agent() == AGENT_LISTENING || ai_agent() == AGENT_THINKING); }
+
 const char *agent_says(void) {
     if (ai_level() != AI_PART) return T(AI_STATE_OFF);
     switch (ai_agent()) {
@@ -32,16 +34,11 @@ const char *agent_says(void) {
 }
 
 void agent_presence(R r) {
-    Agent a = ai_level() == AI_PART ? ai_agent() : AGENT_NONE;
-    R sign = r_left(&r, 22);
-    u32 color = a == AGENT_LISTENING || a == AGENT_THINKING ? theme.accent : theme.muted;
-    if (a == AGENT_THINKING) {
-        agent_dots(r_make(sign.x, sign.y, 17, sign.h), 4, color);
-    } else {
-        R dot = r_center(r_make(sign.x, sign.y, 16, sign.h), 8, 8);
-        if (a == AGENT_LISTENING) ui_fill(r_inset(dot, -4, -4), ui_alpha(color, 0.28f), 8);
-        ui_fill(dot, a == AGENT_LISTENING ? color : ui_alpha(color, 0.55f), 4);
-    }
+    int here = agent_here();
+    u32 color = here ? theme.accent : theme.muted;
+    R sign = r_left(&r, 22), dot = r_center(r_make(sign.x, sign.y, 16, sign.h), 8, 8);
+    if (here) ui_fill(r_inset(dot, -4, -4), ui_alpha(color, 0.28f), 8);
+    ui_fill(dot, here ? color : ui_alpha(color, 0.55f), 4);
     ui_text(r, agent_says(), FONT_SMALL, color, UI_LEFT);
 }
 

@@ -116,6 +116,12 @@ void serve_free(Share *s) {
     memset(&s->found, 0, sizeof(s->found));
 }
 
+/* `why` is for when it is not that the app closes. */
+static void gone(Share *s, const char *why) {
+    clear(s);
+    share_refuse(s, "unavailable", ai_ending() ? "The person has closed R\xC4\xAB" "d\xC4\x81, so the reading ends here. Stop listening, and close what you opened for it, such as commands in the background or a server of your own." : why);
+}
+
 static int takes_part(const char *tool) {
     char start[80];
     snprintf(start, sizeof(start), "{\"name\":\"%.60s\",", tool);
@@ -155,8 +161,7 @@ static void serve_it(Share *s, const char *client, const char *tool, const KJson
         }
         Sleep(70);
     }
-    clear(s);
-    share_refuse(s, "unavailable", "The person has just turned AI Mode off. Do not insist: tell them that you can no longer see what they read.");
+    gone(s, "The person has just turned AI Mode off. Do not insist: tell them that you can no longer see what they read.");
 }
 
 /* What was found out while it was allowed is not given once it is not. */
@@ -168,6 +173,5 @@ void serve(Share *s, const char *client, const char *tool, const KJson *args, in
         ui_post(redraw, NULL);
     }
     if (pass == ai_pass() && ai_on()) return;
-    clear(s);
-    share_refuse(s, "unavailable", "The person has just turned AI Mode off or renewed the password. Do not insist: tell them that you can no longer see what they read.");
+    gone(s, "The person has just turned AI Mode off or renewed the password. Do not insist: tell them that you can no longer see what they read.");
 }

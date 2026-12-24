@@ -37,6 +37,8 @@ ni el prompt ni la contraseña. Está al final de la misma página de ajustes:
 | ChatGPT (la aplicación de Windows) y Codex | *Copiar para ChatGPT y Codex* y añadirlo al final de `config.toml`, en la carpeta `.codex` de tu usuario. Después, vuelve a abrir el programa |
 | Otros | Un servidor local («stdio»): el comando es `Rida.exe` y su argumento, `--mcp` |
 
+Para ChatGPT y Codex, este es el camino: mira [por qué](#chatgpt-y-codex).
+
 Si mueves `Rida.exe` de carpeta, vuelve a conectarlo. Para hablar en la página, pídele
 que se quede escuchando: «acompáñame en Rīdā y quédate escuchando».
 
@@ -70,14 +72,45 @@ dice qué hace tu agente:
 | Ves | Significa |
 |---|---|
 | Un punto encendido, *Escuchando* | Recibe al momento lo que escribas |
-| Tres puntos que rebotan, *Pensando* | Tiene tu pregunta y prepara la respuesta |
-| Tres puntos, *Trabajando en ello* | Consulta algo en Rīdā, sin una pregunta tuya |
-| *Te sigue* | Ve por dónde vas, pero no recibe preguntas |
+| Un punto encendido, *Pensando*, y tres puntos que rebotan donde irá la respuesta | Tiene tu pregunta y prepara la respuesta |
+| Un punto encendido, *Trabajando en ello* | Consulta algo en Rīdā, sin una pregunta tuya |
+| Un punto gris, *Te sigue* | Ve por dónde vas, pero no recibe preguntas |
 | Un punto gris, *No está escuchando* | La pregunta espera a que vuelva. Si se ha parado, dile en su chat que siga escuchando |
 
-La marca de arriba de la ventana, los globos de la página y la lista del panel lateral
-muestran lo mismo, también con la caja cerrada. Si en cinco minutos no hay respuesta,
+La caja se abre en el margen de la página o, si no hay sitio, junto a aquello por lo que
+preguntas, sin taparlo. **Arrástrala por la parte de arriba** para ponerla en otro lugar; con
+un doble clic ahí vuelve a su sitio. Con la caja cerrada, los puntos rebotan en el globo de la
+página y en la lista del panel lateral, y la marca de arriba de la ventana lleva un punto
+encendido mientras haya un agente conectado. Si en cinco minutos no hay respuesta,
 los puntos se paran y la caja lo dice.
+
+### Cuánto tarda una respuesta
+
+Depende de tu agente, no de la conexión. Tu pregunta le llega al momento, porque todo ocurre
+dentro de este equipo. A partir de ahí, él decide cómo trabajar: puede responder con lo que
+tiene delante, o leer antes varios capítulos para responderte mejor, y eso puede llevar desde
+segundos hasta minutos. Un modelo más rápido, o con menos esfuerzo de razonamiento, contesta
+antes. Si tienes prisa, díselo: «respóndeme en breve, sin mirar el resto del libro».
+
+### Varias cajas, una conversación
+
+Cada caja trata de un lugar, pero detrás de todas está el mismo agente, en la misma sesión.
+Puedes preguntar por una fórmula, abrir otra caja dos páginas después y decir «¿qué relación
+tiene con lo anterior?»: por lo general lo sabrá, aunque la caja parezca nueva. Depende del
+agente, de cuánto recuerde dentro de una sesión, y no de Rīdā.
+
+Si empiezas una sesión nueva, o cambias de agente, el nuevo no estaba allí. Aun así puede leer
+las conversaciones que se guardan con el documento: pídeselo.
+
+### Al terminar
+
+Despídete antes de cerrar nada: «¡Gracias por todo! Aquí terminamos por hoy. Deja de escuchar
+y cierra el servidor y todo lo que hayas abierto». Así tu agente puede terminar bien lo que
+empezó: el comando con el que escucha y, si creó uno, su propio servidor. Si cierras su
+programa sin más, algo de eso puede quedarse funcionando.
+
+El servidor de Rīdā es otra cosa, y no tienes que ocuparte de él: se cierra con Rīdā, o al
+desactivar el AI Mode, y a quien estuviera escuchando se le avisa.
 
 ### Lo que deja
 
@@ -134,12 +167,34 @@ quitarlas en el panel lateral se quitan del disco.
   algo, y al pulsarla te lleva a los ajustes.
 - Al desactivarlo deja de compartir al instante, también lo que estuviera a medias.
 
+## ChatGPT y Codex
+
+La aplicación ChatGPT para Windows y Codex ejecutan sus comandos
+[aislados](https://learn.chatgpt.com/docs/agent-approvals-security), sin red, y desde ahí no se
+llega ni a este mismo equipo. Por eso ChatGPT dice que no puede conectarse mientras Rīdā
+dice que nadie ha preguntado: los dos tienen razón. Es un límite de ese programa. Otros, como
+Antigravity o Claude Code, se conectan solo con el prompt.
+
+Qué puedes hacer:
+
+1. **Conéctalo por MCP**, con *Copiar para ChatGPT y Codex*, como se explica
+   [arriba](#la-otra-forma-mcp). Se hace una vez, y no necesita la red que les falta.
+2. **Deja que te pregunte.** En los [permisos](https://learn.chatgpt.com/codex/permission-modes),
+   debajo del cuadro donde le escribes, elige *Ask for approval*, y dile: «haz la petición fuera
+   del sandbox». Con *Approve for me* decide un revisor propio, que puede negarse sin
+   preguntarte.
+3. **Usa otro agente** para leer.
+
+*Full access* también quita el aislamiento, pero para todo lo que haga en tu equipo: no vale la
+pena solo para esto.
+
 ## Si no funciona
 
 | Qué pasa | Por qué |
 |---|---|
 | El agente dice que no puede conectarse | Rīdā está cerrada, o el modo desactivado. Si funciona dentro de un contenedor, una máquina virtual o la nube, `127.0.0.1` es otro equipo: usa uno que funcione en este Windows |
-| Lo mismo, con Rīdā abierto, el modo activado y *Ningún agente ha preguntado todavía* | Su terminal no tiene red. ChatGPT y Codex ejecutan sus comandos [aislados](https://learn.chatgpt.com/docs/agent-approvals-security), y desde ahí no se llega ni a este mismo equipo. Dile: «haz la petición fuera del sandbox» y dale permiso; o conéctalo por MCP |
+| Lo mismo, con Rīdā abierto, el modo activado y *Ningún agente ha preguntado todavía* | Su terminal no tiene red. Mira [ChatGPT y Codex](#chatgpt-y-codex) |
+| Tarda en responder | Está trabajando, no esperando a la red: mira [cuánto tarda una respuesta](#cuánto-tarda-una-respuesta) |
 | «wrong_password» | La has renovado: copia el prompt otra vez |
 | Responde en su chat y no en la página | Dile: «responde en Rīdā, con reply» |
 | No está escuchando | Terminó su turno. Dile: «sigue escuchando» |

@@ -476,7 +476,7 @@
   "AI_PROMPT": "Give this to your agent",
   "AI_PROMPT_HINT": "Copy it and paste it in the chat of your agent: it says all that it needs to know. It works with any that can use a terminal in this computer.",
   "AI_COPY_PROMPT": "Copy the prompt",
-  "AGENT_CANNOT_CONNECT": "If your agent says that it cannot connect, its terminal has no network, as in ChatGPT and Codex. Give it the permission when it asks, or tell it: \"make the request outside the sandbox\". Or connect it by MCP, below, once and for all.",
+  "AGENT_CANNOT_CONNECT": "If your agent says that it cannot connect, its terminal has no network, as in ChatGPT and Codex. Connect it by MCP, below: that way it works. Or tell it: \"make the request outside the sandbox\", with its permissions in \"Ask for approval\", so that it can ask you.",
   "COPY_FOR_CHATGPT": "Copy for ChatGPT and Codex",
   "FOR_CHATGPT_HINT": "For the ChatGPT app and Codex: add it at the end of the file config.toml, in the folder .codex of your user, and open the program again.",
   "AI_NO_PORT": "The internal server is starting, or no port is free.",

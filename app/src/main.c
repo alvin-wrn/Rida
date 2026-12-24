@@ -44,6 +44,7 @@ static void drop(const wchar_t *path) {
 }
 
 static int closing(void) {
+    ai_stop(); /* whoever is listening is told */
     extensions_emit_text(RIDA_EVENT_APP_CLOSING, NULL);
     reader_close(); /* remembers the position */
     extensions_stop_all();

@@ -60,6 +60,24 @@ código que ves aquí; también puedes [compilarlo tú](#compilar).
 
 Todas las vistas, una a una: [recorrido por Rīdā](docs/tour.es.md).
 
+## Conviene saber sobre el AI Mode
+
+- **ChatGPT para Windows no se conecta con el prompt, pero sí por MCP.** Ejecuta sus comandos aislados, sin red, ni
+  siquiera hacia tu propio equipo. Es un límite de ese programa y no de la conexión:
+  [cómo conectarlo](docs/ai-mode.es.md#chatgpt-y-codex). Otros agentes que usan una terminal,
+  como Antigravity o Claude Code, se conectan solo con el prompt.
+- **Lo que tarde una respuesta depende de tu agente.** Tu pregunta le llega al momento, porque
+  todo ocurre dentro de tu equipo. Si tarda, es que está pensando, o leyendo más del libro
+  para responderte mejor.
+- **Varias cajas, una conversación.** Detrás de todas está el mismo agente en la misma sesión.
+  Pregúntale en una nueva por «lo anterior» y por lo general sabrá de qué hablas; eso depende
+  del agente.
+- **Despídete antes de cerrarlo:** «¡Gracias por todo! Aquí terminamos por hoy. Deja de escuchar y cierra
+  el servidor y todo lo que hayas abierto». Así termina bien lo que empezó. El servidor de Rīdā se
+  cierra solo, con Rīdā.
+
+Todo sobre él: [AI Mode](docs/ai-mode.es.md).
+
 ## Por qué sin dependencias
 
 Un EPUB es una página web metida en una caja, y lo habitual es incluir un navegador

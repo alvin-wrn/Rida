@@ -73,9 +73,8 @@ static void companion(R r, int apart) {
     if (ui_click(id, r, &h)) app_show_ai();
     if (apart) ui_fill(r, ui_alpha(theme.raised, 0.85f), 9);
     ui_fill(r, ui_alpha(theme.accent, 0.10f * h + 0.28f * glow), 9);
-    if (part && ai_agent() == AGENT_THINKING && talk_taken()) agent_dots(r, 5, theme.accent);
-    else ui_icon(r, ICON_COMPANION, 19, here ? theme.accent : theme.muted);
-    if (part && ai_agent() == AGENT_LISTENING) ui_fill(r_make(r.x + r.w / 2 + 6, r.y + r.h / 2 - 11, 7, 7), theme.accent, 3.5f);
+    ui_icon(r, ICON_COMPANION, 19, here ? theme.accent : theme.muted);
+    if (agent_here()) ui_fill(r_make(r.x + r.w / 2 + 6, r.y + r.h / 2 - 11, 7, 7), theme.accent, 3.5f);
     if (ui.hot != id) return;
     if (part && who) {
         snprintf(s, sizeof(s), "%.70s: %s", who, agent_says());

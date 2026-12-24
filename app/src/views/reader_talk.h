@@ -9,6 +9,7 @@
 /* where they are */
 int reader_talk_region(Talk *t, int *page, R *q); /* in units of the page; 0 = not known yet */
 void reader_talk_go(int id);                      /* there, and opens it */
+int reader_talk_is_open(int id);
 void reader_talk_came(Talk *t);                   /* an agent has made it or written in it */
 void reader_show_text(int page, int a, int b);    /* as in Highlight; it shines for a moment */
 

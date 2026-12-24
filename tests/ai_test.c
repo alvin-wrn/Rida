@@ -47,6 +47,18 @@ void ui_post(JobFn fn, void *arg) {
     SetEvent(posted);
 }
 
+void ui_run_posted(void) {
+    for (;;) {
+        EnterCriticalSection(&lock);
+        JobFn fn = queued ? queue[0].fn : NULL;
+        void *a = queue[0].arg;
+        if (queued) memmove(queue, queue + 1, (size_t)--queued * sizeof(*queue));
+        LeaveCriticalSection(&lock);
+        if (!fn) return;
+        fn(a);
+    }
+}
+
 static DWORD WINAPI ui_thread(void *arg) {
     (void)arg;
     while (posted) {
@@ -511,6 +523,45 @@ static void pipes(void) {
     CHECK(CreateFileW(name, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) == INVALID_HANDLE_VALUE);
 }
 
+/* ---- the app closes while agents listen ---- */
+
+static DWORD WINAPI listening_by_pipe(void *out) {
+    *(char **)out = by_pipe("listen");
+    return 0;
+}
+
+static void stop_now(void *took) {
+    ULONGLONG at = GetTickCount64();
+    ai_stop();
+    *(volatile ULONGLONG *)took = GetTickCount64() - at + 1;
+}
+
+static void ending(void) {
+    Try t[3];
+    HANDLE h[4];
+    char *r = NULL;
+    volatile ULONGLONG took = 0;
+    wchar_t name[120];
+    on_ui(level_now, (void *)AI_PART);
+    CHECK(open_soon());
+    start(t, h, 3, "/tools/listen", "{\"seconds\": 60}");
+    h[3] = CreateThread(NULL, 0, listening_by_pipe, &r, 0, NULL);
+    Sleep(500);
+    CHECK(ai_agent() == AGENT_LISTENING);
+    on_ui(stop_now, (void *)&took);
+    for (int i = 0; i < 300 && !took; i++) Sleep(10); /* ai_stop attends what is posted, so on_ui comes back before */
+    CHECK(took < 1000);
+    CHECK(finish(h, 4) < 1000);
+    for (int i = 0; i < 3; i++) CHECK(says(t[i].g, 200, "has closed"));
+    CHECK(r && strstr(r, "has closed"));
+    k_free(r);
+    CHECK(!http_busy() && !http_port());
+    CHECK(reach() == INVALID_SOCKET);
+    pipe_name(name, K_COUNT(name));
+    CHECK(CreateFileW(name, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) == INVALID_HANDLE_VALUE);
+    printf("with four listening, it closed in %d ms\n", (int)took);
+}
+
 int main(void) {
     WSADATA w;
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -530,8 +581,9 @@ int main(void) {
         only_look();
         together();
         connecting();
-    taking_back();
+        taking_back();
         pipes();
+        ending();
     }
     printf("%d checks, %d failed\n", checks, bad);
     return bad != 0;
