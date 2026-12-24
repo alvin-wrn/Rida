@@ -2,12 +2,18 @@
 
 <h1 align="center">Rīdā</h1>
 
+<p align="center"><b>Read alone, or bring your own AI agent.</b><br>
+Ask about any passage, equation or illustration without leaving the page.</p>
+
 <p align="center">A light document reader for Windows, written from scratch in C99.<br>
 EPUB, PDF, DjVu, Word, Markdown and HTML. No libraries, no frameworks, no runtime.</p>
 
 <p align="center"><a href="#download">Download</a> · <a href="docs/tour.md">Tour</a> · <a href="docs/using.md">Using it</a> · <a href="#building">Building</a> · <a href="#making-add-ons">Making add-ons</a> · <a href="README.es.md">Español</a></p>
 
-![Library](docs/images/library.png)
+![A question about an equation, answered on the page by one model; the next one is answered by another, which goes on from there](docs/images/agents.gif)
+
+<p align="center"><sub>One conversation, two models: the second goes on from what the first one said. Their answers are real; the waits are shortened.<br>
+It works with the agent you already use, such as Claude Code, Codex or Antigravity, and it is off until you turn it on. <a href="docs/ai-mode.md">How it works</a></sub></p>
 
 ## Download
 
@@ -21,6 +27,8 @@ Windows may say that it "protected your PC", because the program is not signed.
 you can also [build it yourself](#building).
 
 ## What it does
+
+![Library](docs/images/library.png)
 
 - **Opens** EPUB 2 and 3, PDF, DjVu, Word (docx), Markdown (with LaTeX formulas) and HTML. Each format is
   an add-on; you download only the ones you use.

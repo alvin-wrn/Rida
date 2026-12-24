@@ -2,12 +2,18 @@
 
 <h1 align="center">Rīdā</h1>
 
+<p align="center"><b>Lee a solas, o trae tu propio agente de IA.</b><br>
+Pregunta por cualquier pasaje, ecuación o ilustración sin salir de la página.</p>
+
 <p align="center">Un lector de documentos ligero para Windows, escrito desde cero en C99.<br>
 EPUB, PDF, DjVu, Word, Markdown y HTML. Sin librerías, sin frameworks, sin entorno de ejecución.</p>
 
 <p align="center"><a href="#descargar">Descargar</a> · <a href="docs/tour.es.md">Recorrido</a> · <a href="#compilar">Compilar</a> · <a href="#crear-complementos">Crear complementos</a> · <a href="README.md">English</a></p>
 
-![Biblioteca](docs/images/library.png)
+![Una pregunta sobre una ecuación, que un modelo responde en la página; la siguiente la responde otro, que continúa desde ahí](docs/images/agents.gif)
+
+<p align="center"><sub>Una conversación, dos modelos: el segundo continúa lo que dijo el primero. Sus respuestas son reales; las esperas están acortadas.<br>
+Funciona con el agente que ya usas, como Claude Code, Codex o Antigravity, y está desactivado hasta que tú lo activas. <a href="docs/ai-mode.es.md">Cómo funciona</a></sub></p>
 
 ## Descargar
 
@@ -21,6 +27,8 @@ abre con *Más información > Ejecutar de todas formas*. Lo compila GitHub a par
 código que ves aquí; también puedes [compilarlo tú](#compilar).
 
 ## Qué hace
+
+![Biblioteca](docs/images/library.png)
 
 - **Abre** EPUB 2 y 3, PDF, DjVu, Word (docx), Markdown (con fórmulas en LaTeX) y HTML. Cada formato es un
   complemento; solo descargas los que usas.
