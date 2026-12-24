@@ -41,7 +41,8 @@ static struct {
     float x, y;     /* the mouse, while hidden from the page */
 } box;
 
-static struct { int on, drag, leaf; float x0, y0, x1, y1; } tool;
+/* until: it has been let go, and waits for the text of its page, which has just been opened */
+static struct { int on, drag, leaf; float x0, y0, x1, y1; double until; u32 serial; } tool;
 static struct { int on; RidaAnchor at; float w, h; u32 serial, no; } framed;
 static struct { Highlight h; double until; u32 serial; } glow;
 
@@ -186,13 +187,15 @@ void reader_region_start(void) {
 
 int reader_region_on(void) { return tool.on; }
 
-static void framed_now(const Leaf *l) {
+/* 0: its place cannot be told yet. */
+static int framed_now(const Leaf *l) {
     float x = K_MIN(tool.x0, tool.x1), y = K_MIN(tool.y0, tool.y1), w = K_MAX(tool.x0, tool.x1) - x, h = K_MAX(tool.y0, tool.y1) - y;
     Talk t;
-    tool.on = tool.drag = 0;
-    if (w * rd.zoom < 8 || h * rd.zoom < 8) return;
+    int small = w * rd.zoom < 8 || h * rd.zoom < 8;
     memset(&t, 0, sizeof(t));
-    if (!reader_anchor_make(l->page, x, y, &t.at)) return;
+    if (!small && !reader_anchor_make(l->page, x, y, &t.at)) return 0;
+    tool.on = tool.drag = 0;
+    if (small) return 1;
     t.w = w, t.h = h;
     if (ai_level() == AI_PART) {
         t.kind = TALK_REGION;
@@ -200,18 +203,19 @@ static void framed_now(const Leaf *l) {
         t.b = 1;
         framed.on = 0;
         open_draft(&t);
-        return;
+        return 1;
     }
     framed.on = 1;
     framed.at = t.at, framed.w = w, framed.h = h;
     framed.serial = rd.serial;
     framed.no++;
     ui_toast(T(AI_FRAMED));
+    return 1;
 }
 
 static int region_mouse(const Leaf *l, int inside) {
     u32 id = ui_id("reader.region", 0);
-    if (!ai_on()) tool.on = tool.drag = 0;
+    if (!ai_on() || (tool.drag && tool.serial != rd.serial)) tool.on = tool.drag = 0;
     if (tool.drag) l = &rd.leaves[K_MIN(tool.leaf, rd.nleaves - 1)];
     else if (!inside || (!tool.on && !(ui.alt && ui.pressed))) return 0;
     R p = reader_page_rect(l);
@@ -221,6 +225,7 @@ static int region_mouse(const Leaf *l, int inside) {
         if (ui.right_pressed) tool.on = 0;
         if (ui.pressed && r_has(reader_leaf_rect(l), ui.mx, ui.my)) {
             tool.drag = 1;
+            tool.until = 0, tool.serial = rd.serial;
             tool.leaf = (int)(l - rd.leaves);
             tool.x0 = tool.x1 = x, tool.y0 = tool.y1 = y;
             ui.active = id;
@@ -229,8 +234,13 @@ static int region_mouse(const Leaf *l, int inside) {
         }
         return 1;
     }
-    tool.x1 = x, tool.y1 = y;
-    if (!ui.down) framed_now(l);
+    if (!tool.until) tool.x1 = x, tool.y1 = y;
+    if (ui.down && !tool.until) return 1;
+    if (!tool.until) tool.until = ui.time + 10;
+    if (!framed_now(l)) {
+        ui.animating = 1;
+        if (ui.time > tool.until) tool.on = tool.drag = 0;
+    }
     return 1;
 }
 
