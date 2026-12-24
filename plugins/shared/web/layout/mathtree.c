@@ -17,9 +17,13 @@ static float shrink(int level) {
     return k[K_CLAMP(level, 0, 3)];
 }
 
-static Box *new_math(const Ctx *c, MathKind kind, WebNode *n, const Style *from) {
+enum { LOOK_PLAIN = 0, LOOK_OPERATOR = -1 }; /* what a token asks besides */
+
+static const MathLook *look_of(const Ctx *c, const Style *from, int look) {
     KArena *a = &c->b->d->arena;
-    Box *x = k_arena_alloc(a, sizeof(*x));
+    size_t h = ((size_t)from >> 4) * 31 + (size_t)(c->level * 7 + look + 1);
+    MathLook *k = &c->b->looks[(h ^ h >> 8) % MATH_LOOKS];
+    if (k->style && k->from == from && k->level == c->level && k->orient == c->b->orient && k->look == look) return k;
     Style *s = k_arena_alloc(a, sizeof(*s));
     *s = from->orient == c->b->orient ? *from : *web_oriented(a, from, c->b->orient);
     s->font_size *= shrink(c->level);
@@ -40,8 +44,18 @@ static Box *new_math(const Ctx *c, MathKind kind, WebNode *n, const Style *from)
     s->position = POS_STATIC;
     s->flt = FLOAT_NONE;
     s->overflow_x = s->overflow_y = OVER_VISIBLE;
+    if (look == LOOK_OPERATOR) s->math_variant = s->font_italic = 0;
+    else if (look > 0) s->math_variant = (u8)look;
+    MathLook made = {from, c->level, c->b->orient, look, s, css_anonymous_style(a, s, DISP_BLOCK)};
+    *k = made;
+    return k;
+}
+
+static Box *new_math(const Ctx *c, MathKind kind, WebNode *n, const Style *from) {
+    KArena *a = &c->b->d->arena;
+    Box *x = k_arena_alloc(a, sizeof(*x));
     x->type = BOX_MATH;
-    x->style = s;
+    x->style = look_of(c, from, LOOK_PLAIN)->style;
     x->node = n;
     x->bfc = 1;
     x->math = k_arena_alloc(a, sizeof(*x->math));
@@ -93,16 +107,15 @@ static Box *token(Ctx c, WebNode *n) {
     int own = web_math_variant(web_attr(n, "mathvariant"));
     if (own < 0) own = c.variant;
     if (own < 0 && is(n, "mi") && one) own = 2;
-    if (own > 0) x->style->math_variant = (u8)own;
     if (is(n, "mo")) {
         x->math->cp = one ? cp : 0;
         x->math->op = MO_OPERATOR;
-        x->style->math_variant = 0;
-        x->style->font_italic = 0;
     }
+    const MathLook *k = look_of(&c, n->style, is(n, "mo") ? LOOK_OPERATOR : K_MAX(own, LOOK_PLAIN));
+    x->style = k->style;
     in->type = BOX_BLOCK;
     in->anon = in->bfc = 1;
-    in->style = css_anonymous_style(&c.b->d->arena, x->style, DISP_BLOCK);
+    in->style = k->inside;
     in->node = n;
     append(x, in);
     if (one && cp == '-' && x->math->op) {
@@ -130,7 +143,7 @@ static Box *sign(Ctx c, WebNode *n, const char *s, int len) {
     x->math->op = MO_OPERATOR;
     in->type = BOX_BLOCK;
     in->anon = in->bfc = in->lines = in->has_content = 1;
-    in->style = css_anonymous_style(&c.b->d->arena, x->style, DISP_BLOCK);
+    in->style = look_of(&c, n->style, LOOK_PLAIN)->inside;
     in->node = t->node = n;
     t->type = BOX_TEXT;
     t->style = in->style;
@@ -432,7 +445,7 @@ int web_math_tree(const MathBuild *b, WebNode *math, Box **out, int cap) {
         if (o->math->op & MO_FENCE && !bar) open += o->math->form == MO_PREFIX + 1 ? 1 : o->math->form == MO_POSTFIX + 1 ? -1 : 0;
         if (open > 0 || !(o->math->op & MO_BREAK) || !next || o->math->form != MO_INFIX + 1) continue;
         Box *rest = new_math(&c, MATH_ROW, NULL, top->style);
-        rest->style->font_size = top->style->font_size;
+        rest->style = top->style;
         rest->first = k->next;
         rest->last = top->last;
         for (Box *q = rest->first; q; q = q->next) q->parent = rest;

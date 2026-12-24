@@ -524,8 +524,19 @@
     X(AI_PAGE, "The page") \
     X(AI_CLEAR, "Remove what agents have marked") \
     X(AI_CLEAR_TEXT, "In this document. The conversations where you have written stay, and so do your own notes. It cannot be undone.") \
-    X(ABOUT, "About")                                                                   \
-    X(ABOUT_TEXT, "R\xC4\xAB" "d\xC4\x81 {0}. Free software under the MIT licence.")
+    X(FORMULA_UNKNOWN, "{0} is not known here: check this formula. Click to copy its LaTeX") \
+    X(FORMULA_BROKEN, "This formula is not complete or not valid: its LaTeX is shown. Click to copy it") \
+    X(ABOUT, "About")                                                                  \
+    X(ABOUT_TEXT, "R\xC4\xAB" "d\xC4\x81 {0}. Free software under the MIT licence.") \
+    X(ABOUT_WHAT, "A light document reader for Windows, written in C without dependencies: EPUB, PDF, DjVu, Word, Markdown and HTML, alone or in the company of your own AI agent.") \
+    X(ABOUT_PRIVATE, "Without accounts or advertising, and nothing about you is sent.") \
+    X(ABOUT_CODE, "Source code") \
+    X(ABOUT_CODE_HINT, "All of it is public, on GitHub, with the guides to make add-ons.") \
+    X(ABOUT_ISSUES, "Report a problem or suggest something") \
+    X(ABOUT_ISSUES_HINT, "It opens the page for it on GitHub.") \
+    X(ABOUT_SUPPORT, "Support the project") \
+    X(ABOUT_SUPPORT_HINT, "R\xC4\xAB" "d\xC4\x81 is free, and nothing in it is kept for those who pay. If you find it useful, you can support its development on Patreon.") \
+    X(ABOUT_PATREON, "Support on Patreon")
 
 typedef enum StringId {
 #define X(id, en) STR_##id,

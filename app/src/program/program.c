@@ -1,6 +1,7 @@
 #include "program/program.h"
 
 #include "addons/addons.h"
+#include "app_links.h"
 #include "app_version.h"
 #include "core/i18n.h"
 #include "core/jobs.h"
@@ -17,8 +18,7 @@
 #include <stdio.h>
 
 /* Files of the last release, not the API of GitHub: there is no quota. */
-#define RELEASES "https://github.com/alvin-wrn/Rida/releases"
-#define OFFICIAL RELEASES "/latest/download/app.json"
+#define OFFICIAL LINK_RELEASES "/latest/download/app.json"
 #define EVERY 86400.0
 #define MAX_PROGRAM ((size_t)64 << 20)
 
@@ -130,7 +130,7 @@ void program_get(void) {
 
 static void show(const char *version) {
     char url[160];
-    snprintf(url, sizeof(url), RELEASES "/tag/v%s", version);
+    snprintf(url, sizeof(url), LINK_RELEASES "/tag/v%s", version);
     open_external(url);
 }
 

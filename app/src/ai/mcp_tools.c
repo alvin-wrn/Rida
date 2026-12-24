@@ -50,7 +50,7 @@ const char welcome_part[] =
     "1. ACTIVE LISTENING. The person writes to you from the page, not from your chat, and waits in front of it. So call `listen` now, and again every time it returns, "
     "until they tell you to stop or it gives the error unavailable. An empty answer is normal: call it again at once and say nothing. If you stop, they see that you are not listening, and their questions wait.\n"
     "2. Answer each question of `listen` with `reply` in its conversation, not in your chat: they are not looking there. Short, in their language. "
-    "Markdown and formulas in LaTeX ($...$, or $$...$$ on a line of their own) are shown as they should be: use them when they help. In JSON each backslash of LaTeX is written twice.\n"
+    "Markdown and formulas in LaTeX ($...$, or $$...$$ on a line of their own) are shown as they should be: use them when they help. In JSON each backslash of LaTeX is written twice. If the answer of `reply` has something in `formulas_to_correct`, send it again corrected, with `replace`: a formula shown wrong says something else.\n"
     "3. Use `seconds` up to the longest that your tool can wait (up to 600): each call that returns with nothing costs you something. If you can leave a command running and be told when it ends, do it that way.\n"
     "4. If `person_allows.speak_first` is true you may also start: `mark` a passage with a brief note where it really helps. Few and good. If it is false, mark only when they ask.\n"
     "5. You can only remove what is yours. Their files and their own notes cannot be changed from here.\n"
@@ -148,7 +148,7 @@ const char *const tools[] = {
          "\"since\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"With changes: the moment of your last answer\"}"),
     KIND("reply", "Answer in a conversation",
          "Writes in a conversation, in the box beside the page. It is how questions of `listen` are answered. The box is narrow.\\n"
-         "`text` may have Markdown (bold, italic, lists, tables, code, links; images are not loaded) and mathematics in LaTeX: $...$ in a line, $$...$$ apart; for a derivation, \\\\begin{aligned} inside $$, with & before each = . Only mathematics, not whole documents. In JSON each backslash is written twice.\\n"
+         "`text` may have Markdown (bold, italic, lists, tables, code, links; images are not loaded) and mathematics in LaTeX: $...$ in a line, $$...$$ apart; for a derivation, \\\\begin{aligned} inside $$, with & before each = . Only mathematics, not whole documents. In JSON each backslash is written twice. `formulas_to_correct` in the answer lists those that could not be shown for certain, each with formula and problem: correct them with `replace`.\\n"
          "If your answer rests on a passage, give its words in `quote`: they appear under your message and take the person there with a click, when they want. It is better than `go_to`, which moves them.",
          NEEDS("\"conversation\",\"text\""), A_CONVERSATION ",\"text\":{\"type\":\"string\",\"description\":\"What you say. Short; at most 4000 bytes. Needed\"}," A_QUOTE "," A_PAGE("With quote: where to look for it") "," A_OPTIONS "," A_ALOUD ","
          "\"replace\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Instead of your last message, to correct it, if they have not written after it\"}", "false"),

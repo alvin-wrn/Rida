@@ -444,7 +444,7 @@ static int formula(Md *m, KBuf *o, const Line *l, int n) {
     if (e && apart && s[e] == '\n') {
         for (int i = 0; i <= e; i++) lines += s[i] == '\n';
         if (o) {
-            md_math(o, a, (size_t)(b - a), 1);
+            md_math(m, o, a, (size_t)(b - a), 1);
             k_buf_byte(o, '\n');
         }
     } else {
@@ -454,7 +454,7 @@ static int formula(Md *m, KBuf *o, const Line *l, int n) {
     return lines;
 }
 
-static int fenced(KBuf *o, const Line *l, int n) {
+static int fenced(Md *m, KBuf *o, const Line *l, int n) {
     int ch = 0, c2 = 0, width = fence(l[0], &ch), in = indent(l[0]), i = 1;
     Line info = trim(cut(l[0], in + width));
     int math = info.n == 4 && !memcmp(info.s, "math", 4);
@@ -474,7 +474,7 @@ static int fenced(KBuf *o, const Line *l, int n) {
         k_buf_append(&tex, x.s, (size_t)x.n);
         k_buf_byte(&tex, '\n');
     }
-    if (math) md_math(o, k_buf_cstr(&tex), tex.len, 1);
+    if (math) md_math(m, o, k_buf_cstr(&tex), tex.len, 1);
     k_buf_free(&tex);
     k_buf_str(o, math ? "\n" : "</code></pre>\n");
     return i;
@@ -560,7 +560,7 @@ static void blocks(Md *m, KBuf *o, const Line *l, int n, int tight, int depth) {
             write_heading(m, o, k, t.s, t.n);
             i++;
         } else if (fence(l[i], &ch)) {
-            i += fenced(o, l + i, n - i);
+            i += fenced(m, o, l + i, n - i);
         } else if (t.s[0] == '>') {
             i += quote(m, o, l + i, n - i, depth);
         } else if (marker(l[i]).ok) {
@@ -703,6 +703,7 @@ void md_convert(FlowInput *in, KBuf *out) {
         }
         k_buf_str(out, "</ol>\n");
     }
+    md_doubts(m, out);
     k_free(all.v);
     k_free(body.v);
 }

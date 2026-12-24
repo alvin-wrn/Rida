@@ -136,6 +136,9 @@ static char *decode(const u8 *data, size_t n, int html, size_t *out) {
 
 static void collect(KBuf *b, const WebNode *n) {
     for (const WebNode *x = n->first; x; x = web_next_node(x, n)) {
+        const char *tex;
+        while (x && x->name && (tex = web_math_source(x)) != NULL) k_buf_str(b, tex), x = web_skip_node(x, n);
+        if (!x) break;
         for (u32 i = 0; !x->name && i < x->text_len; i++) {
             int space = strchr(" \t\r\n", x->text[i]) != NULL;
             if (!space) k_buf_byte(b, (u8)x->text[i]);

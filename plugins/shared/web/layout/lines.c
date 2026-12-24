@@ -289,6 +289,7 @@ static Frag *new_frag(Inline *in, int type, Box *box) {
     f.box = box;
     f.x = 1e9f;
     f.w = -1e9f; /* right edge until the line is finished */
+    if (!in->frags) in->frags = k_alloc((size_t)(in->cfrags = K_CLAMP(in->natoms, 1, 16)) * sizeof(f)); /* most are short */
     K_PUSH(in->frags, in->nfrags, in->cfrags, f);
     return &in->frags[in->nfrags - 1];
 }
@@ -526,6 +527,7 @@ static float set_line(Lines *q, Atom *v, int alt, int from, int to, float y, flo
         f->x += rx;
         f->y += ry;
     }
+    if (!in->lines) in->lines = k_alloc((size_t)(in->clines = K_CLAMP(in->natoms / 16, 1, 16)) * sizeof(line));
     K_PUSH(in->lines, in->nlines, in->clines, line);
     q->in_n = 0;
     for (int i = 0; i < q->nopen && i < WEB_MAX_NESTING; i++) q->in_open[q->in_n++] = q->open[i];

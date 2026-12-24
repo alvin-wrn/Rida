@@ -46,6 +46,9 @@ void pagetext_line(const PageText *t, TextPos p, TextPos *a, TextPos *b);
  * depend on how the text is broken into lines. */
 int pagetext_index(const PageText *t, TextPos p);
 TextPos pagetext_at(const PageText *t, int index, int end);
+/* The file may have changed since a passage was marked: if it is not at [*a, *b)
+ * any more, the nearest place where it is. 1 if it was moved. */
+int pagetext_follow(const PageText *t, const char *quote, int *a, int *b);
 /* Rectangle of characters [from, to) of a run. */
 R pagetext_rect(const TextRun *r, int from, int to);
 /* Appends the text between two positions that falls on this page. */

@@ -1,8 +1,8 @@
 /*
  * Formulas written in LaTeX, only the mathematics of it. The source is read into
  * a tree (kit/tex.h), and the tree is laid out with the distances of the
- * mathematical font of Windows (layout.c). It never fails: what
- * is not known is shown by its name, and what is left open is closed.
+ * mathematical font of Windows (layout.c). It never fails, but
+ * what it could not be sure of is told in `doubt`.
  *
  * Nothing in here draws: a formula is a list of glyphs and bars around a baseline.
  */
@@ -10,6 +10,7 @@
 #define APP_FORMULA_H
 
 #include "kit/font.h"
+#include "kit/tex.h"
 
 typedef struct FormulaMark {
     const KFont *font; /* NULL: a bar */
@@ -22,7 +23,7 @@ typedef struct Formula {
     float w, asc, desc;
     FormulaMark *v;
     int n, cap;
-    int unknown;       /* commands shown by their name */
+    TexDoubt doubt;    /* if it is broken, show its source instead */
 } Formula;
 
 /* `size` in pixels; `display`: on a line of its own, with larger sums and fractions. */

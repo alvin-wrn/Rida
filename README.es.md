@@ -39,7 +39,7 @@ código que ves aquí; también puedes [compilarlo tú](#compilar).
   una parte de la página, y te responde al lado, con fórmulas, tablas y código si hace
   falta, subraya y deja notas.
 - **Recuerda.** Posición, marcadores, subrayados, notas y tiempo de lectura. Todo
-  se queda en tu equipo.
+  se queda en tu equipo, y los subrayados siguen a su texto si el archivo cambia.
 - **Ampliable.** Temas, idiomas, formatos y extensiones se buscan, instalan,
   actualizan y desactivan desde la propia aplicación, y se guardan en la carpeta
   que elijas.

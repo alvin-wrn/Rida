@@ -75,7 +75,8 @@ its chat to go on listening.
   there is something you have not read.
 - **Answers with their format**: lists, tables, code and formulas, such as a derivation step
   by step. A formula that is too wide can be moved sideways, and copying gives its LaTeX.
-  You can write formulas too, between `$`. Images are not loaded, and a link shows its
+  One that is not understood, or not complete, has a small warning beside it, and your agent
+  is told, so that it can correct it. You can write formulas too, between `$`. Images are not loaded, and a link shows its
   address before you press it.
 - **Answers to choose from**, when it offers them, with a click.
 - **Passages** under an answer: press one to go there. The arrow of the lower bar

@@ -333,6 +333,8 @@ int main(int argc, char **argv) {
             } else if (!strcmp(name, "formula_test")) {
                 find_sources(&u->src, "app/src/formula", ".c");
                 strcpy(u->flags, "-Iapp/src");
+            } else if (!strcmp(name, "pagetext_test")) { /* it includes what it checks */
+                strcpy(u->flags, "-Iapp/src");
             } else if (!strcmp(name, "program_test")) {
                 add(&u->src, "app/src/program/release.c");
                 strcpy(u->flags, "-Iapp/src");

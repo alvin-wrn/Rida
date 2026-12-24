@@ -39,7 +39,7 @@ you can also [build it yourself](#building).
   page, and it answers beside it, with formulas, tables and code if needed, highlights
   and leaves notes.
 - **Remembers.** Position, bookmarks, highlights, notes, reading time. All of it
-  stays on your computer.
+  stays on your computer, and highlights follow their text when the file changes.
 - **Extensible.** Themes, languages, formats and extensions are found, installed,
   updated and turned off from inside the app, and kept in the folder you choose.
 

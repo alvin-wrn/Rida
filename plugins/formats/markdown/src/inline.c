@@ -451,7 +451,7 @@ void md_inline(Md *m, KBuf *o, const char *s, int n) {
         int c = s[i], k;
         if ((c == '$' || c == '\\') && formulas && (c == '$' || (i + 1 < n && strchr("([b", s[i + 1])))) {
             if ((k = md_find_math(s, n, i, &a, &b, &apart)) != 0) {
-                md_math(&in.text, a, (size_t)(b - a), apart);
+                md_math(m, &in.text, a, (size_t)(b - a), apart);
                 i = k;
                 continue;
             }

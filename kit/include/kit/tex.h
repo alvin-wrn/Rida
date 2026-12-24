@@ -51,8 +51,16 @@ typedef struct TexSymbol { const char *name; u16 cp; u8 cls, large; } TexSymbol;
 const TexSymbol *k_tex_symbol(const char *name);
 TexClass k_tex_class(u32 cp, int *large); /* of a character written as it is */
 
-/* Reads all of it. *unknown counts the commands that it does not know. */
-TexNode *k_tex_read(KArena *a, const char *s, size_t n, int *unknown);
+/* What keeps a formula from being trusted. A sign that is missing changes what it
+ * says, so nothing is left out without saying it here. */
+typedef struct TexDoubt {
+    int broken;    /* it is not complete, or not LaTeX, or too large: the tree is a guess. Show the source */
+    int unknown;   /* commands that are not known: they are in the tree as they were written */
+    char what[40]; /* the first thing that was not understood: "\foo" */
+} TexDoubt;
+
+/* Reads all of it. Never NULL. */
+TexNode *k_tex_read(KArena *a, const char *s, size_t n, TexDoubt *doubt);
 
 /* A formula inside a text: $..$, $$..$$, \(..\), \[..\] or \begin{x}..\end{x} at s.
  * Returns where it ends, NULL if there is none; `a` and `b` are its limits. A sum

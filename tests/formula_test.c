@@ -4,6 +4,7 @@
 #include "formula/formula.h"
 #include "kit/tex.h"
 #include "kit/draw.h"
+#include "../kit/src/tex/symbols.c" /* its table */
 
 #include <math.h>
 #include <stdio.h>
@@ -14,10 +15,10 @@ static int checks, bad;
 
 static Formula *made(const char *s, int display) { return formula_make(s, strlen(s), 20, display); }
 
-typedef struct Size { float w, asc, desc; int n, unknown; } Size;
+typedef struct Size { float w, asc, desc; int n, unknown, broken; } Size;
 static Size size_of(const char *s, int display) {
     Formula *f = made(s, display);
-    Size z = {f->w, f->asc, f->desc, f->n, f->unknown};
+    Size z = {f->w, f->asc, f->desc, f->n, f->doubt.unknown, f->doubt.broken};
     formula_free(f);
     return z;
 }
@@ -59,12 +60,13 @@ static void reading(void) {
     CHECK(size_of("x \\label{eq:1} \\nonumber", 1).n == 1);
     /* what is not known is seen, and the rest goes on */
     Size u = size_of("\\foo{x}+1", 0);
-    CHECK(u.unknown == 1 && u.n == 4 + 3 && size_of("\\frac{\\sin x}{\\cos x}", 0).unknown == 0);
+    CHECK(u.unknown == 1 && !u.broken && u.n == 7 + 2 && size_of("\\frac{\\sin x}{\\cos x}", 0).unknown == 0);
+    CHECK(size_of("\\foo[2]{a}{b}c", 0).n == 13 + 1 && size_of("\\text{a \\emph b}", 0).unknown == 1);
     /* escapes of JSON that were not written twice */
     CHECK(same("\frac{a}{b}", "\\frac{a}{b}") && same("\theta+\beta", "\\theta+\\beta"));
-    /* broken ones */
-    CHECK(same("\\frac{a}{b", "\\frac{a}{b}") && same("\\sqrt{x", "\\sqrt{x}") && same("x^", "x^{}") && same("\\left(x", "\\left(x\\right.") && size_of("a}b", 0).n == 2);
-    CHECK(size_of("\\begin{pmatrix}1&2\\\\3&4", 1).n >= 6 && size_of("\\end{x} y", 0).n == 1 && size_of("a \\right) b", 0).n >= 2);
+    CHECK(same("a\n\tx=1", "a x=1") && same("a\tn", "a n") && same("a\n\tan", "a an") && same("a+\tan x", "a+\\tan x")); /* and a tab that is a tab */
+    CHECK(size_of("a\\\\[b,c]", 1).n == 6 && size_of("a\\\\[2pt]b", 1).n == 2 && size_of("a\\\\[-.5 em]b", 1).n == 2);
+    CHECK(same("\\begin{array}{*{3}{c}|c}1&2&3&4\\end{array}", "\\begin{array}{ccc|c}1&2&3&4\\end{array}") && same("\\begin{pmatrix*}[r]a\\end{pmatrix*}", "\\begin{pmatrix}a\\end{pmatrix}"));
     static const char *const known[] = {
         "\\begin{aligned} \\nabla\\cdot\\mathbf{E} &= \\frac{\\rho}{\\varepsilon_0} \\\\ \\nabla\\times\\mathbf{B} &= \\mu_0\\mathbf{J}+\\mu_0\\varepsilon_0\\frac{\\partial\\mathbf{E}}{\\partial t}\\end{aligned}",
         "\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx=\\sqrt{\\pi}", "\\lim_{x\\to 0}\\frac{\\sin x}{x}=1", "f(x)=\\begin{cases}x^2 & \\text{if } x>0\\\\ 0 & \\text{otherwise}\\end{cases}",
@@ -75,6 +77,54 @@ static void reading(void) {
         Size z = size_of(known[i], 1);
         if (z.unknown || z.n < 3) printf("%s: %d unknown\n", known[i], z.unknown);
         CHECK(!z.unknown && z.n >= 3 && z.w > 10 && z.asc > 0);
+    }
+}
+
+static int doubted(const char *s) {
+    Size z = size_of(s, 1);
+    return z.broken ? 2 : z.unknown > 0;
+}
+
+/* What cannot be understood without guessing has to be said: a formula that says
+ * something else is worse than none. */
+static void doubts(void) {
+    static const char *const wrong[] = {"\\frac{a}{b", "\\frac{1}", "\\frac", "\\sqrt{x", "\\sqrt[3{x}", "x^", "x_", "x^a^b", "x_a_b", "x^2'", "x^^2", "\\left(x", "\\left(x\\right", "\\left x\\right)", "\\left{x\\right}", "a \\right) b", "\\middle|",
+        "a}b", "{a", "a$b", "{a&b}", "{a\\\\b}", "\\left(a\\\\b\\right)", "\\left(a&b\\right)", "\\begin{pmatrix}1&2\\\\3&4", "\\end{x} y", "\\begin{pmatrix}a\\end{bmatrix}", "\\begin{tikzpicture}a\\end{tikzpicture}", "a\\over b\\over c",
+        "\\text{a", "\\text{$x}", "\\text{$\\right$}", "\\operatorname x", "\\big x", "\\substack{a", "\\hat", "\\boxed{x"};
+    for (int i = 0; i < K_COUNT(wrong); i++) {
+        if (doubted(wrong[i]) != 2) printf("not told: %s\n", wrong[i]);
+        CHECK(doubted(wrong[i]) == 2);
+    }
+    static const char *const right[] = {"f'^2", "f''_i", "x_i'", "{}_a^b X", "x^\\prime", "\\sum\\limits_{i}^n", "\\left.x\\right|", "\\left\\|x\\right\\|", "\\left\\lfloor x\\right\\rfloor", "\\left\\uparrow x\\right\\downarrow", "\\left[0,1\\right)",
+        "{a\\over b}+{c\\over d}", "{{a\\over b}\\over c}", "\\begin{align*}a&=b\\end{align*}", "a&=b\\\\&=c", "\\begin{gathered}[t]a\\end{gathered}", "\\begin{equation}\\begin{split}a&=b\\end{split}\\end{equation}", "10^\\text{th}", "50\\%", "50%",
+        "\\text{100\\% of $x_{1}$, and so}", "\\ket{\\psi}\\bra{\\phi}", "\\norm{x}=\\abs{y}", "\\textcolor[rgb]{1,0,0}{x}", "\\begin{pmatrix}a\\\\\\end{pmatrix}", "\\begin{cases}a\\\\b\\end{cases}", "\\not\\in\\not A"};
+    for (int i = 0; i < K_COUNT(right); i++) {
+        if (doubted(right[i])) printf("told without a reason: %s\n", right[i]);
+        CHECK(!doubted(right[i]));
+    }
+    /* what is beyond what is laid out: 32 columns, 200 rows, 12 parts, 48 levels, 6000 pieces */
+    static const struct { const char *start, *each, *end; int most; } limits[] = {{"\\begin{matrix}a", "&a", "\\end{matrix}", 31}, {"\\begin{matrix}a", "\\\\a", "\\end{matrix}", 199}, {"\\left(a", "\\middle|a", "\\right)", 11}, {"", "xy", "", 2900}};
+    for (int i = 0; i < K_COUNT(limits); i++)
+        for (int more = 0; more < 2; more++) {
+            KBuf b = {0};
+            k_buf_str(&b, limits[i].start);
+            for (int k = 0; k < limits[i].most * (1 + more * (i == 3)) + more; k++) k_buf_str(&b, limits[i].each);
+            k_buf_str(&b, limits[i].end);
+            CHECK(doubted(k_buf_cstr(&b)) == 2 * more);
+            k_buf_free(&b);
+        }
+    KBuf deep = {0};
+    for (int k = 0; k < 60; k++) k_buf_str(&deep, "{");
+    k_buf_str(&deep, "x");
+    for (int k = 0; k < 60; k++) k_buf_str(&deep, "}");
+    CHECK(doubted(k_buf_cstr(&deep)) == 2);
+    k_buf_free(&deep);
+    /* every symbol has its sign in some font of Windows */
+    for (int i = 0; i < K_COUNT(symbols); i++) {
+        char s[40];
+        snprintf(s, sizeof(s), "\\%s", symbols[i].name);
+        if (doubted(s) || size_of(s, 0).n < 1) printf("no sign: %s\n", s);
+        CHECK(!doubted(s) && size_of(s, 0).n >= 1 && k_tex_symbol(symbols[i].name) == &symbols[i]); /* and is there once */
     }
 }
 
@@ -202,6 +252,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     reading();
+    doubts();
     layouts();
     finding();
     broken(argc > 1 ? atoi(argv[1]) : 20000);

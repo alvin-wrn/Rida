@@ -32,6 +32,8 @@ typedef struct Md {
     int norder;
     Slug *slugs[256];
     int budget;                /* of nested things, for hostile files */
+    const char *unknown[12];   /* what was not understood in the formulas */
+    int nunknown, doubts;
 } Md;
 
 void md_convert(FlowInput *in, KBuf *html);
@@ -50,6 +52,7 @@ int md_tag(const char *s, int n);
 /* math.c */
 /* A formula at `i`: returns the index past it, 0 if there is none. */
 int md_find_math(const char *s, int n, int i, const char **a, const char **b, int *display);
-void md_math(KBuf *o, const char *tex, size_t n, int display);
+void md_math(Md *m, KBuf *o, const char *tex, size_t n, int display);
+void md_doubts(const Md *m, KBuf *o); /* at the end: what the marks beside formulas mean */
 
 #endif

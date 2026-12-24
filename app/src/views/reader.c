@@ -461,7 +461,8 @@ static void scroll_step(void) {
     }
     widest = 0;
     for (int i = reader_row_at(rd.scroll); i <= reader_last_row(); i++) widest = K_MAX(widest, rd.rows[i].w);
-    rd.scroll_x = K_CLAMP(rd.scroll_x, 0, K_MAX(widest + 24 - rd.view.w, 0));
+    if (widest > rd.view.w) widest += 24; /* and its margins; text that fills the window has its own */
+    rd.scroll_x = K_CLAMP(rd.scroll_x, 0, K_MAX(widest - rd.view.w, 0));
 }
 
 static void wheel(void) {
@@ -491,7 +492,7 @@ static void wheel(void) {
 static void pan(R r) {
     static float pages_due;
     float dx, dy;
-    int wide = widest + 24 > rd.view.w + 1;
+    int wide = widest > rd.view.w + 1;
     for (int i = 0; i < READER_HOLES && ui.middle_pressed; i++)
         if (r_has(reader_overlay_hole(i), ui.mx, ui.my)) return;
     if (!ui_pan(ui_id("reader.pan", 0), r, wide, 1, &dx, &dy)) {
@@ -538,7 +539,7 @@ static void bars(R r, R down, R across) {
         }
         if (ui.active == id) place_beside(down);
     }
-    if (across.w > 0) ui_scrollbar(ui_id("reader.across", 0), across, &rd.scroll_x, r.w, widest + 24);
+    if (across.w > 0) ui_scrollbar(ui_id("reader.across", 0), across, &rd.scroll_x, r.w, widest);
 }
 
 static void prefetch(int last, float scale, u32 paper) {
@@ -623,7 +624,7 @@ static void pages(R r) {
     if (rd.find_open) reader_find_draw(r);
     /* the page must not take the presses meant for the scroll bars */
     static const R none = {0, 0, 0, 0};
-    int tall = !rd.paged && rd.total > (double)r.h, wide = widest + 24 > r.w + 1;
+    int tall = !rd.paged && rd.total > (double)r.h, wide = widest > r.w + 1;
     R down = tall ? r_make(r.x + r.w - 18, r.y + 4, 18, r.h - 8 - (wide ? 14 : 0)) : none;
     R across = wide ? r_make(r.x + 4, r.y + r.h - 16, r.w - 26, 14) : none;
     reader_overlay_set(3, down);

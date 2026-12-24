@@ -510,6 +510,17 @@
   "AI_PAGE": "The page",
   "AI_CLEAR": "Remove what agents have marked",
   "AI_CLEAR_TEXT": "In this document. The conversations where you have written stay, and so do your own notes. It cannot be undone.",
+  "FORMULA_UNKNOWN": "{0} is not known here: check this formula. Click to copy its LaTeX",
+  "FORMULA_BROKEN": "This formula is not complete or not valid: its LaTeX is shown. Click to copy it",
   "ABOUT": "About",
-  "ABOUT_TEXT": "Rīdā {0}. Free software under the MIT licence."
+  "ABOUT_TEXT": "Rīdā {0}. Free software under the MIT licence.",
+  "ABOUT_WHAT": "A light document reader for Windows, written in C without dependencies: EPUB, PDF, DjVu, Word, Markdown and HTML, alone or in the company of your own AI agent.",
+  "ABOUT_PRIVATE": "Without accounts or advertising, and nothing about you is sent.",
+  "ABOUT_CODE": "Source code",
+  "ABOUT_CODE_HINT": "All of it is public, on GitHub, with the guides to make add-ons.",
+  "ABOUT_ISSUES": "Report a problem or suggest something",
+  "ABOUT_ISSUES_HINT": "It opens the page for it on GitHub.",
+  "ABOUT_SUPPORT": "Support the project",
+  "ABOUT_SUPPORT_HINT": "Rīdā is free, and nothing in it is kept for those who pay. If you find it useful, you can support its development on Patreon.",
+  "ABOUT_PATREON": "Support on Patreon"
 }}

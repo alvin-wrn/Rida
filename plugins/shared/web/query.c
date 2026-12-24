@@ -44,6 +44,7 @@ typedef struct Walk {
     KBuf buf;
     int stop, depth, joined; /* joined: more of the line follows after the equation we are in */
     float y0, y1;
+    const WebNode *math; /* the last equation given as LaTeX; it may be in several pieces */
     /* a link being gathered along a line */
     const WebNode *open;
     float r[4];
@@ -120,6 +121,28 @@ static void out_of_line(Walk *w, const Frame *f, const Box *b, float x, float y,
     }
 }
 
+/* An equation as its LaTeX, over all that it takes of this line. 0 if it has none. */
+static int equation(Walk *w, const Frame *f, const Inline *in, const Line *ln, int i, int last, float x, float y) {
+    const WebNode *n = in->frags[i].box->node;
+    const char *src = w->math == n ? "" : web_math_source(n), *display;
+    if (!src) return 0;
+    if (w->math == n) return 1;
+    w->math = n;
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    for (int k = i; k < ln->f1; k++) {
+        const Frag *g = &in->frags[k];
+        if (g->type != FRAG_OBJECT || g->box->type != BOX_MATH || g->box->node != n) continue;
+        x0 = K_MIN(x0, g->x), y0 = K_MIN(y0, g->y), x1 = K_MAX(x1, g->x + g->w), y1 = K_MAX(y1, g->y + g->h);
+        i = k;
+    }
+    KBuf b = {0};
+    const char *mark = (display = web_attr(n, "display")) && !strcmp(display, "block") ? "$$" : "$";
+    k_buf_fmt(&b, "%s%s%s", mark, src, mark);
+    emit(w, f, (char *)b.data, b.len, x + x0, y + y0, x1 - x0, y1 - y0, i == last && !w->joined);
+    k_buf_free(&b);
+    return 1;
+}
+
 static void lines(Walk *w, const Frame *f, const Box *b, float x, float y) {
     const Inline *in = b->inl;
     out_of_line(w, f, b, x, y, 0);
@@ -134,7 +157,7 @@ static void lines(Walk *w, const Frame *f, const Box *b, float x, float y) {
             if (g->type == FRAG_BOX || s->visibility != VIS_VISIBLE) continue;
             if (g->type == FRAG_OBJECT) {
                 if (w->link && g->box->type == BOX_REPLACED) add_link(w, f, g->box->link, x + g->x, y + g->y, g->w, g->h);
-                else {
+                else if (!w->text || g->box->type != BOX_MATH || !equation(w, f, in, ln, i, last, x, y)) {
                     int more = g->box->type == BOX_MATH && i != last;
                     w->joined += more;
                     walk(w, f, g->box, x + g->box->x, y + g->box->y);

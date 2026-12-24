@@ -2,6 +2,7 @@
 #include "addons/extensions.h"
 #include "addons/place.h"
 #include "addons/updates.h"
+#include "app_links.h"
 #include "app_version.h"
 #include "core/i18n.h"
 #include "core/settings.h"
@@ -202,12 +203,43 @@ float settings_place(R r, float y) {
     return y + 52;
 }
 
+/* A page outside, that opens in the browser. */
+static float about_link(R r, float y, const char *icon, const char *title, const char *hint, const char *url) {
+    float h, th = ui_text_measure(r.w - 100, hint, FONT_SMALL, 0);
+    R c = r_make(r.x, y, r.w, 44 + th), in = r_inset(c, 16, 10);
+    if (ui_click(ui_id(url, 0), c, &h)) open_external(url);
+    ui_fill(c, ui_mix(theme.surface, theme.raised, h), 13);
+    ui_icon(r_left(&in, 28), icon, 21, theme.accent);
+    r_left(&in, 10);
+    ui_icon(r_right(&in, 24), ICON_FORWARD, 18, ui_mix(theme.muted, theme.text, h));
+    ui_text(r_top(&in, 22), title, FONT_STRONG, theme.text, UI_LEFT);
+    ui_text_wrap(in, hint, FONT_SMALL, theme.muted, 0);
+    return y + c.h + 6;
+}
+
 static float about(R r, float y) {
     char s[200];
+    R head = r_make(r.x, y, r.w, 0);
     ui_logo(r_make(r.x, y, 72, 72), theme.accent);
-    y += 92;
-    y += ui_text_wrap(r_make(r.x, y, r.w, 0), tr_fill(s, sizeof(s), T(ABOUT_TEXT), APP_VERSION, NULL), FONT_BODY, theme.text, 0);
-    return settings_program(r, y + 30);
+    r_left(&head, 92);
+    head.y += 2;
+    head.y += ui_text_wrap(head, T(ABOUT_WHAT), FONT_BODY, theme.text, 0) + 6;
+    head.y += ui_text_wrap(head, T(ABOUT_PRIVATE), FONT_BODY, theme.muted, 0) + 6;
+    head.y += ui_text_wrap(head, tr_fill(s, sizeof(s), T(ABOUT_TEXT), APP_VERSION, NULL), FONT_SMALL, theme.muted, 0);
+    y = K_MAX(head.y, y + 72) + 24;
+    y = about_link(r, y, ICON_CODE, T(ABOUT_CODE), T(ABOUT_CODE_HINT), LINK_HOME);
+    y = about_link(r, y, ICON_TALK, T(ABOUT_ISSUES), T(ABOUT_ISSUES_HINT), LINK_ISSUES);
+
+    float bw = ui_button_width(T(ABOUT_PATREON)), th = ui_text_measure(r.w - 80 - bw, T(ABOUT_SUPPORT_HINT), FONT_SMALL, 0);
+    R c = r_make(r.x, y, r.w, 46 + th), in = r_inset(c, 16, 11);
+    ui_fill(c, theme.accent_soft, 13);
+    ui_icon(r_left(&in, 28), ICON_HEART, 21, theme.accent);
+    r_left(&in, 10);
+    if (ui_button(ui_id("about.support", 0), r_center(r_right(&in, bw), bw, 36), T(ABOUT_PATREON), BTN_PRIMARY, 1)) open_external(LINK_SUPPORT);
+    ui_text(r_top(&in, 22), T(ABOUT_SUPPORT), FONT_STRONG, theme.text, UI_LEFT);
+    in.w -= 10;
+    ui_text_wrap(in, T(ABOUT_SUPPORT_HINT), FONT_SMALL, theme.muted, 0);
+    return settings_program(r, y + c.h + 30);
 }
 
 void settings_show_program(void) { tab = TAB_ABOUT, scroll.y = scroll.target = 0; }

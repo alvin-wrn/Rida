@@ -113,7 +113,8 @@ do. What takes long, such as the text of many pages (`ai/share_text.c`) or a pic
 Conversations are in `ai/talk.c`, a file for each document in `companion/`, and are
 drawn by `views/reader_talk.c` (on the page) and `views/reader_talks.c` (side panel).
 `views/markdown.c` measures and draws what is said, and the pages of the add-ons. Its
-formulas are made in `formula/`: the kit reads LaTeX (`kit/tex.h`), which never fails, and
+formulas are made in `formula/`: the kit reads LaTeX (`kit/tex.h`), which never fails but tells what
+it is not sure of (`TexDoubt`: a formula that is broken is shown as it was written), and
 `layout.c` places every sign with the measures that Cambria Math brings for it, and what comes out is a list of
 glyphs and bars, kept while it is on the screen.
 The Markdown plugin reads formulas with the same code, and writes them as MathML.

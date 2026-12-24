@@ -3,6 +3,7 @@
 #include "ai/talk.h"
 #include "ai/tell.h"
 #include "core/settings.h"
+#include "kit/tex.h"
 #include "platform/speech.h"
 #include "views/reader_layers.h"
 #include "views/reader_state.h"
@@ -178,6 +179,18 @@ static int aloud(Share *s, const char *what) {
     return 1;
 }
 
+static void doubtful(void *user, const char *tex, size_t n, const TexDoubt *t) {
+    KBuf *b = user;
+    char problem[200], *f = k_strndup(tex, n);
+    if (t->broken) snprintf(problem, sizeof(problem), "It is not complete, or not valid LaTeX%s%s. The person sees its source instead of the formula.", t->what[0] ? ", near " : "", t->what);
+    else snprintf(problem, sizeof(problem), "%s is not known here. The person sees it as you wrote it, with a warning.", t->what);
+    k_buf_str(b, b->data[b->len - 1] == '[' ? "{" : ", {");
+    cut(b, "formula", f, QUOTED);
+    text(b, "problem", problem);
+    k_buf_byte(b, '}');
+    k_free(f);
+}
+
 static void done(Share *s, const Talk *t, int spoken) {
     KBuf *b = &s->text;
     int page = t->page_a;
@@ -193,6 +206,12 @@ static void done(Share *s, const Talk *t, int spoken) {
     else nothing(b, "times_in_page");
     if (!strcmp(s->tool, "reply")) cut(b, "source", s->found.text, QUOTED);
     yes(b, "read_aloud", spoken);
+    if (strcmp(s->tool, "remove")) { /* so that it can be put right before anybody studies with it */
+        key(b, "formulas_to_correct");
+        k_buf_byte(b, '[');
+        markdown_doubts(k_json_str(s->args, "text", ""), doubtful, b);
+        k_buf_byte(b, ']');
+    }
     k_buf_byte(b, '}');
 }
 

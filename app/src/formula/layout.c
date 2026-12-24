@@ -118,6 +118,13 @@ static const KFont *find(const Out *o, u32 cp, u32 plain, int *g) {
     if (plain && (*g = k_font_glyph(o->font, plain)) > 0) return o->font;
     const KFont *f = k_sysfont_for_char(plain ? plain : cp, 400, 0);
     *g = f ? k_font_glyph(f, plain ? plain : cp) : 0;
+    if (*g <= 0 && !o->f->doubt.broken) { /* a box instead of the sign says nothing */
+        KBuf b = {0};
+        k_buf_utf8(&b, plain ? plain : cp);
+        k_strlcpy(o->f->doubt.what, k_buf_cstr(&b), sizeof(o->f->doubt.what));
+        k_buf_free(&b);
+        o->f->doubt.broken = 1;
+    }
     return f ? f : o->font;
 }
 
@@ -568,7 +575,7 @@ Formula *formula_make(const char *tex, size_t n, float size, int display) {
     Formula *f = k_alloc(sizeof(*f));
     memset(f, 0, sizeof(*f));
     Out o = {f, face(), size};
-    const TexNode *t = k_tex_read(&arena, tex, n, &f->unknown);
+    const TexNode *t = k_tex_read(&arena, tex, n, &f->doubt);
     if (o.font) {
         Box b = layout(&o, t, display ? ST_DISPLAY : ST_TEXT);
         f->w = K_MAX(b.w, 0), f->asc = b.asc, f->desc = b.desc;

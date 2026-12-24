@@ -199,6 +199,7 @@ int window_pumped(int reset) {
 
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     static wchar_t high;
+    static int exposed;
     pumped |= m == WM_ENABLE || m == WM_TIMER || m == WM_NCHITTEST || m == WM_PAINT;
     switch (m) {
     case WM_NCCALCSIZE:
@@ -228,6 +229,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         if (wp != SIZE_MINIMIZED && gfx_name()[0]) {
             resized();
             paint(); /* right away: the resize loop does not wait for WM_PAINT */
+            exposed = 1;
+            InvalidateRect(h, NULL, FALSE);
         }
         return 0;
     case WM_POWERBROADCAST:
@@ -248,6 +251,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         PAINTSTRUCT ps;
         BeginPaint(h, &ps);
         EndPaint(h, &ps);
+        /* what was drawn while Windows was changing the size may have been lost */
+        if (exposed) exposed = 0, gfx_invalidate();
         paint();
         return 0;
     }

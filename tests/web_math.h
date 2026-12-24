@@ -5,8 +5,26 @@
 
 static float middle(Text t) { return t.y + t.h / 2; }
 
+static void equation_text(const char *html, const char *wanted) {
+    PAGE(html);
+    Text t;
+    memset(&t, 0, sizeof(t));
+    web_doc_text(p.doc, on_text, &t);
+    CHECK(!strcmp(k_buf_cstr(&t.all), wanted));
+    if (strcmp(k_buf_cstr(&t.all), wanted)) printf("  gives %s\n", k_buf_cstr(&t.all));
+    k_buf_free(&t.all);
+    DONE;
+}
+
 static void equations(void) {
-    { /* a fraction: one over the other, centred, with a bar between */
+    /* a half is not 12: its LaTeX is given, when it is known and the letters are not enough */
+    equation_text("<p>a <math alttext='\\frac{1}{2}'><mfrac><mn>1</mn><mn>2</mn></mfrac></math>, b</p>", "a $\\frac{1}{2}$, b|");
+    equation_text("<math display='block' alttext='x^2'><msup><mi>x</mi><mn>2</mn></msup></math><p>b</p>", "$$x^2$$|b|");
+    equation_text("<p><math alttext='\\alpha'><mi>&#945;</mi></math></p>", "\xCE\xB1|");
+    equation_text("<p><math alttext='one half'><mfrac><mn>1</mn><mn>2</mn></mfrac></math></p>", "12|");
+    equation_text("<p><math><mfrac><mn>1</mn><mn>2</mn></mfrac></math></p>", "12|");
+    /* broken in several lines it is said once */
+    equation_text("<p style='width:60px'><math alttext='a^2+b+c+d=e'><msup><mi>a</mi><mn>2</mn></msup><mo>+</mo><mi>b</mi><mo>+</mo><mi>c</mi><mo>+</mo><mi>d</mi><mo>=</mo><mi>e</mi></math> z</p>", "$a^2+b+c+d=e$|z|");    { /* a fraction: one over the other, centred, with a bar between */
         PAGE(BLOCK("<mfrac><mi>num</mi><mi>d</mi></mfrac>"));
         Text a = word(&p, "num"), b = word(&p, "d");
         CHECK(a.found && b.found && middle(b) > middle(a) + 15 && fabsf(a.x + a.w / 2 - b.x - b.w / 2) < 1 && fabsf(a.x + a.w / 2 - 200) < 1);

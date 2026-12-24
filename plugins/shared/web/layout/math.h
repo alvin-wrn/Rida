@@ -43,15 +43,25 @@ typedef struct MathBox {
     const char *size[5]; /* width, height, depth, lspace, voffset as written */
     int span, rows, col; /* of a cell */
     MathPiece *v;
-    int n;
+    int n, cap;
 } MathBox;
+
+/* Letters of the same size look the same: a style is large, and an equation has many boxes. */
+typedef struct MathLook {
+    const Style *from;
+    int level, orient, look; /* LOOK_* or a mathvariant */
+    Style *style, *inside;   /* of the box, and of the text in it */
+} MathLook;
 
 typedef struct MathBuild {
     WebDoc *d;
+    MathLook *looks;   /* MATH_LOOKS of them, empty at first */
     int orient;
     void *user;
     void (*fill)(void *user, Box *block, WebNode *n); /* what a token holds */
 } MathBuild;
+
+#define MATH_LOOKS 256
 
 /* The boxes for a <math>, cut where lines may end. Returns how many. */
 int web_math_tree(const MathBuild *b, WebNode *math, Box **out, int cap);

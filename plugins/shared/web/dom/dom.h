@@ -61,6 +61,9 @@ WebNode *web_skip_node(const WebNode *n, const WebNode *root); /* same, without 
 WebNode *web_find_tag(WebNode *root, WebTag tag);
 /* Concatenated text of a subtree, white space collapsed. */
 char *web_node_text(const WebNode *n);
+/* The LaTeX of a <math> that would lose its meaning as a row of letters: a half is
+ * not 12. NULL if it says none, or if the letters are enough. */
+const char *web_math_source(const WebNode *math);
 
 /* Code point(s) for an entity name without '&' and ';', or 0. */
 u32 web_entity(const char *name, size_t n);

@@ -55,6 +55,9 @@ float markdown_draw(R r, const char *text, const char *base_url);
 enum { MD_CHAT = 1, MD_PLAIN = 2 };
 float markdown_say(R r, const char *text, int how, u32 id);
 float markdown_measure(float width, const char *text, int how);
+struct TexDoubt;
+/* The formulas in it that are not shown for certain (kit/tex.h). How many. */
+int markdown_doubts(const char *s, void (*fn)(void *user, const char *tex, size_t n, const struct TexDoubt *t), void *user);
 char *markdown_flat(const char *text); /* without its marks; free with k_free */
 
 #endif

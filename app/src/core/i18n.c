@@ -3,6 +3,9 @@
 #include "core/log.h"
 #include "kit/io.h"
 
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
 static const char *const keys[STR_COUNT] = {
 #define X(id, en) #id,
     STRINGS(X)
@@ -14,6 +17,14 @@ static char *spelled[STR_COUNT];
 static KArena arena; /* never emptied: widgets may hold a string until the end of the frame */
 static char language[32];
 static int missing;
+
+/* Windows is told too: that is where add-ons can read it. It wants "es" with two ends. */
+static void tell_windows(const char *id) {
+    wchar_t w[34] = {0};
+    ULONG n = 0;
+    for (int i = 0; id[i] && i < 32; i++) w[i] = (wchar_t)id[i];
+    SetProcessPreferredUILanguages(MUI_LANGUAGE_NAME, w, &n);
+}
 
 /* A language made for an older version lacks some texts. Until it is updated
  * the name of the text is shown: "TEXT_SIZE" as "Text size". */
@@ -39,6 +50,7 @@ int i18n_load_text(const char *id, const char *text, size_t n) {
     }
     if (missing) app_log("language %s lacks %d texts", id, missing);
     k_strlcpy(language, id, sizeof(language));
+    tell_windows(id);
     return 1;
 }
 

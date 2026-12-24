@@ -511,5 +511,16 @@
   "AI_PAGE": "La página",
   "AI_CLEAR": "Quitar lo que han marcado los agentes",
   "AI_CLEAR_TEXT": "En este documento. Se quedan las conversaciones en las que has escrito, y tus propias notas. No se puede deshacer.",
-  "STATS_MONTH": "Últimos 30 días"
+  "STATS_MONTH": "Últimos 30 días",
+  "FORMULA_UNKNOWN": "Aquí no se conoce {0}: comprueba esta fórmula. Haz clic para copiar su LaTeX",
+  "FORMULA_BROKEN": "Esta fórmula no está completa o no es válida: se muestra su LaTeX. Haz clic para copiarlo",
+  "ABOUT_WHAT": "Un lector de documentos ligero para Windows, escrito en C y sin dependencias: EPUB, PDF, DjVu, Word, Markdown y HTML, a solas o en compañía de tu propio agente de IA.",
+  "ABOUT_PRIVATE": "Sin cuentas ni publicidad, y no se envía nada sobre ti.",
+  "ABOUT_CODE": "Código fuente",
+  "ABOUT_CODE_HINT": "Todo es público, en GitHub, con las guías para crear complementos.",
+  "ABOUT_ISSUES": "Avisar de un problema o proponer algo",
+  "ABOUT_ISSUES_HINT": "Abre la página para ello en GitHub.",
+  "ABOUT_SUPPORT": "Apoyar el proyecto",
+  "ABOUT_SUPPORT_HINT": "Rīdā es gratis y no reserva nada para quien paga. Si te resulta útil, puedes apoyar su desarrollo en Patreon.",
+  "ABOUT_PATREON": "Apoyar en Patreon"
 }}

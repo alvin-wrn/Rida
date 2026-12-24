@@ -5,6 +5,9 @@
 #include "kit/font.h"
 #include "kit/tex.h"
 
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
 typedef struct Around { float before, after; int movable; } Around; /* of a large operator: its spaces, and whether its limits may go beside it */
 
 static void write_node(KBuf *o, const TexNode *n, const Around *op);
@@ -303,13 +306,63 @@ static void write_node(KBuf *o, const TexNode *n, const Around *op) {
     }
 }
 
-void md_math(KBuf *o, const char *s, size_t n, int display) {
+/* A discreet mark that leads to the explanation at the end of the document. */
+#define MARK "<a class=\"doubt\" href=\"#formulas\"><svg viewBox=\"0 0 24 24\"><path d=\"M12 4.5l8.500 15h-17zM12 10v4.500M12 17h.1\"/></svg></a>"
+
+static void remember(Md *m, const char *what) {
+    m->doubts++;
+    if (!*what) return;
+    for (int i = 0; i < m->nunknown; i++)
+        if (!strcmp(m->unknown[i], what)) return;
+    if (m->nunknown < K_COUNT(m->unknown)) m->unknown[m->nunknown++] = k_arena_strdup(m->a, what);
+}
+
+/* What is not certain is not drawn as if it were: a broken formula is shown as it
+ * was written, and one with something unknown has a mark. */
+void md_math(Md *m, KBuf *o, const char *s, size_t n, int display) {
     KArena a = {0};
-    int unknown;
-    k_buf_str(o, display ? "<math display=\"block\">" : "<math>");
-    write_part(o, k_tex_read(&a, s, n, &unknown), NULL);
-    k_buf_str(o, "</math>");
+    TexDoubt doubt;
+    while (n && (*s == ' ' || *s == '\n')) s++, n--;
+    while (n && (s[n - 1] == ' ' || s[n - 1] == '\n')) n--;
+    const TexNode *t = k_tex_read(&a, s, n, &doubt);
+    if (doubt.broken) {
+        k_buf_str(o, display ? "<pre><code>" : "<code>$");
+        flow_escape(o, s, n);
+        k_buf_str(o, display ? "</code></pre>" : "$</code>");
+    } else {
+        k_buf_str(o, display ? "<math display=\"block\" alttext=\"" : "<math alttext=\"");
+        for (size_t i = 0; i < n; i++) flow_escape(o, s[i] == '\n' ? " " : s + i, 1);
+        k_buf_str(o, "\">");
+        write_part(o, t, NULL);
+        k_buf_str(o, "</math>");
+    }
+    if (doubt.broken || doubt.unknown) {
+        remember(m, doubt.broken ? "" : doubt.what);
+        k_buf_str(o, display ? "<p class=\"doubt\">" MARK "</p>" : MARK);
+    }
     k_arena_free(&a);
+}
+
+/* Rida tells Windows its language; an older one does not, and then it is that of Windows. */
+static int spanish(void) {
+    wchar_t w[256];
+    ULONG n = 0, size = K_COUNT(w);
+    if (GetProcessPreferredUILanguages(MUI_LANGUAGE_NAME, &n, w, &size) && n) return w[0] == 'e' && w[1] == 's';
+    return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+}
+
+void md_doubts(const Md *m, KBuf *o) {
+    int es = spanish();
+    if (!m->doubts) return;
+    k_buf_str(o, "<p id=\"formulas\" class=\"notes\">" MARK " ");
+    k_buf_str(o, es ? "Las f\xC3\xB3rmulas con esta marca muestran una parte, o todo, tal como est\xC3\xA1 escrito: su LaTeX est\xC3\xA1 incompleto o usa algo que R\xC4\xAB" "d\xC4\x81 no conoce. Compru\xC3\xA9" "balas."
+                    : "The formulas with this mark show a part, or all, as it was written: their LaTeX is not complete, or it uses something that R\xC4\xAB" "d\xC4\x81 does not know. Check them.");
+    for (int i = 0; i < m->nunknown; i++) {
+        k_buf_str(o, i ? ", <code>" : " <code>");
+        flow_escape(o, m->unknown[i], strlen(m->unknown[i]));
+        k_buf_str(o, "</code>");
+    }
+    k_buf_str(o, "</p>\n");
 }
 
 /* ---- where they are ---- */

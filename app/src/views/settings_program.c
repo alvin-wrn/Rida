@@ -18,8 +18,8 @@ float settings_program(R r, float y) {
     case PROGRAM_CLOSED: text = tr_fill(s, sizeof(s), T(PROGRAM_FOUND_TEXT), v, NULL), hint = T(PROGRAM_CLOSED_HINT), label = T(PROGRAM_BY_HAND), fn = program_news; break;
     case PROGRAM_READY: text = tr_fill(s, sizeof(s), T(PROGRAM_READY_TEXT), v, NULL), hint = T(PROGRAM_READY_HINT), label = T(PROGRAM_RESTART), fn = program_restart, news = 1; break;
     case PROGRAM_NO_ANSWER: text = T(PROGRAM_NO_ANSWER_TEXT), label = T(RETRY), fn = program_look, style = BTN_NORMAL; break;
-    case PROGRAM_LATEST: text = T(PROGRAM_LATEST_TEXT), label = T(PROGRAM_LOOK_NOW), fn = program_look, style = BTN_NORMAL; break;
-    default: text = tr_fill(s, sizeof(s), T(PROGRAM_PRESENT), APP_VERSION, NULL), hint = "", label = T(PROGRAM_LOOK_NOW), fn = program_look, style = BTN_NORMAL;
+    case PROGRAM_LATEST: text = T(PROGRAM_LATEST_TEXT), label = T(PROGRAM_LOOK_NOW), fn = program_look, news = 1, style = BTN_NORMAL; break;
+    default: text = tr_fill(s, sizeof(s), T(PROGRAM_PRESENT), APP_VERSION, NULL), hint = "", label = T(PROGRAM_LOOK_NOW), fn = program_look, news = 1, style = BTN_NORMAL;
     }
     y = settings_heading(r, y, T(UPDATES), NULL);
     float bw = label ? ui_button_width(label) : 40, nw = news ? ui_button_width(T(PROGRAM_NEWS)) + 6 : 0, tw = r.w - 32 - 38 - bw - nw - 10;

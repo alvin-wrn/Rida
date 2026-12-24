@@ -25,6 +25,7 @@ static void is(const char *md, const char *wanted) {
     KArena a = {0};
     FlowInput in;
     char *r = convert(md, strlen(md), &a, &in);
+    for (char *t; (t = strstr(r, " alttext=\"")) != NULL;) memmove(t, strchr(t + 10, '"') + 1, strlen(strchr(t + 10, '"') + 1) + 1);
     size_t n = strlen(r);
     while (n && r[n - 1] == '\n') r[--n] = 0;
     checks++;
@@ -88,7 +89,16 @@ static void lists(void) {
     is("in 1986. No\n1986. list", "<p>in 1986. No\n1986. list</p>");
 }
 
-#define M(in) "<p><math><mrow>" in "</mrow></math></p>"
+static void has(const char *md, const char *one, const char *other) {
+    KArena a = {0};
+    FlowInput in;
+    char *s = convert(md, strlen(md), &a, &in);
+    checks++;
+    if (!strstr(s, one) || !strstr(s, other)) bad++, printf("%s\n  gives %s\n", md, s);
+    k_free(s);
+    k_arena_free(&a);
+}
+#define M(in)"<p><math><mrow>" in "</mrow></math></p>"
 static void formulas(void) {
     is("$x_1$", M("<msub><mi>x</mi><mrow><mn>1</mn></mrow></msub>"));
     is("$3.14+a$", M("<mn>3.14</mn><mo>+</mo><mi>a</mi>"));
@@ -98,7 +108,11 @@ static void formulas(void) {
     is("$3{,}1$", M("<mn>3</mn><mo stretchy=\"false\" lspace=\"0em\" rspace=\"0em\">,</mo><mn>1</mn>"));
     is("$f'$", M("<mrow><mi>f</mi><mo lspace=\"0em\" rspace=\"0em\">\xE2\x80\xB2</mo></mrow>"));
     is("$\\mathbf{v}$ $\\text{a b}$", "<p><math><mrow><mrow><mi mathvariant=\"bold\">v</mi></mrow></mrow></math> <math><mrow><mrow><mtext>a\xC2\xA0" "b</mtext></mrow></mrow></math></p>");
-    is("$\\foo$", M("<mtext>\\foo</mtext>"));
+    has("$$\na<\\frac{1}{2}\n+b\n$$", "alttext=\"a&lt;\\frac{1}{2} +b\"", "");
+    /* what is not certain is said */
+    has("$\\foo{a}$", "<mtext>\\foo{a}</mtext></mrow></math><a class=\"doubt\" href=\"#formulas\">", "<p id=\"formulas\" class=\"notes\">");
+    has("$x^a^b$", "<p><code>$x^a^b$</code><a class=\"doubt\"", "<p id=\"formulas\"");
+    has("$$\n\\frac{a\n$$", "<pre><code>\\frac{a</code></pre><p class=\"doubt\">", "id=\"formulas\"");
     /* on lines of their own, whatever these start with */
     is("$$\na\n= b\n- c\n$$\nafter", "<math display=\"block\"><mrow><mi>a</mi><mo>=</mo><mi>b</mi><mo>\xE2\x88\x92</mo><mi>c</mi></mrow></math>\n<p>after</p>");
     is("so\n$$x$$", "<p>so</p>\n<math display=\"block\"><mrow><mi>x</mi></mrow></math>");

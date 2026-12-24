@@ -1,4 +1,6 @@
-/* From LaTeX to a tree. Whatever is wrong in the source is put up with. */
+/* From LaTeX to a tree. Nothing written makes it fail, but whatever is wrong in the
+ * source, or left out of the tree, is told in the TexDoubt: a formula that says
+ * something else is worse than one that is not drawn. */
 #include "kit/tex.h"
 
 /* in the tables, what is not said is 0 */
@@ -8,11 +10,16 @@
 
 #define MAX_DEPTH 48
 #define MAX_NODES 6000
+#define MAX_COLUMNS 32 /* what is laid out: app/src/formula/layout.c */
+#define MAX_ROWS 200
+#define MAX_PARTS 12
 
 typedef struct Parser {
     KArena *arena;
     const char *s, *end;
-    int depth, nodes, unknown;
+    int depth, nodes;
+    int half;            /* depth of the row that is the lower part of an \over */
+    TexDoubt *doubt;
     int variant;         /* alphabet: -1 the usual, BOLD_SYMBOL, or that of k_math_letter */
     int fences, tables;  /* open around */
     char name[40];       /* of the last command */
@@ -65,10 +72,29 @@ static int next(Parser *p, u32 *cp) {
 
 static int is(const Parser *p, const char *name) { return !strcmp(p->name, name); }
 
+/* `what` is the culprit; NULL: nothing with a name. */
+static void doubt(Parser *p, int broken, const char *what) {
+    if (what && !p->doubt->what[0]) k_strlcpy(p->doubt->what, what, sizeof(p->doubt->what));
+    if (broken) p->doubt->broken = 1;
+    else p->doubt->unknown++;
+}
+static void doubt_command(Parser *p, int broken) {
+    char s[sizeof(p->name) + 1] = "\\";
+    k_strlcpy(s + 1, p->name, sizeof(s) - 1);
+    doubt(p, broken, s);
+}
+static void doubt_char(Parser *p, u32 cp) {
+    char s[2] = {(char)cp, 0};
+    doubt(p, 1, cp > 32 && cp < 127 ? s : NULL);
+}
+
 /* What is between braces, as it is written. */
 static const char *raw(Parser *p) {
     blanks(p);
-    if (p->s >= p->end || *p->s != '{') return "";
+    if (p->s >= p->end || *p->s != '{') {
+        doubt(p, 1, NULL);
+        return "";
+    }
     const char *a = ++p->s;
     for (int deep = 1; p->s < p->end; p->s++) {
         if (*p->s == '\\' && p->s + 1 < p->end) p->s++;
@@ -77,7 +103,15 @@ static const char *raw(Parser *p) {
     }
     const char *r = k_arena_strndup(p->arena, a, (size_t)(p->s - a));
     if (p->s < p->end) p->s++;
+    else doubt(p, 1, "{");
     return r;
+}
+
+/* [..] of a command that has nothing to show with it. */
+static void skip_option(Parser *p) {
+    blanks(p);
+    const char *z = p->s < p->end && *p->s == '[' ? memchr(p->s, ']', (size_t)(p->end - p->s)) : NULL;
+    if (z) p->s = z + 1;
 }
 
 static float length(const char *s) { /* in em */
@@ -130,14 +164,19 @@ static TexNode *argument(Parser *p) {
         p->s++;
         TexNode *r = row(p, UNTIL_BRACE);
         if (p->s < p->end && *p->s == '}') p->s++;
+        else doubt(p, 1, "{");
         return r;
     }
     const char *at = p->s;
     int kind = next(p, &cp);
     TexNode *r = node(p, N_ROW);
-    if (kind == T_END) return r;
+    if (kind == T_END) {
+        doubt(p, 1, NULL);
+        return r;
+    }
     if ((kind == T_CHAR && (cp == '}' || cp == '&' || cp == '$')) || (kind == T_COMMAND && (is(p, "right") || is(p, "end") || is(p, "\\") || is(p, "middle")))) {
-        p->s = at; /* it belongs to what is around */
+        p->s = at; /* it belongs to what is around, and here there is nothing */
+        doubt(p, 1, NULL);
         return r;
     }
     add(r, atom(p, kind, cp, 0));
@@ -159,6 +198,7 @@ static TexNode *option(Parser *p) {
     p->s++;
     TexNode *r = row(p, UNTIL_BRACKET);
     if (p->s < p->end && *p->s == ']') p->s++;
+    else doubt(p, 1, "[");
     return r;
 }
 
@@ -177,17 +217,27 @@ static TexNode *text(Parser *p, TexClass cls, u32 look) {
     while (*s) {
         if (*s == '$' && p->depth < MAX_DEPTH) {
             const char *z = strchr(s + 1, '$'), *was = p->s, *end = p->end;
-            if (!z) z = s + strlen(s);
+            if (!z) z = s + strlen(s), doubt(p, 1, "$");
             if (b.len) add(r, words(p, k_arena_strndup(p->arena, (char *)b.data, b.len), cls, look));
             b.len = 0;
             p->s = s + 1, p->end = z;
             add(r, row(p, 0));
+            blanks(p);
+            if (p->s < p->end) doubt(p, 1, NULL);
             p->s = was, p->end = end;
             s = *z ? z + 1 : z;
-        } else if (*s == '\\' && s[1] && !letter(s[1])) {
-            k_buf_byte(&b, s[1] == ',' || s[1] == ';' ? ' ' : (u8)s[1]);
+        } else if (*s == '\\' && s[1] && strchr("{}%$#&_ ,;:!", s[1])) {
+            if (s[1] != '!') k_buf_byte(&b, strchr(",;:", s[1]) ? ' ' : (u8)s[1]);
             s += 2;
         } else {
+            if (*s == '\\') { /* in a text there are other commands: this one stays as it is */
+                char name[20] = "\\";
+                int k = 1;
+                do name[k] = s[k], k++;
+                while (k < 19 && letter(s[k - 1]) && letter(s[k]));
+                name[k] = 0;
+                doubt(p, 0, name);
+            }
             if (*s == '~') k_buf_byte(&b, ' ');
             else if (*s != '{' && *s != '}') k_buf_byte(&b, (u8)*s);
             s++;
@@ -198,17 +248,31 @@ static TexNode *text(Parser *p, TexClass cls, u32 look) {
     return r;
 }
 
+/* What can be made as tall as wanted. */
+static int stretches(u32 cp, int cls) {
+    return cls == C_OPEN || cls == C_CLOSE || cp == '|' || cp == '/' || cp == '\\' || cp == 0x2016 || cp == 0x2223 || cp == 0x2225 || (cp >= 0x2191 && cp <= 0x2195 && cp != 0x2192 && cp != 0x2194) ||
+           cp == 0x21D1 || cp == 0x21D3 || cp == 0x21D5;
+}
+
 static u32 delimiter(Parser *p) {
     u32 cp;
     const char *at = p->s;
-    int kind = next(p, &cp);
+    int kind = next(p, &cp), large;
     if (kind == T_COMMAND) {
         const TexSymbol *y = k_tex_symbol(p->name);
-        if (y) return y->cp;
+        if (y && stretches(y->cp, y->cls)) return y->cp;
+        doubt_command(p, 1);
         p->s = at;
         return 0;
     }
-    return cp == '.' ? 0 : cp == '<' ? 0x27E8 : cp == '>' ? 0x27E9 : cp;
+    if (cp == '.') return 0;
+    if (cp == '<' || cp == '>') return cp == '<' ? 0x27E8 : 0x27E9;
+    if (cp == '{' || cp == '}' || cp == '!' || cp == '?' || !stretches(cp, k_tex_class(cp, &large))) {
+        doubt_char(p, cp);
+        p->s = at;
+        return 0;
+    }
+    return cp;
 }
 
 static TexNode *fenced(Parser *p, u32 open, u32 close, TexNode *in) {
@@ -224,13 +288,15 @@ static TexNode *fence(Parser *p) {
     TexNode *n = fenced(p, delimiter(p), 0, NULL);
     u32 bar = 0, cp;
     p->fences++;
-    for (;;) {
+    for (int parts = 1;; parts++) {
+        if (parts > MAX_PARTS) doubt(p, 1, "\\middle");
         TexNode *part = row(p, 0);
         part->cp = bar;
         add(n, part);
         const char *at = p->s;
         if (next(p, &cp) != T_COMMAND || (!is(p, "right") && !is(p, "middle"))) {
             p->s = at; /* it was never closed */
+            doubt(p, 1, "\\left");
             break;
         }
         int middle = is(p, "middle");
@@ -254,12 +320,26 @@ static TexNode *fraction(Parser *p, TexNode *a, TexNode *b, int bare, int style)
 
 /* ---- tables ---- */
 
+/* [2pt], and not the start of what comes: [a,b]. Its length, 0 if it is not one. */
+static int height(const char *s, const char *end) {
+    const char *z = s + 1, *e;
+    if (s >= end || *s != '[') return 0;
+    e = z += strspn(z, " ");
+    e += strspn(e, "+-.0123456789");
+    if (e == z) return 0;
+    e += strspn(e, " ");
+    e += strspn(e, "\\abcdefghijklmnopqrstuvwxyz");
+    return e < end && *e == ']' && letter(e[-1]) ? (int)(e - s) + 1 : 0;
+}
+
 /* Rows and cells until \end or, in a group, its brace. */
 static void cells(Parser *p, TexNode *t, int until, int style) {
     TexNode *r = node(p, N_ROW);
     u32 cp;
+    int rows = 1;
     p->tables++;
     for (int column = 0;; column++) {
+        if (column == MAX_COLUMNS || rows > MAX_ROWS) doubt(p, 1, NULL);
         TexNode *in = row(p, UNTIL_CELL | until), *cell = in;
         if (t->paired && column % 2) { /* the space of a sign that starts it */
             cell = node(p, N_ROW);
@@ -283,12 +363,9 @@ static void cells(Parser *p, TexNode *t, int until, int style) {
             break;
         }
         if (p->s < p->end && *p->s == '*') p->s++;
-        if (p->s < p->end && *p->s == '[') { /* \\[2pt] */
-            const char *z = p->s;
-            while (z < p->end && *z != ']') z++;
-            if (z < p->end && z - p->s < 12) p->s = z + 1;
-        }
+        p->s += height(p->s, p->end);
         r = node(p, N_ROW);
+        rows++;
         column = -1;
         for (;;) { /* lines between rows */
             at = p->s;
@@ -310,48 +387,63 @@ static void cells(Parser *p, TexNode *t, int until, int style) {
 
 static TexNode *only_cell(TexNode *t) { return t->first == t->last && t->first->first == t->first->last && !t->bare && !t->first->rule ? t->first->first : t; }
 
-static void columns(TexNode *t, const char *spec) {
-    int n = 0;
-    for (; *spec && n < (int)sizeof(t->align) - 1; spec++) {
-        if (*spec == '|') t->bars |= 1u << n;
-        else if (*spec == 'l' || *spec == 'c' || *spec == 'r') t->align[n++] = *spec;
-        else if (*spec == '@' || *spec == 'p') {
-            if (*spec == 'p') t->align[n++] = 'l';
-            const char *z = strchr(spec, '}');
-            if (z) spec = z;
+/* {cc|c}, also {*{3}{c}|c}: from the column n. Returns the next one. */
+static int columns(TexNode *t, const char *spec, const char *end, int n) {
+    for (; spec < end && n < (int)sizeof(t->align) - 1; spec++) {
+        const char *a = memchr(spec, '{', (size_t)(end - spec)), *b = a ? memchr(a, '}', (size_t)(end - a)) : NULL;
+        if (*spec == '|') {
+            t->bars |= 1u << n;
+        } else if (*spec == 'l' || *spec == 'c' || *spec == 'r') {
+            t->align[n++] = *spec;
+        } else if (*spec == '*' && b && b + 1 < end && b[1] == '{') {
+            const char *from = b + 2, *z = memchr(from, '}', (size_t)(end - from));
+            int times = (int)k_strtod(a + 1, &a);
+            if (!z) break;
+            for (; times > 0 && n < (int)sizeof(t->align) - 1 && z > from; times--) n = columns(t, from, z, n);
+            spec = z;
+        } else if (strchr("@pmb><!", *spec)) {
+            if (strchr("pmb", *spec)) t->align[n++] = 'l';
+            if (b) spec = b;
         }
     }
+    return n;
 }
 
 static TexNode *environment(Parser *p) {
-    char name[40];
+    char name[40], full[40];
     k_strlcpy(name, raw(p), sizeof(name));
+    memcpy(full, name, sizeof(full));
     size_t n = strlen(name);
-    if (n && name[n - 1] == '*') name[--n] = 0;
+    int star = n && name[n - 1] == '*';
+    if (star) name[--n] = 0;
     TexNode *t = node(p, N_TABLE);
     u32 open = 0, close = 0, cp;
     int style = -1, pairs = 0, single = 0;
     strcpy(t->align, "c");
     if (!strcmp(name, "array") || !strcmp(name, "tabular")) {
-        p->nodes -= option(p) != NULL;
-        columns(t, raw(p));
+        skip_option(p);
+        const char *spec = raw(p);
+        t->align[0] = 0;
+        if (!columns(t, spec, spec + strlen(spec), 0)) strcpy(t->align, "c");
     } else if (!strcmp(name, "cases") || !strcmp(name, "dcases")) {
         open = '{';
         strcpy(t->align, "l");
         style = name[0] == 'd' ? ST_DISPLAY : ST_TEXT;
-    } else if (!strcmp(name, "rcases")) {
+    } else if (!strcmp(name, "rcases") || !strcmp(name, "drcases")) {
         close = '}';
         strcpy(t->align, "l");
+        if (name[0] == 'd') style = ST_DISPLAY;
     } else if (!strcmp(name, "eqnarray")) {
         strcpy(t->align, "rcl");
         style = ST_DISPLAY;
     } else if (strstr(name, "align") || !strcmp(name, "split")) {
         if (strstr(name, "alignat") || strstr(name, "alignedat")) raw(p);
-        else if (!strcmp(name, "aligned")) option(p);
+        else if (!strcmp(name, "aligned")) skip_option(p);
         strcpy(t->align, "rl");
         style = ST_DISPLAY;
         pairs = single = 1;
-    } else if (strstr(name, "gather") || !strcmp(name, "equation") || !strcmp(name, "multline") || !strcmp(name, "displaymath") || !strcmp(name, "math")) {
+    } else if (strstr(name, "gather") || !strcmp(name, "equation") || !strcmp(name, "multline") || !strcmp(name, "multlined") || !strcmp(name, "displaymath") || !strcmp(name, "math")) {
+        if (!strcmp(name, "gathered") || !strcmp(name, "multlined")) skip_option(p);
         style = ST_DISPLAY;
         single = 1;
     } else if (n > 6 && !strcmp(name + n - 6, "matrix") && n == 7) {
@@ -361,7 +453,11 @@ static TexNode *environment(Parser *p) {
         style = ST_SCRIPT;
         t->tight = 1;
     } else if (strcmp(name, "matrix")) {
-        p->unknown++;
+        doubt(p, 1, full);
+    }
+    if (star && strstr(name, "matrix")) { /* pmatrix*[r] */
+        blanks(p);
+        if (p->s + 2 < p->end && p->s[0] == '[' && p->s[2] == ']') t->align[0] = p->s[1], p->s += 3;
     }
     t->paired = (u8)pairs;
     const char *at = p->s;
@@ -370,8 +466,8 @@ static TexNode *environment(Parser *p) {
     cells(p, t, 0, style);
     if (pairs == 2) t->first->rule = 1;
     at = p->s;
-    if (next(p, &cp) == T_COMMAND && is(p, "end")) raw(p);
-    else p->s = at;
+    if (next(p, &cp) != T_COMMAND || !is(p, "end")) p->s = at, doubt(p, 1, "\\begin");
+    else if (strcmp(raw(p), full)) doubt(p, 1, "\\end");
     if (single) t = only_cell(t);
     t->cls = open || close ? C_INNER : C_ORD;
     return open || close ? fenced(p, open, close, t) : t;
@@ -406,7 +502,7 @@ static const char *const upright[] = {"sin", "cos", "tan", "cot", "sec", "csc", 
 static const char *const upright_limits[] = {"lim", "max", "min", "sup", "inf", "det", "gcd", "Pr", "limsup", "liminf", "argmax", "argmin", "mcd", "mcm"};
 
 static const struct { const char *name; signed char variant; } alphabets[] = {
-    {"mathrm", 0}, {"mathnormal", -1}, {"mathbf", 1}, {"mathit", 2}, {"mathcal", 5}, {"mathscr", 5}, {"mathfrak", 7}, {"mathbb", 4}, {"mathsf", 9}, {"mathtt", 13},
+    {"mathrm", 0}, {"mathnormal", -1}, {"mathbf", 1}, {"mathit", 2}, {"mathcal", 5}, {"mathscr", 5}, {"mathfrak", 7}, {"mathbb", 4}, {"mathbbm", 4}, {"mathds", 4}, {"mathsf", 9}, {"mathtt", 13},
     {"boldsymbol", BOLD_SYMBOL}, {"bm", BOLD_SYMBOL}, {"pmb", BOLD_SYMBOL}, {"rm", 0}, {"bf", 1}, {"it", 2}, {"cal", 5}};
 static const struct { const char *name; u16 cp; u8 wide, under; } accents[] = {
     {"hat", 0x302}, {"widehat", 0x302, 1}, {"tilde", 0x303}, {"widetilde", 0x303, 1}, {"bar", 0x304}, {"vec", 0x20D7}, {"dot", 0x307}, {"ddot", 0x308}, {"dddot", 0x20DB}, {"check", 0x30C},
@@ -489,6 +585,10 @@ static TexNode *command(Parser *p, int until) {
         n->limits = 1;
         return n;
     }
+    if (is(p, "bra") || is(p, "ket") || is(p, "abs") || is(p, "norm")) { /* what everybody writes, though it is of other packages */
+        TexNode *in = argument(p);
+        return fenced(p, name[0] == 'b' ? 0x27E8 : name[0] == 'n' ? 0x2016 : '|', name[0] == 'k' ? 0x27E9 : name[0] == 'n' ? 0x2016 : '|', in);
+    }
     if (is(p, "operatorname")) {
         int star = p->s < p->end && *p->s == '*';
         p->s += star;
@@ -536,6 +636,9 @@ static TexNode *command(Parser *p, int until) {
             p->s++;
             cells(p, t, UNTIL_BRACE, -1);
             if (p->s < p->end && *p->s == '}') p->s++;
+            else doubt(p, 1, "{");
+        } else {
+            doubt(p, 1, "\\substack");
         }
         return t->first ? t : NULL;
     }
@@ -571,28 +674,57 @@ static TexNode *command(Parser *p, int until) {
         return space(p, length(raw(p)));
     }
     if (is(p, "textcolor") || is(p, "colorbox")) { /* the colours are those of the theme */
+        skip_option(p);
         raw(p);
         return argument(p);
     }
-    if (is(p, "end") || is(p, "color") || is(p, "label") || is(p, "ref") || is(p, "eqref") || is(p, "vspace")) {
+    if (is(p, "color") || is(p, "label") || is(p, "vspace")) {
+        skip_option(p);
         raw(p);
         return NULL;
     }
     if (is(p, "smash") || is(p, "mathstrut") || is(p, "ensuremath")) return is(p, "mathstrut") ? NULL : argument(p);
-    if (is(p, "nonumber") || is(p, "notag") || is(p, "limits") || is(p, "nolimits") || is(p, "hline") || is(p, "right") || is(p, "middle") || is(p, "\\") || is(p, "cr") ||
+    if (is(p, "end") || is(p, "right") || is(p, "middle") || is(p, "\\") || is(p, "cr") || is(p, "newline") || !name[0]) { /* out of place: two lines would become one */
+        doubt_command(p, 1);
+        return NULL;
+    }
+    if (is(p, "nonumber") || is(p, "notag") || is(p, "limits") || is(p, "nolimits") || is(p, "hline") ||
         is(p, "allowbreak") || is(p, "nobreak") || is(p, "displaylimits") || is(p, "(") || is(p, ")") || is(p, "[") || is(p, "]") || is(p, "-") || is(p, "noindent") || is(p, "centering"))
-        return NULL; /* nothing to show, or out of place */
-    p->unknown++;
-    char *s = k_arena_alloc(p->arena, strlen(name) + 2);
-    s[0] = '\\';
-    strcpy(s + 1, name);
-    return words(p, s, C_ORD, 0);
+        return NULL; /* nothing to show */
+    /* not known: as it was written, with what it is given */
+    doubt_command(p, 0);
+    const char *z = p->s;
+    for (;;) {
+        const char *e = z;
+        while (e < p->end && blank(*e)) e++;
+        if (e >= p->end || (*e != '{' && (*e != '[' || e > z))) break;
+        char open = *e, close = open == '{' ? '}' : ']';
+        int deep = 0;
+        for (; e < p->end; e++) {
+            if (*e == '\\' && e + 1 < p->end) e++;
+            else if (*e == open) deep++;
+            else if (*e == close && !--deep) break;
+        }
+        if (e >= p->end) break; /* it is never closed: whoever reads it next says so */
+        z = e + 1;
+    }
+    KBuf b = {0};
+    k_buf_byte(&b, '\\');
+    k_buf_str(&b, name);
+    k_buf_append(&b, p->s, (size_t)(z - p->s));
+    TexNode *n = words(p, k_arena_strndup(p->arena, (char *)b.data, b.len), C_ORD, 0);
+    k_buf_free(&b);
+    p->s = z;
+    return n;
 }
 
 static TexNode *atom(Parser *p, int kind, u32 cp, int until) {
     TexNode *n = NULL;
     int large;
-    if (p->depth >= MAX_DEPTH || p->nodes >= MAX_NODES) return NULL;
+    if (p->depth >= MAX_DEPTH || p->nodes >= MAX_NODES) {
+        doubt(p, 1, NULL);
+        return NULL;
+    }
     p->depth++;
     if (kind == T_COMMAND) {
         n = command(p, until);
@@ -601,6 +733,7 @@ static TexNode *atom(Parser *p, int kind, u32 cp, int until) {
         n = row(p, UNTIL_BRACE);
         p->variant = was;
         if (p->s < p->end && *p->s == '}') p->s++;
+        else doubt(p, 1, "{");
     } else if (cp == '~') {
         n = space(p, 0.25f);
     } else if (cp != '}' && cp != '$' && cp != '&' && cp != '^' && cp != '_' && cp >= 32) {
@@ -608,6 +741,8 @@ static TexNode *atom(Parser *p, int kind, u32 cp, int until) {
         TexClass cls = k_tex_class(cp, &large);
         if (cp == ',' && after < p->end && *after >= '0' && *after <= '9' && *before >= '0' && *before <= '9') cls = C_ORD;
         n = glyph(p, cp, cls, large);
+    } else {
+        doubt_char(p, cp);
     }
     p->depth--;
     return n;
@@ -623,10 +758,14 @@ static TexNode *with_scripts(Parser *p, TexNode *n) {
         int kind = next(p, &cp);
         if (kind == T_CHAR && (cp == '^' || cp == '_')) {
             TexNode *a = argument(p), **to = cp == '^' ? &above : &below;
-            if (*to) add(*to, a); /* twice: one after another */
+            const TexNode *q = *to ? (*to)->first : NULL;
+            while (q && q->kind == N_GLYPH && q->cp == 0x2032) q = q->next; /* f'^2 is right */
+            if (q || (*to && cp == '_')) doubt_char(p, cp); /* x^a^b: which one? */
+            if (*to) add(*to, a);
             else *to = a;
         } else if (kind == T_CHAR && (cp == '\'' || cp == 0x2019)) {
             if (!above) above = node(p, N_ROW);
+            else if (above->last && (above->last->kind != N_GLYPH || above->last->cp != 0x2032)) doubt_char(p, '\'');
             add(above, glyph(p, 0x2032, C_ORD, 0));
         } else if (kind == T_COMMAND && (is(p, "limits") || is(p, "nolimits"))) {
             limits = p->name[0] == 'l' ? 2 : 0;
@@ -647,6 +786,7 @@ static TexNode *row(Parser *p, int until) {
     TexNode *r = node(p, N_ROW);
     int variant = p->variant;
     if (p->depth >= MAX_DEPTH) { /* the rest is not read */
+        doubt(p, 1, NULL);
         p->s = p->end;
         return r;
     }
@@ -664,10 +804,14 @@ static TexNode *row(Parser *p, int until) {
         }
         if (kind == T_COMMAND && (is(p, "over") || is(p, "choose") || is(p, "atop"))) { /* all that came before, over all that comes */
             TexNode *a = node(p, N_ROW);
+            if (p->half == p->depth) doubt_command(p, 1); /* a \over b \over c */
+            int was = p->half;
+            p->half = p->depth + 1;
             int bare = !is(p, "over"), round = is(p, "choose");
             a->first = r->first, a->last = r->last;
             r->first = r->last = NULL;
             TexNode *n = fraction(p, a, row(p, until), bare, -1);
+            p->half = was;
             add(r, bare && !round ? n->first : n);
             continue;
         }
@@ -680,17 +824,41 @@ static TexNode *row(Parser *p, int until) {
     return r;
 }
 
-TexNode *k_tex_read(KArena *a, const char *s, size_t n, int *unknown) {
-    /* \f, \t, \b and \r that somebody took for those of JSON: \frac, \text, \beta, \right */
+/* A command that starts with f, t, b or r. */
+static int known(const char *name) {
+    static const char *const more[] = {"frac", "fbox", "text", "textrm", "textbf", "textit", "textsf", "texttt", "textnormal", "textcolor", "tfrac", "tbinom", "tag", "begin", "binom", "boxed", "bmod", "bcancel",
+                                       "big", "bigl", "bigr", "bigm", "bigg", "biggl", "biggr", "right", "ref"};
+    if (k_tex_symbol(name) || among(more, K_COUNT(more), name) >= 0 || among(upright, K_COUNT(upright), name) >= 0 || among(styles, K_COUNT(styles), name) >= 0) return 1;
+    for (int i = 0; i < K_COUNT(accents); i++)
+        if (!strcmp(accents[i].name, name)) return 1;
+    for (int i = 0; i < K_COUNT(alphabets); i++)
+        if (!strcmp(alphabets[i].name, name)) return 1;
+    return !strcmp(name, "thinspace") || !strcmp(name, "thickspace");
+}
+
+/* \f, \t, \b and \r that somebody took for those of JSON: \frac, \text, \beta, \right.
+ * A tab may also be just that, before a letter: only what makes a command counts. */
+static char taken(const char *s, const char *end, int first) {
+    char was = *s == '\f' ? 'f' : *s == '\b' ? 'b' : *s == '\t' ? 't' : *s == '\r' ? 'r' : 0, name[24];
+    int n = 1;
+    if (!was) return 0;
+    name[0] = was;
+    for (s++; s < end && letter(*s) && n < 23; s++) name[n++] = *s;
+    name[n] = 0;
+    return n > (first && was == 't' ? 3 : 1) && known(name) ? was : 0; /* at the start of a line it is more likely a tab */
+}
+
+TexNode *k_tex_read(KArena *a, const char *s, size_t n, TexDoubt *found) {
     KBuf b = {0};
+    memset(found, 0, sizeof(*found));
     k_buf_byte(&b, ' '); /* so that there is always something before */
     for (size_t i = 0; i < n; i++) {
-        char c = s[i], was = c == '\f' ? 'f' : c == '\b' ? 'b' : c == '\t' ? 't' : c == '\r' ? 'r' : 0;
-        if (was && i + 1 < n && letter(s[i + 1])) k_buf_byte(&b, '\\'), c = was;
+        char c = s[i], was = taken(s + i, s + n, i && s[i - 1] == '\n');
+        if (was) k_buf_byte(&b, '\\'), c = was;
         k_buf_byte(&b, (u8)c);
     }
     k_buf_byte(&b, 0);
-    Parser p = {a, (char *)b.data, (char *)b.data + b.len - 1, 0, 0, 0, -1, 0, -1, ""};
+    Parser p = {a, (char *)b.data, (char *)b.data + b.len - 1, 0, 0, 0, found, -1, 0, -1, ""};
     TexNode *t = node(&p, N_TABLE);
     strcpy(t->align, "c");
     /* rows without anything around them are taken as well */
@@ -705,7 +873,8 @@ TexNode *k_tex_read(KArena *a, const char *s, size_t n, int *unknown) {
         }
     }
     cells(&p, t, 0, -1);
-    *unknown = p.unknown;
+    blanks(&p);
+    if (p.s < p.end || p.nodes >= MAX_NODES) doubt(&p, 1, NULL); /* something was not read */
     k_buf_free(&b);
     return only_cell(t);
 }

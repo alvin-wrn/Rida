@@ -147,6 +147,7 @@ static int locate(Highlight *h, TextPos *a, TextPos *b) {
     if (h->seen_a != stamp) {
         const PageText *t = h->page_a < rd.n ? pagetext_get(rd.doc, h->page_a) : NULL;
         if (t) {
+            if (h->page_a == h->page_b && pagetext_follow(t, h->text, &h->a, &h->b)) h->seen_b = 0, books_changed();
             TextPos p = pagetext_at(t, h->a, 0);
             h->run_a = p.run, h->ch_a = p.ch, h->seen_a = stamp;
         }

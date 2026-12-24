@@ -50,7 +50,11 @@ static Dist distances(WebDoc *d, const Style *s) {
 }
 
 static MathPiece *piece(WebDoc *d, MathBox *m, int kind) {
-    if (!m->v) m->v = k_arena_alloc(&d->arena, MAX_PARTS * sizeof(*m->v));
+    if (m->n == m->cap && m->cap < MAX_PARTS) {
+        MathPiece *more = k_arena_alloc(&d->arena, (size_t)(m->cap = m->cap ? m->cap * 4 : 4) * sizeof(*more));
+        if (m->n) memcpy(more, m->v, (size_t)m->n * sizeof(*more));
+        m->v = more;
+    }
     MathPiece *p = &m->v[m->n < MAX_PARTS ? m->n++ : MAX_PARTS - 1];
     memset(p, 0, sizeof(*p));
     p->kind = (u8)kind;

@@ -43,6 +43,7 @@ typedef struct Build {
     int orient, turns; /* how boxes are being laid out, and how many times that changed */
     int fresh;         /* the next box is all that its contents know of the page */
     struct { const Style *from; Style *style; u8 display; } anon[64];
+    MathLook looks[MATH_LOOKS];
 } Build;
 
 static void children(Build *b, Flow *f, WebNode *n);
@@ -1048,12 +1049,13 @@ static void fill_token(void *user, Box *block, WebNode *n) {
 }
 
 static void equation(Build *b, Flow *f, WebNode *n) {
-    MathBuild m = {b->d, b->orient, b, fill_token};
+    MathBuild m = {b->d, b->looks, b->orient, b, fill_token};
     Box *v[256];
     int k = web_math_tree(&m, n, v, K_COUNT(v));
     for (int i = 0; i < k; i++) {
         v[i]->link = b->link;
         v[i]->atomic = 1;
+        v[i]->node = n;
         if (i) add_inline(b, f, new_box(b, BOX_WBR, anon_style(b, v[i]->style, DISP_INLINE), n));
         add_inline(b, f, v[i]);
     }

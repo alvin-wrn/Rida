@@ -140,8 +140,21 @@ packages, `\newcommand`, `\label` or drawings. There are fractions, roots, power
 indices, sums, integrals and limits, Greek letters, `\mathbf`, `\mathbb`, `\mathcal`,
 `\text`, accents and vectors, `\left` and `\right`, `matrix`, `pmatrix`, `bmatrix`,
 `vmatrix`, `cases`, `aligned`, `array`, `\underbrace`, `\boxed`, `\cancel` and the usual
-symbols. A command that is not known is shown by its name, and a formula that is not
-closed, as it is written: nothing gives an error, so write with care.
+symbols.
+
+**Look at `formulas_to_correct` in the answer** of `reply` and `mark`. It is there only if
+some formula was not understood: a list with the `formula` and its `problem`. Rīdā does
+not guess, because a formula that says something else is worse than none:
+
+- *Not known here:* a command that Rīdā does not have, such as `\dv`. The rest is drawn,
+  and that is left as you wrote it, with a warning beside it. Say it with other commands:
+  `\frac{df}{dx}`.
+- *Not complete, or not valid:* a brace that is not closed, `x^a^b`, `&` out of a table,
+  more than 32 columns, 200 rows or 12 parts between brackets. The person sees the source
+  with a warning, not a formula.
+
+The rest of the message is right and has been sent. Correct it at once: `reply` with
+`replace`, with the whole text again.
 
 - **In JSON each `\` is written twice.** `$\frac{a}{b}$` is sent as `"$\\frac{a}{b}$"`, and
   a new row, `\\`, as `"\\\\"`.
@@ -748,7 +761,8 @@ the person sees a notice.
 **Be careful with the names:** in the answer, `page` and `quote` are those of the
 conversation, and what you gave as `quote` comes back as `source`: the passage that was
 found, and `times_in_page` how many times it is in its page; both are null without
-`quote`. `read_aloud` tells if it is being read.
+`quote`. `read_aloud` tells if it is being read. `formulas_to_correct` is there only if a
+formula was not understood: see [Markdown and formulas](#markdown-and-formulas).
 
 Errors: `no_document`, `no_such_conversation`, `quote_not_found`, `no_such_page`,
 `nothing_to_replace`, `document_changed`, `bad_argument`.

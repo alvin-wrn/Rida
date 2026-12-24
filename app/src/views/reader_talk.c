@@ -311,9 +311,10 @@ static void draw_one(Talk *t, int current) {
     R last = {0, 0, 0, 0}, q;
     int page, some = 0;
     if (t->kind == TALK_TEXT) {
-        t->spot.page_a = t->page_a, t->spot.a = t->a, t->spot.page_b = t->page_b, t->spot.b = t->b;
+        t->spot.page_a = t->page_a, t->spot.a = t->a, t->spot.page_b = t->page_b, t->spot.b = t->b, t->spot.text = t->quote;
         if (!on_screen(t->page_a, t->page_b)) return;
         some = reader_spot_draw(&t->spot, ui_alpha(color, current ? 0.5f : 0.3f), &last);
+        if (t->spot.a != t->a || t->spot.b != t->b) t->a = t->spot.a, t->b = t->spot.b, talk_changed(); /* the text had moved */
         last = r_make(last.x + last.w + 4, last.y + (last.h - 22) / 2, 22, 22);
     } else if (t->kind == TALK_REGION) {
         if (!reader_talk_region(t, &page, &q)) return;

@@ -3,7 +3,7 @@
 #ifndef APP_VERSION
 
 #define APP_MAJOR 0
-#define APP_MINOR 4
+#define APP_MINOR 5
 #define APP_PATCH 0
 
 #define APP_TEXT_(n) #n

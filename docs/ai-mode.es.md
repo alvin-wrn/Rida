@@ -74,7 +74,8 @@ dile en su chat que siga escuchando.
   que hay algo que no has leído.
 - **Respuestas con su formato**: listas, tablas, código y fórmulas, como una derivación paso
   a paso. Una fórmula demasiado ancha se puede desplazar de lado, y al copiar obtienes su
-  LaTeX. Tú también puedes escribir fórmulas, entre `$`. Las imágenes no se cargan, y un
+  LaTeX. Una que no se entiende, o que está incompleta, lleva un pequeño aviso al lado, y tu
+  agente se entera para poder corregirla. Tú también puedes escribir fórmulas, entre `$`. Las imágenes no se cargan, y un
   enlace enseña su dirección antes de pulsarlo.
 - **Respuestas para elegir**, cuando las ofrece, con un clic.
 - **Pasajes** debajo de una respuesta: pulsa uno para ir allí. La flecha de la barra

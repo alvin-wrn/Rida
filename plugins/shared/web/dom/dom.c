@@ -53,6 +53,16 @@ WebNode *web_find_tag(WebNode *root, WebTag tag) {
     return NULL;
 }
 
+const char *web_math_source(const WebNode *math) {
+    static const char *const shapes[] = {"mfrac", "msqrt", "mroot", "msub", "msup", "msubsup", "munder", "mover", "munderover", "mmultiscripts", "mtable", "menclose"};
+    const char *s = math && math->tag == TAG_math ? web_attr(math, "alttext") : NULL;
+    if (!s || !strpbrk(s, "\\^_")) return NULL; /* it may also be a description in words */
+    for (const WebNode *n = math->first; n; n = web_next_node(n, math))
+        for (int i = 0; n->name && i < K_COUNT(shapes); i++)
+            if (!strcmp(n->name, shapes[i])) return s;
+    return NULL;
+}
+
 char *web_node_text(const WebNode *root) {
     KBuf b = {0};
     int space = 0;

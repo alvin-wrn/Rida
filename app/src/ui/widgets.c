@@ -1,3 +1,4 @@
+#include "core/i18n.h"
 #include "platform/shell.h"
 #include "platform/window.h"
 #include "ui/icon.h"
@@ -352,7 +353,7 @@ static struct {
     char text[240], label[60];
     double until;
     int fresh;
-    R button; /* where it was in the last frame */
+    R place;  /* where it was in the last frame, if it has buttons */
     void (*fn)(void *user);
     void *user;
 } toast;
@@ -372,7 +373,7 @@ void ui_toast(const char *text) {
     k_strlcpy(toast.text, text, sizeof(toast.text));
     toast.fresh = 1; /* its time counts from the first frame it is in */
     toast.fn = NULL;
-    toast.button.w = 0;
+    toast.place.w = 0;
     ui_redraw();
 }
 
@@ -384,7 +385,7 @@ void ui_toast_offer(const char *text, const char *label, void (*fn)(void *), voi
 
 int ui_toast_shown(void) { return toast.fresh || toast.until > ui.time; }
 
-int toast_over(void) { return toast.fn && toast.until > ui.time && r_has(toast.button, ui.mx, ui.my); }
+int toast_over(void) { return toast.fn && toast.until > ui.time && r_has(toast.place, ui.mx, ui.my); }
 
 static void message(void) {
     if (toast.fresh) toast.until = ui.time + (toast.fn ? 7 : 3.5), toast.fresh = 0;
@@ -392,8 +393,9 @@ static void message(void) {
         toast.fn = NULL;
         return;
     }
-    float bw = toast.fn ? ui_button_width(toast.label) - 8 : 0;
-    float w = K_MIN(ui_text_width(toast.text, FONT_BODY) + 40 + bw, ui.w - 40);
+    float bw = toast.fn ? ui_button_width(toast.label) - 8 : 0, cross = toast.fn ? 34 : 0;
+    float w = K_MIN(ui_text_width(toast.text, FONT_BODY) + 40 + bw + cross, ui.w - 40);
+    if (toast_over()) toast.until = K_MAX(toast.until, ui.time + 2); /* somebody is about to press */
     float left = (float)(toast.until - ui.time), a = K_CLAMP(left / 0.25f, 0, 1);
     R r = r_make((ui.w - w) / 2, ui.h - 124, w, 42);
     ui_shadow(r, 12, 18, 0.4f * a);
@@ -401,11 +403,22 @@ static void message(void) {
     ui.animating = 1;
     if (toast.fn) {
         float h;
-        R in = r_inset(r, 5, 5), b = toast.button = r_right(&in, bw);
+        toast.place = r;
+        R in = r_inset(r, 5, 5), x = r_right(&in, cross - 2), b = (r_right(&in, 2), r_right(&in, bw));
+        int close = ui_click(ui_id("toast.close", 0), x, &h);
+        ui_fill(x, ui_alpha(theme.text, 0.1f * h * a), 8);
+        ui_icon(x, ICON_CLOSE, 17, ui_alpha(ui_mix(theme.muted, theme.text, h), a));
+        if (h > 0) ui_tooltip(x, T(CLOSE));
         int click = ui_click(ui_id("toast", 0), b, &h);
         ui_fill(b, ui_alpha(theme.accent, 0.18f * h * a), 8);
         ui_text(b, toast.label, FONT_STRONG, ui_alpha(theme.accent, a), UI_CENTER);
-        r.w -= bw;
+        r.w -= bw + cross;
+        if (close) {
+            toast.fn = NULL;
+            toast.until = 0;
+            ui_redraw();
+            return;
+        }
         if (click) {
             void (*fn)(void *) = toast.fn;
             toast.fn = NULL;

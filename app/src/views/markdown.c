@@ -5,11 +5,13 @@
  *
  * It is read again in every frame, and the same code measures and draws.
  */
+#include "core/i18n.h"
 #include "core/jobs.h"
 #include "formula/formula.h"
 #include "kit/tex.h"
 #include "platform/fetch.h"
 #include "platform/shell.h"
+#include "ui/icon.h"
 #include "ui/ui.h"
 #include "views/views.h"
 
@@ -91,6 +93,7 @@ typedef struct Piece {
     const char *link; /* its address, up to `link_n` */
     size_t link_n;
     int code, struck;
+    const TexDoubt *doubt; /* a warning about the formula written in s, n */
     float x, w;
 } Piece;
 
@@ -105,6 +108,20 @@ typedef struct Line {
 } Line;
 
 #define FORMULA_SCALE 1.16f /* its letters are smaller than those of the interface */
+
+/* Beside a formula that may not say what was written. A click copies its source. */
+static void warn(Doc *d, R c, const TexDoubt *t, const char *s, size_t n) {
+    char tip[160];
+    float over;
+    int click = ui_click(ui_id("markdown.doubt", (int)(d->id * 31u) + d->links++), c, &over);
+    ui_icon(c, ICON_WARNING, 15, ui_mix(theme.muted, theme.accent, over));
+    if (over > 0) ui_tooltip(c, t->broken ? T(FORMULA_BROKEN) : tr_fill(tip, sizeof(tip), T(FORMULA_UNKNOWN), t->what, NULL));
+    if (!click) return;
+    char *copy = k_strndup(s, n);
+    clipboard_set(copy);
+    k_free(copy);
+    ui_toast(T(COPIED));
+}
 
 static void flush(Doc *d, Line *l, UiFont font, int n) {
     float lh = ui_line_height(font), asc = 0, desc = 0, mid = lh / 2, cap = font.size * 0.35f, end = 0;
@@ -121,6 +138,10 @@ static void flush(Doc *d, Line *l, UiFont font, int n) {
         R c = r_make(l->r.x + p->x, y, p->w, lh);
         u32 color = l->color;
         float over = 0;
+        if (p->doubt) {
+            warn(d, c, p->doubt, p->s, p->n);
+            continue;
+        }
         if (p->link) {
             char to[512];
             size_t k = K_MIN(p->link_n, sizeof(to) - 1);
@@ -185,6 +206,25 @@ static void push_text(Doc *d, Line *l, UiFont font, Piece p) {
 }
 
 static int blank(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+
+/* Code, word by word. */
+static void push_code(Doc *d, Line *l, UiFont font, Piece p, const char *a, const char *end, float space) {
+    p.code = p.font.mono = 1, p.font.size -= 1;
+    l->x += l->n ? 2 : 0; /* its ground is a little wider */
+    while (a < end) {
+        const char *b = a;
+        while (b < end && !blank(*b)) b++;
+        p.s = a, p.n = (size_t)(b - a);
+        if (p.n) push_text(d, l, font, p);
+        if (b < end) {
+            l->x += space;
+            l->unit = l->n;
+            while (b < end && blank(*b)) b++;
+        }
+        a = b;
+    }
+    l->x += 2;
+}
 static int wordy(int c) { return (c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z') || c >= 0x80; }
 static int punctuation(char c) { return c > 32 && c < 127 && !wordy(c); }
 
@@ -209,17 +249,26 @@ static const char *closing(const char *s, const char *end, char c, int n) {
     return NULL;
 }
 
+static float code_block(Doc *d, R r, const char *b, const char *z);
+
 /* A formula on a line of its own. One that does not fit is made a little smaller
  * and, if it still does not, moves sideways. */
 static float display(Doc *d, R r, const char *a, const char *b, UiFont font, u32 color, float *widest) {
     static struct { u32 id; float at; } moved[16];
     static int turn;
     const Formula *f = formula_get(a, (size_t)(b - a), font.size * FORMULA_SCALE, 1);
-    if (f->w > r.w) f = formula_get(a, (size_t)(b - a), font.size * FORMULA_SCALE * K_MAX(r.w / f->w, 0.82f), 1);
+    R side = r_right(&r, f->doubt.broken || f->doubt.unknown ? 22 : 0);
+    if (f->doubt.broken) { /* what it says is not certain: its source is */
+        float h = code_block(d, r, a, b);
+        if (widest) *widest = K_MAX(*widest, K_MIN(ui_text_width_n(a, (size_t)(b - a), FONT_MONO) + 48, 420));
+        if (d->paint) warn(d, r_make(side.x + 2, side.y + 9, 20, 20), &f->doubt, a, (size_t)(b - a));
+        return h + 6;
+    }    if (f->w > r.w) f = formula_get(a, (size_t)(b - a), font.size * FORMULA_SCALE * K_MAX(r.w / f->w, 0.82f), 1);
     int wide = f->w > r.w + 0.5f;
     float h = ceilf(f->asc + f->desc) + 14, x = r.x + (r.w - f->w) / 2, all = h + (wide ? 12 : 0);
-    if (widest) *widest = K_MAX(*widest, f->w);
+    if (widest) *widest = K_MAX(*widest, f->w + side.w);
     if (!d->paint) return all;
+    if (side.w > 0) warn(d, r_make(side.x + 2, r.y + (h - 20) / 2, 20, 20), &f->doubt, a, (size_t)(b - a));
     R c = r_make(r.x, r.y, r.w, h);
     if (wide) {
         u32 id = ui_id("markdown.formula", (int)(d->id * 31u) + d->links++);
@@ -301,19 +350,24 @@ static float inline_text(Doc *d, R r, const char *s, const char *end, UiFont fon
         p.link = link, p.link_n = link_n;
         const char *a, *b, *z;
         int alone;
-        if ((*s == '$' || *s == '\\') && (z = k_tex_find(s, end, &a, &b, &alone)) != NULL) {
-            if (!alone) {
-                p.f = formula_get(a, (size_t)(b - a), font.size * FORMULA_SCALE, 0);
-                p.w = p.f->w + 1;
-                alone = p.w > r.w;
-            }
-            if (alone) {
+        const Formula *f = NULL;
+        if ((*s == '$' || *s == '\\') && (z = k_tex_find(s, end, &a, &b, &alone)) != NULL &&
+            (!(f = formula_get(a, (size_t)(b - a), font.size * FORMULA_SCALE, alone))->doubt.broken || !plain)) {
+            int broken = f->doubt.broken;
+            p.w = f->w + 1;
+            if (alone || (p.w > r.w && !broken)) {
                 if (l->n) flush(d, l, font, l->n);
                 l->x = 0;
                 l->y += display(d, r_make(r.x, l->y, r.w, 0), a, b, font, color, &l->widest);
                 while (z < end && blank(*z)) z++;
             } else {
-                push(d, l, font, p);
+                if (broken) push_code(d, l, font, p, s, z, space);
+                else p.f = f, push(d, l, font, p);
+                if (broken || f->doubt.unknown) {
+                    p.f = NULL, p.doubt = &f->doubt;
+                    p.s = a, p.n = (size_t)(b - a), p.w = 18;
+                    push(d, l, font, p);
+                }
             }
             s = z;
             continue;
@@ -330,21 +384,9 @@ static float inline_text(Doc *d, R r, const char *s, const char *end, UiFont fon
                 while (s + k < end && s[k] == '`') k++;
                 for (z = s + k; z + k <= end && (strncmp(z, "``````", (size_t)K_MIN(k, 6)) || z[-1] == '`' || (z + k < end && z[k] == '`')); z++) {}
                 if (z + k <= end && z > s + k) {
-                    p.code = p.font.mono = 1, p.font.size -= 1;
-                    l->x += l->n ? 2 : 0; /* its ground is a little wider */
-                    for (a = s + k; a < z;) { /* word by word */
-                        for (b = a; b < z && !blank(*b);) b++;
-                        p.s = a, p.n = (size_t)(b - a);
-                        if (p.n) push_text(d, l, font, p);
-                        if (b < z) {
-                            l->x += space;
-                            l->unit = l->n;
-                            while (b < z && blank(*b)) b++;
-                        }
-                        a = b;
-                    }
-                    l->x += 2;
+                    push_code(d, l, font, p, s + k, z, space);
                     s = z + k;
+
                     continue;
                 }
             }
@@ -757,4 +799,43 @@ char *markdown_flat(const char *s) {
         }
     }
     return k_buf_cstr(&b);
+}
+
+/* ---- */
+
+int markdown_doubts(const char *s, void (*fn)(void *user, const char *tex, size_t n, const TexDoubt *t), void *user) {
+    const char *end = s + strlen(s), *start = s, *a, *b, *z;
+    int found = 0, alone;
+    while (s < end) {
+        a = NULL, z = NULL;
+        if (*s == '`' || (*s == '~' && !strncmp(s, "~~~", 3))) { /* code; the same number of marks closes it */
+            size_t k = strspn(s, *s == '`' ? "`" : "~");
+            const char *lang = s + k + strspn(s + k, " ");
+            int block = k > 2 && (s == start || s[-1] == '\n');
+            for (z = s + k; z < end && strspn(z, *s == '`' ? "`" : "~") != k; z++) z += *z == *s ? strspn(z, *s == '`' ? "`" : "~") - 1 : 0;
+            if (block && (!strncmp(lang, "math", 4) || !strncmp(lang, "latex", 5) || !strncmp(lang, "tex", 3))) {
+                a = next_line(line_end(s)), b = z;
+                if (a > b) a = b;
+                const char *x, *y, *from = a;
+                while (from < b && blank(*from)) from++;
+                if (from < b && (x = k_tex_find(from, b, &a, &y, &alone)) != NULL) b = y; /* with its own $$ */
+            }
+            z = z < end ? z + k : a ? end : s + k;
+        } else if (*s == '$' || *s == '\\') {
+            z = k_tex_find(s, end, &a, &b, &alone);
+            if (!z) a = NULL, z = s + (*s == '\\' && s + 1 < end ? 2 : 1);
+        } else {
+            s++;
+            continue;
+        }
+        if (a && a < b) {
+            const Formula *f = formula_get(a, (size_t)(b - a), 16, 1);
+            if (f->doubt.broken || f->doubt.unknown) {
+                if (fn) fn(user, a, (size_t)(b - a), &f->doubt);
+                found++;
+            }
+        }
+        s = z;
+    }
+    return found;
 }

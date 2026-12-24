@@ -234,6 +234,82 @@ TextPos pagetext_at(const PageText *t, int index, int end) {
     return p;
 }
 
+static int still_there(const PageText *t, const char *quote, int a) {
+    TextPos p = pagetext_at(t, a, 0);
+    for (int i = p.run; i < t->n; i++) {
+        const char *s = i == p.run ? char_at(t->runs[i].s, p.ch) : t->runs[i].s;
+        while (*s) {
+            u32 c = k_utf8_next(&s, NULL), q = ' ';
+            if (blank(c)) continue;
+            while (*quote && blank(q = k_utf8_next(&quote, NULL))) {}
+            if (blank(q)) return 1;
+            if (q != c) return 0;
+        }
+    }
+    while (*quote && blank(k_utf8_next(&quote, NULL))) {}
+    return !*quote;
+}
+
+static void squeeze(KBuf *b, const char *s) {
+    while (*s) {
+        const char *from = s;
+        if (!blank(k_utf8_next(&s, NULL))) k_buf_append(b, from, (size_t)(s - from));
+    }
+}
+
+static int letters(const char *s, size_t n) {
+    int k = 0;
+    for (size_t i = 0; i < n; i++) k += (s[i] & 0xC0) != 0x80;
+    return k;
+}
+
+/* Where q is, the nearest to t. -1 = nowhere. */
+static ptrdiff_t nearest(const char *s, const char *q, ptrdiff_t at) {
+    ptrdiff_t best = -1;
+    for (const char *p = strstr(s, q); p; p = strstr(p + 1, q)) {
+        ptrdiff_t i = p - s;
+        if (best >= 0 && llabs((long long)(i - at)) >= llabs((long long)(best - at))) break; /* from here on, farther */
+        best = i;
+    }
+    return best;
+}
+
+int pagetext_follow(const PageText *t, const char *quote, int *a, int *b) {
+    enum { PART = 48 };
+    if (!quote || !*quote || !t->n || still_there(t, quote, *a)) return 0;
+    KBuf page = {0}, want = {0};
+    for (int i = 0; i < t->n; i++) squeeze(&page, t->runs[i].s);
+    squeeze(&want, quote);
+    const char *s = k_buf_cstr(&page), *q = k_buf_cstr(&want);
+    ptrdiff_t at = 0, from = -1, to = -1, n = (ptrdiff_t)want.len;
+    for (int k = 0; s[at] && k < *a; k++)
+        do at++;
+        while ((s[at] & 0xC0) == 0x80);
+    if (n && (from = nearest(s, q, at)) >= 0) {
+        to = from + n;
+    } else if (n > 2 * PART) { /* changed inside: from how it starts to how it ends */
+        const char *end = q + n - PART;
+        while ((*end & 0xC0) == 0x80) end++;
+        char start[PART + 1];
+        int cut = PART;
+        while ((q[cut] & 0xC0) == 0x80) cut--;
+        memcpy(start, q, (size_t)cut);
+        start[cut] = 0;
+        from = nearest(s, start, at);
+        const char *z = from >= 0 ? strstr(s + from, end) : NULL;
+        to = z ? z - s + (ptrdiff_t)strlen(end) : -1;
+        if (to - from > 3 * n) to = -1;
+    }
+    int moved = from >= 0 && to > from;
+    if (moved) {
+        *a = letters(s, (size_t)from);
+        *b = *a + letters(s + from, (size_t)(to - from));
+    }
+    k_buf_free(&page);
+    k_buf_free(&want);
+    return moved;
+}
+
 R pagetext_rect(const TextRun *r, int from, int to) {
     float n = (float)K_MAX(r->chars, 1);
     return r_make(r->x + r->w * (float)from / n, r->y, r->w * (float)(to - from) / n, r->h);
