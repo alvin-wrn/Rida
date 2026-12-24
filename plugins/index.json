@@ -23,7 +23,7 @@
   "id": "docx",
   "type": "format",
   "api": 1,
-  "version": "1.1.1",
+  "version": "1.1.2",
   "name": "Word",
   "author": "Rīdā",
   "description": {
@@ -35,15 +35,15 @@
   "icon": "M7 3.5h6.5L18.5 8.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM13.5 3.5v5h5M8.500 12l1.200 5 2.300-4.500 2.300 4.500 1.200-5",
   "readme": "formats/docx/README.md",
   "files": [
-    {"path": "plugin.json", "url": "formats/docx/plugin.json", "sha256": "5623346ed2f0e583b1d6a0e15c23ea4d608e9a338615385514e65934821faecc", "size": 471},
-    {"path": "docx.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/docx-1.1.1.dll", "sha256": "30dfb2556c4ca8d3ada44f039443f3f1a19ceb4a2a2f87d5227f647e3e5f65a7", "size": 921600}
+    {"path": "plugin.json", "url": "formats/docx/plugin.json", "sha256": "629b072fbfdb35e146164c1d5dcc6dda201b10b87db1a7f976b66f7c62d64d39", "size": 471},
+    {"path": "docx.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/docx-1.1.2.dll", "sha256": "3b81b514cae6d03a825e6440a58f99bed1c54ce8f1d6cb5b2360adb5edd31fcb", "size": 923136}
   ]
 },
 {
   "id": "epub",
   "type": "format",
   "api": 1,
-  "version": "1.1.1",
+  "version": "1.2.0",
   "name": "EPUB",
   "author": "Rīdā",
   "description": {
@@ -55,15 +55,15 @@
   "icon": "M12 6.500C10 5 7 4.500 3.500 4.700v13.600c3.500-.2 6.500.3 8.500 1.800 2-1.500 5-2 8.500-1.800V4.700C17 4.500 14 5 12 6.500zM12 6.500v13.600",
   "readme": "formats/epub/README.md",
   "files": [
-    {"path": "plugin.json", "url": "formats/epub/plugin.json", "sha256": "a0921cad7af43b7319c14a95f24e4140f477fa78c444a4975d3de88fce300a89", "size": 486},
-    {"path": "epub.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/epub-1.1.1.dll", "sha256": "7cfe204d387be9a09e9bd3d0459c54f7bc42f1108391dbe70d90defe9ed2b6a7", "size": 919040}
+    {"path": "plugin.json", "url": "formats/epub/plugin.json", "sha256": "975371613a5db63207429e5ee01590dfce9bbd4b2a21dcb4d6d4122eefd9aa2d", "size": 486},
+    {"path": "epub.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/epub-1.2.0.dll", "sha256": "0aa2a142ff9b8c15d00bc7915304cd4e5813781ef74b5fb1679e169da1a88829", "size": 920576}
   ]
 },
 {
   "id": "html",
   "type": "format",
   "api": 1,
-  "version": "1.0.1",
+  "version": "1.1.0",
   "name": "HTML",
   "author": "Rīdā",
   "description": {
@@ -75,15 +75,15 @@
   "icon": "M8.500 7 3.500 12l5 5M15.500 7l5 5-5 5M13.500 5l-3 14",
   "readme": "formats/html/README.md",
   "files": [
-    {"path": "plugin.json", "url": "formats/html/plugin.json", "sha256": "c5b84bdf0fd4cfe25b5f8cd75f9653b7f4d02c9446bf1a39eaa90c755c774a35", "size": 425},
-    {"path": "html.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/html-1.0.1.dll", "sha256": "13af46dcf4a9e7e6da421afc0b8182993d653726f5933356627d446c5dddfcb7", "size": 904704}
+    {"path": "plugin.json", "url": "formats/html/plugin.json", "sha256": "03b897341acaf1f9cd89afc5112e29200a5d67d9263e5d5449aef8d57df86108", "size": 425},
+    {"path": "html.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/html-1.1.0.dll", "sha256": "2e83fbae90ab2624c95455bb5ee7666dfcf102038bbadc7c88d0367820b2a23c", "size": 906752}
   ]
 },
 {
   "id": "markdown",
   "type": "format",
   "api": 1,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Markdown",
   "author": "Rīdā",
   "description": {
@@ -95,8 +95,8 @@
   "icon": "M4 5.500h16a1.500 1.500 0 0 1 1.500 1.500v10a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 17V7A1.500 1.500 0 0 1 4 5.500zM6 15V9l2.750 3L11.500 9v6M16 9v6M13.750 12.750 16 15l2.250-2.250",
   "readme": "formats/markdown/README.md",
   "files": [
-    {"path": "plugin.json", "url": "formats/markdown/plugin.json", "sha256": "c3fa57626d72b271deadb8858b9f526d0196ae75056441f2f441d03a1a1a4c21", "size": 590},
-    {"path": "markdown.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/markdown-1.1.0.dll", "sha256": "f3d4a33d16bf10a85c0f422354d45211ab859835b41827576b282a25620a73b1", "size": 982016}
+    {"path": "plugin.json", "url": "formats/markdown/plugin.json", "sha256": "b7a96312e14088dc8139208d38f51ea9e83cfa2bcbe877fec93bd2d149de16a4", "size": 590},
+    {"path": "markdown.dll", "url": "https://github.com/alvin-wrn/Rida/releases/download/plugins/markdown-1.2.0.dll", "sha256": "e101df99ad9da4d2a5e58c05470d764471b85459a15ee88354f01762743a01be", "size": 992768}
   ]
 },
 {
@@ -218,7 +218,7 @@
   "id": "en",
   "type": "language",
   "api": 1,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "name": "English",
   "author": "Rīdā",
   "description": {
@@ -229,15 +229,15 @@
   "locale": "en",
   "readme": "languages/en/README.md",
   "files": [
-    {"path": "plugin.json", "url": "languages/en/plugin.json", "sha256": "8c1e03221509015e62204b899e74a5d8f705c69385df73dffd52502f442b571d", "size": 293},
-    {"path": "strings.json", "url": "languages/en/strings.json", "sha256": "12c9cdf782c107f4599dc0bf1a318f689d31873fc7b4d1f4aefa405b60b03e19", "size": 26009}
+    {"path": "plugin.json", "url": "languages/en/plugin.json", "sha256": "8694235b12e79e8dc5086ea59e57fd69d7cc5240eaab57a6d427da856bbfd693", "size": 293},
+    {"path": "strings.json", "url": "languages/en/strings.json", "sha256": "4d21b7e0cb4e51bad3ef020ae035c80cb54393e7715cd4ed20a043b8bdb4bac9", "size": 26947}
   ]
 },
 {
   "id": "es",
   "type": "language",
   "api": 1,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "name": "Español",
   "author": "Rīdā",
   "description": {
@@ -248,8 +248,8 @@
   "locale": "es",
   "readme": "languages/es/README.md",
   "files": [
-    {"path": "plugin.json", "url": "languages/es/plugin.json", "sha256": "110d7708b2a4026ae8b23613922b158aebc7b77fef43d01cc88c6f294a7132bf", "size": 230},
-    {"path": "strings.json", "url": "languages/es/strings.json", "sha256": "f29758b1936f9170844408dc8c978155cb1a45e36edbc708c0905f29b2fec2f0", "size": 27204}
+    {"path": "plugin.json", "url": "languages/es/plugin.json", "sha256": "98afcea928a0b06e5f040ddf7b956aa06f1bb96c1179995c18510ce0701db78f", "size": 230},
+    {"path": "strings.json", "url": "languages/es/strings.json", "sha256": "74eb58cce3bf25d1758e799f82d525d0a708dd066daabfdb284c8f7e73f04c8b", "size": 28160}
   ]
 },
 {
