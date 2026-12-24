@@ -278,6 +278,8 @@
     X(STATISTICS_HINT, "Measures how long you read. It never leaves this computer.")    \
     X(FILE_TITLES, "Use the titles inside the files")                                   \
     X(FILE_TITLES_HINT, "Otherwise the library shows file names. The titles you write yourself always win.")\
+    X(REAL_TITLES, "Skip those that are not real titles") \
+    X(REAL_TITLES_HINT, "Some files bring \"Untitled\", a date or the name of a draft instead of a title. The file name is shown for them.") \
     X(SHELF_ALL_NAME, "All documents")                                                  \
     X(SHELF_READING_NAME, "Continue reading")                                           \
     X(SHELF_FAVORITES_NAME, "Favourites")                                               \

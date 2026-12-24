@@ -266,6 +266,8 @@
   "STATISTICS_HINT": "Mide cuánto tiempo lees. Nunca sale de este ordenador.",
   "FILE_TITLES": "Usar los títulos que traen los archivos",
   "FILE_TITLES_HINT": "Si no, la biblioteca muestra los nombres de archivo. Los títulos que escribas tú siempre mandan.",
+  "REAL_TITLES": "Descartar los que no son títulos de verdad",
+  "REAL_TITLES_HINT": "Algunos archivos traen \"Untitled\", una fecha o el nombre de un borrador en vez de un título. De esos se muestra el nombre del archivo.",
   "SHELF_ALL_NAME": "Todos",
   "SHELF_READING_NAME": "Seguir leyendo",
   "SHELF_FAVORITES_NAME": "Favoritos",

@@ -1,6 +1,7 @@
 #include "library/books.h"
 
 #include "library/collections.h"
+#include "library/titles.h"
 
 #include "addons/extensions.h"
 #include "core/jobs.h"
@@ -171,31 +172,17 @@ void book_set(char **field, const char *v) {
     books_changed();
 }
 
-/* Programs leave all kinds of rubbish as the title of what they export. */
-static int sensible(const char *s) {
-    static const char *const bad[] = {"microsoft word", "microsoft powerpoint", "untitled", "sin t", "document", "documento", "title", "slide 1"};
-    static const char *const ends[] = {".doc", ".docx", ".pdf", ".indd", ".qxd", ".tex", ".dvi", ".tif", ".tiff", ".ps", ".fm", ".rtf", ".odt", ".xls", ".pmd"};
-    int letters = 0;
-    if (!s) return 0;
-    for (int i = 0; i < K_COUNT(bad); i++)
-        if (!k_strnicmp(s, bad[i], strlen(bad[i])) && (i < 2 || strlen(s) < strlen(bad[i]) + 6)) return 0;
-    for (int i = 0; i < K_COUNT(ends); i++)
-        if (k_ends_with_i(s, ends[i])) return 0;
-    for (; *s; s++) letters += (*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') || (u8)*s >= 0xC0;
-    return letters >= 3;
-}
-
 void book_title(const Book *b, char *out, size_t size) {
-    if (b->title) k_strlcpy(out, b->title, size);
-    else if (sensible(b->file_title) && setting_num("file_titles", 1) != 0) k_strlcpy(out, b->file_title, size);
-    else {
-        char *u = k_wide_to_utf8(path_file_name(b->path)), *dot = strrchr(u, '.');
-        if (dot && dot != u) *dot = 0;
-        k_strlcpy(out, u, size);
-        k_free(u);
+    if (b->title) {
+        k_strlcpy(out, b->title, size);
+        return;
     }
+    char *u = k_wide_to_utf8(path_file_name(b->path)), *dot = strrchr(u, '.');
+    if (dot && dot != u) *dot = 0;
+    int inside = b->file_title && setting_num("file_titles", 1) != 0 && (setting_num("real_titles", 1) == 0 || title_is_real(b->file_title, u));
+    k_strlcpy(out, inside ? b->file_title : u, size);
+    k_free(u);
 }
-
 const char *book_author(const Book *b) { return b->author ? b->author : b->file_author ? b->file_author : ""; }
 const char *book_series(const Book *b) { return b->series ? b->series : b->file_series ? b->file_series : ""; }
 

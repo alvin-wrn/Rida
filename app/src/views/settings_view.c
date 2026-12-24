@@ -92,12 +92,14 @@ static float option(R r, float y, const char *name, const char *label, const cha
 }
 
 static float reading(R r, float y) {
-    int changed = 0, titles = setting_num("file_titles", 1) != 0, was = titles;
+    int changed = 0, titles = setting_num("file_titles", 1) != 0, was = titles, real = setting_num("real_titles", 1) != 0, was_real = real;
     y = settings_heading(r, y, T(READING), NULL);
     y = option(r, y, "set.remember", T(REMEMBER), T(REMEMBER_HINT), &style.remember, &changed);
     y = option(r, y, "set.stats", T(STATISTICS), T(STATISTICS_HINT), &style.stats, &changed);
     y = option(r, y, "set.titles", T(FILE_TITLES), T(FILE_TITLES_HINT), &titles, &changed);
+    if (titles) y = option(r, y, "set.titles.real", T(REAL_TITLES), T(REAL_TITLES_HINT), &real, &changed);
     if (titles != was) setting_set_num("file_titles", titles), books_changed();
+    if (real != was_real) setting_set_num("real_titles", real), books_changed();
     if (changed) style_save();
     y = settings_defaults(r, y + 14);
     y = settings_heading(r, y + 14, T(READING_STYLE), T(READING_STYLE_HINT));

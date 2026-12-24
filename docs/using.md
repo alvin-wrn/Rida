@@ -24,6 +24,9 @@ folders of your projects, or turn the format off when you do not need it.
 - **Order.** Any section can be sorted. Numbers in a name count as numbers: volume 2
   goes before volume 10. *Continue reading*, *Most read* and others have
   an order of their own, which is the usual one there.
+- **Titles.** They come from inside the files, but for those that are not real titles, such
+  as *Untitled*, a date or the name of a draft: then you see the name of the file. Both
+  things can be turned off in *Settings > Reading*, and a title that you write always wins.
 - **Collections** are lists of your own, at the left. Add documents with the right
   button; one can be in several. Deleting a collection keeps its documents.
 - **Several at once.** Press the round mark on a cover, or Ctrl+click; Shift+click

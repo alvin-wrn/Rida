@@ -4,7 +4,7 @@
 
 #define APP_MAJOR 0
 #define APP_MINOR 7
-#define APP_PATCH 1
+#define APP_PATCH 2
 
 #define APP_TEXT_(n) #n
 #define APP_TEXT(n) APP_TEXT_(n)

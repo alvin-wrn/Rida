@@ -264,6 +264,8 @@
   "STATISTICS_HINT": "Measures how long you read. It never leaves this computer.",
   "FILE_TITLES": "Use the titles inside the files",
   "FILE_TITLES_HINT": "Otherwise the library shows file names. The titles you write yourself always win.",
+  "REAL_TITLES": "Skip those that are not real titles",
+  "REAL_TITLES_HINT": "Some files bring \"Untitled\", a date or the name of a draft instead of a title. The file name is shown for them.",
   "SHELF_ALL_NAME": "All documents",
   "SHELF_READING_NAME": "Continue reading",
   "SHELF_FAVORITES_NAME": "Favourites",

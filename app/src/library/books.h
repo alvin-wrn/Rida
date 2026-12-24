@@ -79,7 +79,7 @@ void book_set_path(Book *b, const wchar_t *path);
 u64 book_stamp(const Book *b);
 
 void book_set(char **field, const char *value); /* empty = back to untouched */
-/* Best title there is: corrected, from the file if sensible, or file name. */
+/* Best title there is: corrected, from the file (see titles.h), or file name. */
 void book_title(const Book *b, char *out, size_t size);
 const char *book_author(const Book *b);
 const char *book_series(const Book *b);
