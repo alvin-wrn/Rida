@@ -174,3 +174,9 @@ and would like to support its development, you can do so on Patreon. Always
 appreciated, never expected. ♡
 
 [![Support me on Patreon](https://img.shields.io/badge/Support%20me%20on-Patreon-C37B52?style=for-the-badge&logo=patreon&logoColor=white)](https://www.patreon.com/c/alvin_wrn)
+
+## Other projects
+
+When I consider a project ready to use, I share it on Twitter, in case you are interested.
+
+[![Follow @alvin_wrn on X](https://img.shields.io/badge/Follow-%40alvin__wrn-C37B52?style=for-the-badge&logo=x&logoColor=white)](https://x.com/alvin_wrn)
