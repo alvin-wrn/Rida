@@ -218,7 +218,7 @@
   "id": "en",
   "type": "language",
   "api": 1,
-  "version": "1.7.0",
+  "version": "1.8.0",
   "name": "English",
   "author": "Rīdā",
   "description": {
@@ -229,15 +229,15 @@
   "locale": "en",
   "readme": "languages/en/README.md",
   "files": [
-    {"path": "plugin.json", "url": "languages/en/plugin.json", "sha256": "0cefc516c75636ca40f2d8bcb833cf5496b15d3e262f417b0299aefd99c7a2ea", "size": 293},
-    {"path": "strings.json", "url": "languages/en/strings.json", "sha256": "24b002a89aaae2fea2251257f606dfa040fe3c91d010085167a8d6837da1bd02", "size": 27359}
+    {"path": "plugin.json", "url": "languages/en/plugin.json", "sha256": "3208928e2b523514c40a784c40bc9052dcdec9e55544996c7a60d8a90c506c90", "size": 293},
+    {"path": "strings.json", "url": "languages/en/strings.json", "sha256": "42a9a8fc93867ca7948b46811f3156e8e53534d7a352a6d9b3cd21b72a4a3626", "size": 27810}
   ]
 },
 {
   "id": "es",
   "type": "language",
   "api": 1,
-  "version": "1.7.0",
+  "version": "1.8.0",
   "name": "Español",
   "author": "Rīdā",
   "description": {
@@ -248,8 +248,8 @@
   "locale": "es",
   "readme": "languages/es/README.md",
   "files": [
-    {"path": "plugin.json", "url": "languages/es/plugin.json", "sha256": "d0c97ba91c32795aeacc233b0fc7399f50e55ebfc1bac952d656558ff7878a7d", "size": 230},
-    {"path": "strings.json", "url": "languages/es/strings.json", "sha256": "e66ea65ec9ac7b001920e43a5403170d61e99277cf1135c75d3e6ef99adf7b89", "size": 28573}
+    {"path": "plugin.json", "url": "languages/es/plugin.json", "sha256": "6248d2629c9247e8062f89d31714414ad8c6312ad1c6b8978c78aa721e41f54d", "size": 230},
+    {"path": "strings.json", "url": "languages/es/strings.json", "sha256": "0f830bebb6ecbe2fc9d4a73269b01b207f19ae663dbf55fd6d53c68510daa4a1", "size": 29053}
   ]
 },
 {
