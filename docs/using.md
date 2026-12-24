@@ -13,8 +13,17 @@ folders of your projects, or turn the format off when you do not need it.
 
 ## Finding, grouping and deleting
 
-- **By type.** The button at the right of the order shows only PDF, only DjVu or
-  whatever you have. It stays until you choose *All types* again.
+- **Covers or a list.** The two buttons at the right change between both. In the list,
+  press the name of a column to sort by it, and again to turn it round. The button at
+  the end of the names, or the right button on them, chooses the columns: author,
+  series, collections, tags, type, progress, time read, pages, size, opened and added.
+  In a narrow window the last ones that fit are shown.
+- **Filters.** Only a collection, or what is in none; only what is started, not started,
+  finished or favourite; only a tag; only a type. They work together, each choice says
+  how many documents it would leave, and they stay until you press the cross beside them.
+- **Order.** Any section can be sorted. Numbers in a name count as numbers: volume 2
+  goes before volume 10. *Continue reading*, *Most read* and others have
+  an order of their own, which is the usual one there.
 - **Collections** are lists of your own, at the left. Add documents with the right
   button; one can be in several. Deleting a collection keeps its documents.
 - **Several at once.** Press the round mark on a cover, or Ctrl+click; Shift+click

@@ -414,7 +414,9 @@ join or split some.
 The part `library` of an answer, with only two of its documents:
 
 ```json
-{"library": {"section": "all", "section_name": "Todos", "format_filter": null, "search": null,
+{"library": {"section": "all", "section_name": "Todos", "format_filter": null,
+ "status_filter": null, "collection_filter": null, "tag_filter": null,
+ "only_favorites": false, "only_in_no_collection": false, "search": null,
  "document_count": 24, "scroll_percent": 0.0,
  "pointer_on": {"title": "Document 1", "author": null, "file": "Document 1.pdf", "format": "PDF", "status": "started", "read_percent": 8, "favorite": false, "last_opened": "2026-12-23", "collections": []},
  "selected_count": 0, "selected_documents": [],
@@ -428,8 +430,13 @@ The part `library` of an answer, with only two of its documents:
 | `section` | word | `all`, `reading` (started and not finished), `favorites`, `most_read` (by time), `new` (added in the last 30 days), `unread` (never opened), `forgotten` (started, and not opened for 30 days), `finished`, `statistics` (no documents are listed), `trash`, or `collection` (a list made by the person) |
 | `section_name` | text | The same as the app writes it, in the language of the person. In a collection, its name |
 | `format_filter` | text or null | Only documents of this format are shown. null: all |
+| `status_filter` | word or null | Only documents in this state are shown: `unread` (never opened), `started` (opened and not finished) or `finished`. null: all |
+| `collection_filter` | text or null | Only documents of the collection with this name are shown. null: all |
+| `tag_filter` | text or null | Only documents with this tag are shown. null: all |
+| `only_favorites` | boolean | true: only favourites are shown |
+| `only_in_no_collection` | boolean | true: only documents that are in no collection are shown |
 | `search` | text or null | What is written in the search box. null: nothing |
-| `document_count` | integer | How many there are in the section with that filter and search, visible or not |
+| `document_count` | integer | How many there are in the section with those filters and that search, visible or not |
 | `scroll_percent` | number | Where the scroll of the list is. 0 the start, or everything fits |
 | `pointer_on` | document or null | The last document of this list the mouse was on |
 | `selected_count` | integer | How many are selected |

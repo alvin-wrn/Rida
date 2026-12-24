@@ -160,6 +160,7 @@ typedef struct UiMenuItem {
     int gap; /* some air above it, to tell groups apart */
 } UiMenuItem;
 typedef void (*UiMenuFn)(int id, void *user);
+#define UI_MENU_MOST 250
 /* What is given is copied. */
 void ui_menu(float x, float y, const UiMenuItem *v, int n, UiMenuFn fn, void *user);
 /* fn is only called if the answer is yes. */

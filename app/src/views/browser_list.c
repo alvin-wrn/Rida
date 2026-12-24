@@ -107,12 +107,7 @@ static int compare(const void *a, const void *b) {
     if ((x->kind == ENTRY_FILE) != (y->kind == ENTRY_FILE)) return x->kind == ENTRY_FILE ? 1 : -1; /* folders first */
     if (order_by == ORDER_DATE) c = (x->modified < y->modified) - (x->modified > y->modified);
     else if (order_by == ORDER_SIZE) c = (x->size < y->size) - (x->size > y->size);
-    if (!c) {
-        wchar_t *p = k_utf8_to_wide(x->name), *q = k_utf8_to_wide(y->name);
-        c = CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE | SORT_DIGITSASNUMBERS, p, -1, q, -1, NULL, NULL, 0) - 2; /* 2 before 10, as in the explorer of Windows */
-        k_free(p);
-        k_free(q);
-    }
+    if (!c) c = text_order(x->name, y->name);
     return backwards ? -c : c;
 }
 

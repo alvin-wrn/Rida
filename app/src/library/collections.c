@@ -1,5 +1,7 @@
 #include "library/collections.h"
 
+#include "library/shelf.h"
+
 #include <stdlib.h>
 
 static Collection *list;
@@ -14,7 +16,7 @@ const Collection *collection_find(int id) {
     return NULL;
 }
 
-static int by_name(const void *a, const void *b) { return k_stricmp(((const Collection *)a)->name, ((const Collection *)b)->name); }
+static int by_name(const void *a, const void *b) { return text_order(((const Collection *)a)->name, ((const Collection *)b)->name); }
 
 static void add(int id, const char *name) {
     Collection c = {id, k_strdup(name)};

@@ -75,10 +75,10 @@ static void collect_chosen(int id, void *user) {
 }
 
 static void collect_menu(void) {
-    UiMenuItem v[60];
+    UiMenuItem v[UI_MENU_MOST];
     int n = 0;
     memset(v, 0, sizeof(v));
-    for (int i = 0; i < collections_count() && n < 58; i++, n++) {
+    for (int i = 0; i < collections_count() && n < K_COUNT(v) - 1; i++, n++) {
         const Collection *c = collections_at(i);
         v[n].id = SHELF_COLLECTION + c->id, v[n].icon = ICON_COLLECTION, v[n].label = c->name;
         v[n].checked = 1;
@@ -254,32 +254,6 @@ void library_empty_menu(void) {
 void library_trash_menu(void) {
     const UiMenuItem v[] = {{ICON_TRASH, T(TRASH_EMPTY), NULL, M_EMPTY, 0, 1, 0}};
     if (trash_count()) ui_menu(ui.mx, ui.my, v, 1, empty_chosen, NULL);
-}
-
-static ShelfType types[32];
-
-static void type_chosen(int id, void *user) {
-    (void)user;
-    k_strlcpy(lib.type, id > 1 ? types[id - 2].name : "", sizeof(lib.type));
-    setting_set("library.type", lib.type[0] ? lib.type : NULL);
-    lib.scroll.y = lib.scroll.target = 0;
-    library_pick_none();
-}
-
-void library_types_menu(float x, float y) {
-    UiMenuItem v[33];
-    char counts[33][16];
-    int n = shelf_types(lib.section, types, 32), all = 0;
-    memset(v, 0, sizeof(v));
-    for (int i = 0; i < n; i++) {
-        all += types[i].count;
-        snprintf(counts[i + 1], sizeof(counts[0]), "%d", types[i].count);
-        v[i + 1].id = i + 2, v[i + 1].icon = ICON_FILE, v[i + 1].label = types[i].name, v[i + 1].keys = counts[i + 1];
-        v[i + 1].checked = !strcmp(types[i].name, lib.type);
-    }
-    snprintf(counts[0], sizeof(counts[0]), "%d", all);
-    v[0].id = 1, v[0].icon = ICON_LIBRARY, v[0].label = T(TYPES_ALL), v[0].keys = counts[0], v[0].checked = !lib.type[0];
-    ui_menu(x, y, v, n + 1, type_chosen, NULL);
 }
 
 /* ---- the bar ---- */

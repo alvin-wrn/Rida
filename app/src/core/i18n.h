@@ -375,8 +375,22 @@
     X(COLLECTION_DELETE_HINT, "Its documents stay in the library.") \
     X(COLLECTION_EMPTY, "Right click on any document to add it here") \
     X(TYPES_ALL, "All types") \
-    X(TYPES_NONE, "Nothing of that type here") \
-    X(TYPES_SHOW_ALL, "Show all types") \
+    X(TYPES_NONE, "Nothing here with these filters") \
+    X(TYPES_SHOW_ALL, "Clear the filters") \
+    X(TYPE, "Type") \
+    X(PROGRESS, "Progress") \
+    X(SORT_BY, "Sort by") \
+    X(SORT_OWN_NAME, "Order of the section") \
+    X(COLLECTIONS_ALL, "All collections") \
+    X(COLLECTIONS_NONE, "In no collection") \
+    X(STATES_ALL, "Any status") \
+    X(STATE_STARTED, "Started") \
+    X(FAVORITES_ONLY, "Only favourites") \
+    X(TAGS_ALL, "All tags") \
+    X(VIEW_COVERS, "Covers") \
+    X(VIEW_LIST, "List with details") \
+    X(COLUMNS, "Columns") \
+    X(COLUMNS_USUAL, "The usual ones") \
     X(KEY_DELETE, "Del") \
     X(DELETE_IT, "Delete") \
     X(DELETE_THESE, "Delete these {0}") \

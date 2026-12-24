@@ -10,14 +10,13 @@
 
 #include <math.h>
 
-#define MOST 64
 #define ROW 34.0f
 #define GAP 9.0f
 
 typedef struct Entry { char label[120], keys[24]; const char *icon; int id, checked, danger, gap; } Entry;
 
 static struct {
-    Entry v[MOST];
+    Entry v[UI_MENU_MOST];
     int n, at, fresh, inside; /* at: chosen with the keyboard */
     float x, y;
     UiScroll scroll;
@@ -35,7 +34,7 @@ static struct {
 int menus_open(void) { return menu.n > 0 || ask.open; }
 
 void ui_menu(float x, float y, const UiMenuItem *v, int n, UiMenuFn fn, void *user) {
-    menu.n = K_MIN(n, MOST);
+    menu.n = K_MIN(n, UI_MENU_MOST);
     for (int i = 0; i < menu.n; i++) {
         Entry *e = &menu.v[i];
         k_strlcpy(e->label, v[i].label, sizeof(e->label));

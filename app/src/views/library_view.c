@@ -1,4 +1,4 @@
-/* The library: the documents of a section, as covers. */
+/* The library: the documents of a section, as covers or in rows. */
 #include "views/library_parts.h"
 
 #include "addons/addons.h"
@@ -17,9 +17,9 @@
 
 #define GAP 24.0f
 
-LibraryView lib = {.section = -1, .cursor = -1, .anchor = -1};
+LibraryView lib = {.section = -1, .cursor = -1, .anchor = -1, .reveal = -1};
 
-static void restart(void) {
+void library_restart(void) {
     lib.scroll.y = lib.scroll.target = 0;
     lib.cursor = lib.anchor = -1;
     lib.pointed = NULL;
@@ -28,7 +28,7 @@ static void restart(void) {
 
 void library_go(int section) {
     lib.section = section;
-    restart();
+    library_restart();
     setting_set_num("library.section", section);
     ui_redraw();
 }
@@ -70,7 +70,7 @@ static void pick_range(int a, int b) {
     for (int i = from; i <= to; i++) lib.v[i]->book->picked = 1;
 }
 
-static void pick_toggle(int i) {
+void library_pick_toggle(int i) {
     lib.v[i]->book->picked = !lib.v[i]->book->picked;
     lib.cursor = lib.anchor = i;
 }
@@ -113,7 +113,7 @@ static void card(int index, R r, int picking) {
         float near_it;
         R k = r_inset(tick, 4, 4);
         u32 tid = ui_id("lib.tick", id);
-        if (ui_click(tid, tick, &near_it)) pick_toggle(index);
+        if (ui_click(tid, tick, &near_it)) library_pick_toggle(index);
         ui_fill(k, b->picked ? theme.accent : ui_alpha(ui_mix(theme.raised, theme.active, near_it), 0.94f), 13);
         ui_icon(k, ICON_CHECK, 17, b->picked ? theme.on_accent : ui_alpha(theme.muted, 0.4f + 0.6f * near_it));
         if (ui.hot == tid) ui_tooltip(tick, T(SELECT));
@@ -142,24 +142,28 @@ static void card(int index, R r, int picking) {
     book_title(b, title, sizeof(title));
     y += ui_text_wrap(r_make(r.x + 1, y, r.w - 2, 0), title, FONT_BODY, ui_mix(theme.text, theme.accent, h), 2);
     ui_text(r_make(r.x + 1, y, r.w - 2, 19), book_author(b), FONT_SMALL, theme.muted, UI_LEFT);
+    library_press(index, click, over, picking);
+}
+
+void library_press(int i, int click, int over, int picking) {
+    Book *b = lib.v[i]->book;
     if (over && ui.right_pressed) {
-        lib.cursor = lib.anchor = index;
+        lib.cursor = lib.anchor = i;
         library_menu(b, ui.mx, ui.my);
     }
     if (!click) return;
     if (ui.shift) {
-        pick_range(lib.anchor < 0 ? index : lib.anchor, index);
-        lib.cursor = index;
+        pick_range(lib.anchor < 0 ? i : lib.anchor, i);
+        lib.cursor = i;
     } else if (ui.ctrl || picking) {
-        pick_toggle(index);
+        library_pick_toggle(i);
     } else if (b->trashed) {
         library_menu(b, ui.mx, ui.my);
     } else {
-        lib.cursor = lib.anchor = index;
-        app_open_document(it->path);
+        lib.cursor = lib.anchor = i;
+        app_open_document(lib.v[i]->path);
     }
 }
-
 /* ---- above the list ---- */
 
 static void empty(R r, const char *title, const char *hint) {
@@ -180,8 +184,8 @@ static void heading(R head) {
     }
     r_right(&head, 8);
     u32 field = ui_id("lib.search", 0);
-    if (ui.focus == field && ui_key(VK_ESCAPE, 0)) lib.query[0] = 0, ui_focus(0), restart();
-    if (ui_text_field(field, r_right(&head, K_MIN(260, head.w * 0.5f)), lib.query, sizeof(lib.query), T(LIBRARY_SEARCH), ICON_SEARCH)) restart();
+    if (ui.focus == field && ui_key(VK_ESCAPE, 0)) lib.filter.query[0] = 0, ui_focus(0), library_restart();
+    if (ui_text_field(field, r_right(&head, K_MIN(260, head.w * 0.5f)), lib.filter.query, sizeof(lib.filter.query), T(LIBRARY_SEARCH), ICON_SEARCH)) library_restart();
     if (ui_key('F', 1)) ui_focus(field);
     r_right(&head, 8);
     const char *name = library_section_name(lib.section);
@@ -193,58 +197,20 @@ static void heading(R head) {
     if (head.w > 90) ui_text(head, count, FONT_BODY, theme.muted, UI_LEFT);
 }
 
-/* Which kinds of document are shown: it opens a menu. */
-static void type_button(R r) {
-    float h;
-    int on = lib.type[0] != 0;
-    float x = r.x + r.w, y = r.y + r.h + 4; /* there is no room to the right: it opens to the left */
-    if (ui_click(ui_id("lib.type", 0), r, &h)) library_types_menu(x, y);
-    ui_fill(r, on ? theme.accent_soft : ui_mix(theme.hover, theme.active, h), 9);
-    u32 fg = on ? theme.accent : ui_mix(theme.muted, theme.text, 0.5f + h / 2);
-    ui_icon(r_left(&r, 34), ICON_FILTER, 17, fg);
-    ui_icon(r_right(&r, 28), ICON_DOWN, 14, fg);
-    ui_text(r, on ? lib.type : T(TYPES_ALL), FONT_BODY, fg, UI_LEFT);
-}
-
-static void order(R row, int sort, int back) {
-    type_button(r_right(&row, K_MIN(ui_text_width(lib.type[0] ? lib.type : T(TYPES_ALL), FONT_BODY) + 72, 220)));
-    r_right(&row, 10);
-    if (!shelf_sortable(lib.section)) return;
-    const char *names[SORTS] = {T(SORT_TITLE_NAME), T(SORT_AUTHOR_NAME), T(SORT_RECENT_NAME), T(SORT_ADDED_NAME), T(SORT_SIZE_NAME)};
-    int up = sort_ascending((ShelfSort)sort, back >> sort & 1);
-    const char *label = up ? T(ASCENDING) : T(DESCENDING);
-    if (ui_segments(ui_id("lib.sort", 0), r_left(&row, K_MIN(row.w - 44, 520)), names, SORTS, &sort)) {
-        setting_set_num("library.sort", sort);
-        restart();
-    }
-    r_left(&row, 8);
-    float over;
-    int words = row.w > ui_text_width(label, FONT_BODY) + 48;
-    R turn = r_left(&row, words ? ui_text_width(label, FONT_BODY) + 48 : 36);
-    if (ui_click(ui_id("lib.turn", 0), turn, &over)) {
-        setting_set_num("library.reversed", back ^ 1 << sort);
-        restart();
-    }
-    if (!words && ui.hot == ui_id("lib.turn", 0)) ui_tooltip(turn, label);
-    ui_fill(turn, ui_alpha(theme.hover, over), 9);
-    u32 fg = ui_mix(theme.muted, theme.text, over);
-    ui_icon(r_left(&turn, 36), up ? ICON_ASCENDING : ICON_DESCENDING, 18, fg);
-    if (words) ui_text(turn, label, FONT_BODY, fg, UI_LEFT);
-}
-
 /* ---- the grid ---- */
 
-typedef struct Grid { R r; int cols; float w, h; } Grid;
+typedef struct Grid { R r; int cols; float w, h, pad; } Grid; /* the rows are one with a single column */
 
 static R place(const Grid *g, int k) {
-    return r_make(g->r.x + 28 + (float)(k % g->cols) * (g->w + GAP), g->r.y + 12 + (float)(k / g->cols) * g->h - lib.scroll.y, g->w, g->h - 22);
+    if (lib.list) return r_make(g->r.x + 20, g->r.y + g->pad + (float)k * g->h - lib.scroll.y, g->w, g->h - 2);
+    return r_make(g->r.x + 28 + (float)(k % g->cols) * (g->w + GAP), g->r.y + g->pad + (float)(k / g->cols) * g->h - lib.scroll.y, g->w, g->h - 22);
 }
 
 static void show_cursor(const Grid *g) {
     R c = place(g, lib.cursor);
     float y = c.y + lib.scroll.y - lib.scroll.target; /* where it will be */
-    if (y < g->r.y + 12) lib.scroll.target -= g->r.y + 12 - y;
-    if (y + c.h > g->r.y + g->r.h - 12) lib.scroll.target += y + c.h - g->r.y - g->r.h + 12;
+    if (y < g->r.y + g->pad) lib.scroll.target -= g->r.y + g->pad - y;
+    if (y + c.h > g->r.y + g->r.h - g->pad) lib.scroll.target += y + c.h - g->r.y - g->r.h + g->pad;
 }
 
 static void keys(const Grid *g) {
@@ -275,7 +241,7 @@ static void keys(const Grid *g) {
         show_cursor(g);
     }
     if (!lib.by_keys || lib.cursor < 0 || lib.cursor >= lib.count) return;
-    if (ui_key(VK_SPACE, 0)) pick_toggle(lib.cursor);
+    if (ui_key(VK_SPACE, 0)) library_pick_toggle(lib.cursor);
     const LibItem *it = lib.v[lib.cursor];
     R c = place(g, lib.cursor);
     int go = ui_key(VK_RETURN, 0);
@@ -318,10 +284,14 @@ static void grid(R r) {
     Grid g;
     int picks;
     float inner = r.w - 60;
+    if (lib.list) library_list_head(r_make(r.x + 20, r.y, r.w - 40, 32)), r_top(&r, 32);
     g.r = r;
     g.cols = K_MAX((int)((inner + GAP) / (150 + GAP)), 2);
     g.w = floorf((inner - GAP * (float)(g.cols - 1)) / (float)g.cols);
     g.h = floorf(g.w * 1.42f) + 100;
+    g.pad = 12;
+    if (lib.list) g.cols = 1, g.w = r.w - 40, g.h = LIST_ROW, g.pad = 2;
+    if (lib.reveal >= 0) lib.scroll.y = lib.scroll.target = (float)(lib.reveal / g.cols) * g.h, lib.reveal = -1;
     if (ui.pressed) lib.by_keys = 0;
     keys(&g);
     library_picked(&picks);
@@ -337,7 +307,8 @@ static void grid(R r) {
         R c = place(&g, k);
         if (c.y - 10 > r.y + r.h) break;
         lib.last = k + 1;
-        card(k, c, picks > 0);
+        if (lib.list) library_list_row(k, c, picks > 0);
+        else card(k, c, picks > 0);
     }
     band(&g);
     ui.blocked -= covered;
@@ -346,8 +317,10 @@ static void grid(R r) {
 }
 
 void library_relist(void) {
-    int sort = K_CLAMP((int)setting_num("library.sort", SORT_TITLE), 0, SORTS - 1);
-    lib.count = shelf_list(lib.section, (ShelfSort)sort, (int)setting_num("library.reversed", 0) >> sort & 1, lib.query, lib.type, &lib.v);
+    int reversed;
+    ShelfSort sort = library_sort(&reversed);
+    ShelfFilter f = library_filter();
+    lib.count = shelf_list(lib.section, sort, reversed, &f, &lib.v);
 }
 
 void library_draw(R r) {
@@ -355,20 +328,18 @@ void library_draw(R r) {
         int s = (int)setting_num("library.section", 0);
         int more = s == SHELF_TRASH || (s >= SHELF_COLLECTION && collection_find(s - SHELF_COLLECTION));
         lib.section = more || (s >= 0 && s <= SHELVES) ? s : SHELF_ALL;
-        k_strlcpy(lib.type, setting("library.type", ""), sizeof(lib.type));
+        library_tools_load();
     }
     library_side_draw(r_left(&r, r.w > 780 ? 218 : 62));
     if (lib.section == SHELVES) {
         stats_draw(r);
         return;
     }
-    int sort = K_CLAMP((int)setting_num("library.sort", SORT_TITLE), 0, SORTS - 1);
-    int back = (int)setting_num("library.reversed", 0); /* one bit for each order */
     library_relist();
     heading(r_inset(r_top(&r, 80), 28, 20));
     /* the search may just have changed */
     library_relist();
-    if (lib.count || lib.type[0]) order(r_inset(r_top(&r, 44), 28, 5), sort, back);
+    if (lib.count || library_filtered()) library_tools_draw(r_inset(r_top(&r, 44), 28, 5));
     if (lib.section == SHELF_TRASH && lib.count) {
         char s[300], d[16];
         snprintf(d, sizeof(d), "%d", trash_days());
@@ -377,13 +348,13 @@ void library_draw(R r) {
     }
     if (lib.count) {
         grid(r);
-    } else if (lib.query[0]) {
+    } else if (lib.filter.query[0]) {
         empty(r, T(LIBRARY_NO_MATCH), "");
-    } else if (lib.type[0] && shelf_count(lib.section)) {
+    } else if (library_filtered() && shelf_count(lib.section)) {
         const char *label = T(TYPES_SHOW_ALL);
         float w = ui_button_width(label);
         empty(r, T(TYPES_NONE), "");
-        if (ui_button(ui_id("lib.type.all", 0), r_make(r.x + (r.w - w) / 2, r.y + r.h / 2 + 10, w, 36), label, BTN_NORMAL, 1)) lib.type[0] = 0, setting_set("library.type", NULL);
+        if (ui_button(ui_id("lib.type.all", 0), r_make(r.x + (r.w - w) / 2, r.y + r.h / 2 + 10, w, 36), label, BTN_NORMAL, 1)) library_filter_clear();
     } else if (lib.section != SHELF_ALL) {
         empty(r, library_section_name(lib.section), section_empty(lib.section));
     } else if (library_scanning()) {

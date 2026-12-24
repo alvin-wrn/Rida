@@ -18,11 +18,15 @@ quitar los que quieras, y organizar la carpeta a tu gusto, con subcarpetas.
 
 Todos los documentos de las carpetas que elijas, con su portada y por dónde vas. Los
 estantes de la izquierda se llenan solos: lo que estás leyendo, lo que no has
-empezado, lo que dejaste a medias. Ordena por título, autor, fecha o tamaño, en los
-dos sentidos.
+empezado, lo que dejaste a medias. Ordena por título, autor, serie, fecha, progreso o
+tamaño, en los dos sentidos.
 
-Puedes ver un solo tipo de documento, crear colecciones, elegir varios a la vez y
-eliminar lo que no quieras, con una papelera por si te arrepientes.
+![Biblioteca en lista](images/library-list.png)
+
+Lo mismo en lista, con las columnas que elijas. Puedes ver solo una colección, una
+etiqueta, un tipo o lo que no has empezado, todo a la vez si quieres, crear colecciones,
+elegir varios documentos y eliminar lo que no quieras, con una papelera por si te
+arrepientes.
 
 La **i** redonda de una portada abre su ficha, y el botón derecho un menú con todo lo
 que se puede hacer:

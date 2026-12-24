@@ -29,7 +29,8 @@ código que ves aquí; también puedes [compilarlo tú](#compilar).
   Usa la tarjeta gráfica que más conviene, la que elijas o el procesador.
 - **Encuentra tus documentos** en las carpetas que elijas o en todo el equipo,
   sin las que dejes fuera.
-- **En orden.** Colecciones propias, un solo tipo a la vista, varios documentos a la vez y
+- **En orden.** Portadas o una lista con las columnas que elijas, colecciones propias,
+  filtros por colección, estado, etiqueta y tipo, varios documentos a la vez y
   una papelera por si te arrepientes.
 - **A tu gusto.** Color de la hoja, contraste, brillo y calidez; cualquier fuente,
   también las que añadas; una o dos páginas, desplazando o página a página.

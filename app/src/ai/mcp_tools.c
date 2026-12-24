@@ -93,7 +93,7 @@ const char *const tools[] = {
          "`region`: a part of the page that they framed for you: page, area, text, in_sight; "
          "`selection`: page, text, the whole paragraph around it, offset and in_sight (false: they scrolled away from it); "
          "`pointer`: the last place of the page where the mouse was: page, left_percent, top_percent, in_sight, mouse_is_there_now, seconds_since_moved, on_text, word, paragraph.\\n"
-         "`library` (only in the view library): section, format_filter, search, scroll_percent, pointer_on, selected_documents and visible_documents.\\n"
+         "`library` (only in the view library): section, format_filter, status_filter, collection_filter, tag_filter, only_favorites, only_in_no_collection, search, scroll_percent, pointer_on, selected_documents and visible_documents.\\n"
          "`person_allows`: what they let you do or see: notes, library, speak_first, go_to, speak. `questions_waiting` (only in take_part). `reading_aloud`.\\n"
          "Texts are cut at 6000 bytes, and then the field ending in _cut is true: use `read_text` for the rest.", ""),
     TOOL("read_text", "Read text",

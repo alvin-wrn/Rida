@@ -18,11 +18,15 @@ only those are downloaded, to that folder. You can add or remove them later, and
 
 Every document in the folders you choose, with its cover and how far you are. The
 shelves at the left fill themselves: what you are reading, what you have not
-started, what you left half way. Sort by title, author, date or size, in either
-direction.
+started, what you left half way. Sort by title, author, series, date, progress or size,
+in either direction.
 
-Show only one type of document, make collections of your own, choose several at once
-and delete what you do not want: [how it works](using.md#finding-grouping-and-deleting).
+![Library as a list](images/library-list.png)
+
+The same as a list, with the columns you choose. Show only a collection, a tag, a type or
+what you have not started, all at once if you want, make collections of your own, choose
+several documents and delete what you do not need:
+[how it works](using.md#finding-grouping-and-deleting).
 
 The round **i** on a cover opens its page, and the right button a menu with
 everything that can be done:

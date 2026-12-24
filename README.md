@@ -29,7 +29,8 @@ you can also [build it yourself](#building).
   uses the graphics card that suits best, the one you choose, or the processor.
 - **Finds your documents** in the folders you choose or in the whole computer,
   without those you leave out.
-- **In order.** Collections of your own, one type at a time, several documents at once,
+- **In order.** Covers or a list with the columns you choose, collections of your own,
+  filters by collection, status, tag and type, several documents at once,
   and a trash in case you change your mind.
 - **Yours.** Page colours, contrast, brightness and warmth; any font, including
   ones you add; one or two pages, scrolling or page by page.

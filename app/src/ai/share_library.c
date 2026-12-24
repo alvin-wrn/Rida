@@ -45,13 +45,13 @@ static void item(KBuf *b, const LibItem *it) {
 
 /* Changes when there is something else to look at. */
 int share_library_state(void) {
-    struct { int section, count, first; u32 picked; char type[64], query[128]; } s;
+    struct { int section, count, first, sort, reversed; u32 picked; ShelfFilter filter; } s;
     memset(&s, 0, sizeof(s));
     s.section = lib.section, s.count = lib.count, s.first = lib.first;
     for (int i = 0; lib.section != SHELVES && i < lib.count; i++)
         if (lib.v[i]->book->picked) s.picked = s.picked * 31 + (u32)i + 1;
-    k_strlcpy(s.type, lib.type, sizeof(s.type));
-    k_strlcpy(s.query, lib.query, sizeof(s.query));
+    s.filter = library_filter();
+    s.sort = library_sort(&s.reversed);
     return (int)k_hash(&s, sizeof(s), 0);
 }
 
@@ -64,8 +64,15 @@ void share_library_look(KBuf *b) {
     k_buf_byte(b, '{');
     quoted(b, "section", lib.section >= SHELF_COLLECTION ? "collection" : lib.section == SHELF_TRASH ? "trash" : names[K_CLAMP(lib.section, 0, SHELVES)]);
     quoted(b, "section_name", library_section_name(K_MAX(lib.section, 0)));
-    quoted(b, "format_filter", lib.type);
-    quoted(b, "search", lib.query);
+    static const char *const states[] = {"", "unread", "started", "finished"};
+    ShelfFilter f = library_filter();
+    const Collection *in = f.in > 0 ? collection_find(f.in) : NULL;
+    quoted(b, "format_filter", f.type);
+    quoted(b, "status_filter", states[f.state]);
+    quoted(b, "collection_filter", in ? in->name : "");
+    quoted(b, "tag_filter", f.tag);
+    k_buf_fmt(b, ", \"only_favorites\": %s, \"only_in_no_collection\": %s", f.favorite ? "true" : "false", f.in == IN_NONE ? "true" : "false");
+    quoted(b, "search", f.query);
     float most = lib.scroll.content - lib.shown_h;
     k_buf_fmt(b, ", \"document_count\": %d, \"scroll_percent\": %.1f", listed ? lib.count : 0, listed && most > 1 ? (double)K_CLAMP(lib.scroll.y / most, 0, 1) * 100 : 0.0);
     for (int i = 0; listed && i < lib.count; i++) {
@@ -93,7 +100,10 @@ void share_library_list(Share *s) {
     const LibItem *const *v;
     KBuf *b = &s->text;
     int skip = (int)k_json_num(s->args, "offset", 0), most = (int)k_json_num(s->args, "limit", 50);
-    int n = shelf_list(SHELF_ALL, SORT_TITLE, 0, k_json_str(s->args, "query", ""), "", &v);
+    ShelfFilter f;
+    memset(&f, 0, sizeof(f));
+    k_strlcpy(f.query, k_json_str(s->args, "query", ""), sizeof(f.query));
+    int n = shelf_list(SHELF_ALL, SORT_TITLE, 0, &f, &v);
     k_buf_fmt(b, "{\"found\": %d, \"documents\": [", n);
     for (int i = skip; i < n && i < skip + most; i++) {
         k_buf_str(b, i > skip ? ",\n" : "\n");

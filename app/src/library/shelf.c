@@ -7,6 +7,8 @@
 #include "library/roots.h"
 
 #include <stdlib.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 
 #define DAY 86400u
 
@@ -35,6 +37,14 @@ int text_contains(const char *s, const char *what) {
         if (!*b) return 1;
         if (!*s) return 0;
     }
+}
+
+int text_order(const char *a, const char *b) {
+    wchar_t *p = k_utf8_to_wide(a), *q = k_utf8_to_wide(b);
+    int c = CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE | SORT_DIGITSASNUMBERS, p, -1, q, -1, NULL, NULL, 0);
+    k_free(p);
+    k_free(q);
+    return c ? c - 2 : 0;
 }
 
 /* Every word has to be somewhere: title, author, series, tags or file name. */
@@ -109,10 +119,17 @@ static int ordering;
 static ShelfSort sorting;
 static int backwards;
 
-int shelf_sortable(int s) { return s >= SHELF_COLLECTION || s == SHELF_ALL || s == SHELF_FAVORITES || s == SHELF_UNREAD; }
+int shelf_has_order(int s) { return s < SHELF_COLLECTION && s != SHELF_ALL && s != SHELF_FAVORITES && s != SHELF_UNREAD; }
 
 /* Names start by A; dates by the newest and sizes by the largest. */
-int sort_ascending(ShelfSort sort, int reversed) { return (sort == SORT_TITLE || sort == SORT_AUTHOR) != !!reversed; }
+int sort_ascending(ShelfSort sort, int reversed) { return (sort == SORT_TITLE || sort == SORT_AUTHOR || sort == SORT_TYPE || sort == SORT_SERIES) != !!reversed; }
+
+int item_pages(const LibItem *it) {
+    const RidaFormat *f = it->book->pages > 0 ? format_for(it->ext) : NULL;
+    return f && !(f->flags & RIDA_FORMAT_REFLOW) ? it->book->pages : 0;
+}
+
+float book_done(const Book *b) { return b->finished ? 1 : b->opened ? K_CLAMP(b->progress, 0, 1) : 0; }
 
 static int down(u64 a, u64 b) { return (a < b) - (a > b); }
 
@@ -121,41 +138,52 @@ static int compare(const void *x, const void *y) {
     const Book *a = p->book, *b = q->book;
     char s[300], t[300];
     int c = 0;
-    switch (ordering) {
-    case SHELF_TRASH: c = down(a->trashed, b->trashed); break;
-    case SHELF_READING: c = down(a->opened, b->opened); break;
-    case SHELF_MOST_READ: c = (a->seconds < b->seconds) - (a->seconds > b->seconds); break;
-    case SHELF_NEW: c = down(a->added, b->added); break;
-    case SHELF_FORGOTTEN: c = down(b->opened, a->opened); break; /* the longest forgotten first */
-    case SHELF_FINISHED: c = down(a->finished, b->finished); break;
-    default:
-        /* those without a date or an author go last, whatever the direction */
-        if (sorting == SORT_RECENT) {
-            c = !a->opened - !b->opened;
-            if (c) return c;
-            c = down(a->opened, b->opened);
-        } else if (sorting == SORT_ADDED) c = down(a->added, b->added);
-        else if (sorting == SORT_SIZE) c = down(a->size, b->size);
-        else if (sorting == SORT_AUTHOR) {
-            const char *m = book_author(a), *n = book_author(b);
-            c = !*m - !*n;
-            if (c) return c;
-            c = k_stricmp(m, n);
+    if (sorting == SORT_OWN) {
+        switch (ordering) {
+        case SHELF_TRASH: c = down(a->trashed, b->trashed); break;
+        case SHELF_READING: c = down(a->opened, b->opened); break;
+        case SHELF_MOST_READ: c = (a->seconds < b->seconds) - (a->seconds > b->seconds); break;
+        case SHELF_NEW: c = down(a->added, b->added); break;
+        case SHELF_FORGOTTEN: c = down(b->opened, a->opened); break; /* the longest forgotten first */
+        case SHELF_FINISHED: c = down(a->finished, b->finished); break;
         }
+    } else {
+        /* those without a date, an author or pages go last, whatever the direction */
+        const char *m = "", *n = "";
+        int none = 0, pages_a, pages_b;
+        switch (sorting) {
+        case SORT_RECENT: none = !a->opened - !b->opened, c = down(a->opened, b->opened); break;
+        case SORT_ADDED: c = down(a->added, b->added); break;
+        case SORT_SIZE: c = down(a->size, b->size); break;
+        case SORT_AUTHOR: m = book_author(a), n = book_author(b); break;
+        case SORT_SERIES: m = book_series(a), n = book_series(b); break;
+        case SORT_TYPE:
+            format_label(p->ext, s, sizeof(s)), format_label(q->ext, t, sizeof(t));
+            m = s, n = t;
+            break;
+        case SORT_PROGRESS: c = (book_done(a) < book_done(b)) - (book_done(a) > book_done(b)); break;
+        case SORT_PAGES:
+            pages_a = item_pages(p), pages_b = item_pages(q);
+            none = !pages_a - !pages_b, c = down((u64)pages_a, (u64)pages_b);
+            break;
+        case SORT_TIME: c = (a->seconds < b->seconds) - (a->seconds > b->seconds); break;
+        default: break;
+        }
+        if (*m || *n) none = !*m - !*n, c = text_order(m, n);
+        if (none) return none;
         if (backwards) c = -c;
     }
     if (c) return c;
     book_title(a, s, sizeof(s));
     book_title(b, t, sizeof(t));
-    c = k_stricmp(s, t);
-    if (backwards && sorting == SORT_TITLE && shelf_sortable(ordering)) c = -c;
+    c = text_order(s, t);
+    if (backwards && sorting == SORT_TITLE) c = -c;
     return c ? c : wcscmp(p->path, q->path);
 }
-
 /* Every document: those in the folders, and those opened from elsewhere. */
 static const LibItem **all, **bin; /* bin: in the trash */
 static int nall, call, nbin, cbin;
-static int counts[SHELVES];
+static int counts[SHELVES], tagged;
 static u32 seen_library, seen_books;
 
 static void refresh(void) {
@@ -175,8 +203,11 @@ static void refresh(void) {
         if (b->opened && !b->missing && !b->trashed && !b->deleted && b->path[0] && !roots_included(b->path) && !roots_excluded(b->path)) K_PUSH(all, nall, call, shelf_item(b));
     }
     memset(counts, 0, sizeof(counts));
-    for (int i = 0; i < nall; i++)
+    tagged = 0;
+    for (int i = 0; i < nall; i++) {
         for (int s = 0; s < SHELVES; s++) counts[s] += book_on_shelf(all[i]->book, s, now);
+        tagged |= all[i]->book->tags != NULL;
+    }
 }
 
 int shelf_count(int s) {
@@ -188,54 +219,125 @@ int shelf_count(int s) {
     return n;
 }
 
-int shelf_types(int s, ShelfType *v, int max) {
+static const LibItem *of_section(int s, int i, u64 now) {
+    const LibItem *it = (s == SHELF_TRASH ? bin : all)[i];
+    return s == SHELF_TRASH || book_on_shelf(it->book, s, now) ? it : NULL;
+}
+
+static void name_add(ShelfName *v, int *n, int max, const char *name) {
+    int k = 0;
+    while (k < *n && k_stricmp(v[k].name, name)) k++;
+    if (k == *n && k < max) k_strlcpy(v[(*n)++].name, name, sizeof(v[0].name));
+}
+
+static int by_name(const void *a, const void *b) { return text_order(((const ShelfName *)a)->name, ((const ShelfName *)b)->name); }
+
+int shelf_types(int s, ShelfName *v, int max) {
     refresh();
-    int n = 0, from_bin = s == SHELF_TRASH;
+    int n = 0;
     u64 now = time_now();
-    for (int i = 0; i < (from_bin ? nbin : nall); i++) {
-        const LibItem *it = (from_bin ? bin : all)[i];
-        char name[64];
-        int k = 0;
-        if (!from_bin && !book_on_shelf(it->book, s, now)) continue;
+    for (int i = 0; i < (s == SHELF_TRASH ? nbin : nall); i++) {
+        const LibItem *it = of_section(s, i, now);
+        char name[64] = "";
+        if (it) format_label(it->ext, name, sizeof(name));
+        if (*name) name_add(v, &n, max, name);
+    }
+    qsort(v, (size_t)n, sizeof(*v), by_name);
+    return n;
+}
+
+/* The next one of a list with commas; 0 at the end. */
+static int next_tag(const char **p, char *out, size_t size) {
+    while (**p) {
+        const char *a = *p + strspn(*p, " ,"), *b = a + strcspn(a, ",");
+        *p = b;
+        while (b > a && b[-1] == ' ') b--;
+        if (b == a) continue;
+        k_strlcpy(out, a, K_MIN(size, (size_t)(b - a) + 1));
+        return 1;
+    }
+    return 0;
+}
+
+int shelf_tags(int s, ShelfName *v, int max) {
+    refresh();
+    int n = 0;
+    u64 now = time_now();
+    char tag[64];
+    for (int i = 0; i < (s == SHELF_TRASH ? nbin : nall); i++) {
+        const LibItem *it = of_section(s, i, now);
+        const char *p = it && it->book->tags ? it->book->tags : "";
+        while (next_tag(&p, tag, sizeof(tag))) name_add(v, &n, max, tag);
+    }
+    qsort(v, (size_t)n, sizeof(*v), by_name);
+    return n;
+}
+
+int shelf_tagged(void) {
+    refresh();
+    return tagged;
+}
+
+static int passes(const LibItem *it, const ShelfFilter *f) {
+    const Book *b = it->book;
+    char name[64];
+    if (f->favorite && !b->favorite) return 0;
+    if (f->state == STATE_UNREAD && (b->opened || b->finished)) return 0;
+    if (f->state == STATE_READING && (!b->opened || b->finished)) return 0;
+    if (f->state == STATE_FINISHED && !b->finished) return 0;
+    if (f->in > 0 && !book_in(b, f->in)) return 0;
+    if (f->in == IN_NONE)
+        for (int i = 0; i < b->nin; i++)
+            if (collection_find(b->in[i])) return 0;
+    if (f->type[0]) {
         format_label(it->ext, name, sizeof(name));
-        if (!*name) continue;
-        while (k < n && strcmp(v[k].name, name)) k++;
-        if (k == max) continue;
-        if (k == n) k_strlcpy(v[n].name, name, sizeof(v[n].name)), v[n++].count = 0;
-        v[k].count++;
+        if (strcmp(name, f->type)) return 0;
+    }
+    if (f->tag[0]) {
+        const char *p = b->tags ? b->tags : "";
+        int has = 0;
+        while (!has && next_tag(&p, name, sizeof(name))) has = !k_stricmp(name, f->tag);
+        if (!has) return 0;
+    }
+    return !f->query[0] || matches(it, f->query);
+}
+
+static const ShelfFilter nothing;
+
+int shelf_count_with(int s, const ShelfFilter *f) {
+    refresh();
+    int n = 0;
+    u64 now = time_now();
+    for (int i = 0; i < (s == SHELF_TRASH ? nbin : nall); i++) {
+        const LibItem *it = of_section(s, i, now);
+        n += it && passes(it, f ? f : &nothing);
     }
     return n;
 }
 
-static int of_type(const LibItem *it, const char *type) {
-    char name[64];
-    format_label(it->ext, name, sizeof(name));
-    return !strcmp(name, type);
-}
-
-int shelf_list(int s, ShelfSort sort, int reversed, const char *query, const char *type, const LibItem *const **v) {
+int shelf_list(int s, ShelfSort sort, int reversed, const ShelfFilter *f, const LibItem *const **v) {
     static const LibItem **list;
     static int n, cap;
-    static char last_query[128], last_type[64];
+    static ShelfFilter last;
     static int last_shelf = SHELVES;
     static ShelfSort last_sort;
     static int last_reversed;
     static u32 lib, books;
+    if (!f) f = &nothing;
     refresh();
-    if (last_shelf != s || last_sort != sort || last_reversed != reversed || strcmp(last_query, query) || strcmp(last_type, type) || lib != seen_library || books != seen_books) {
+    if (last_shelf != s || last_sort != sort || last_reversed != reversed || memcmp(&last, f, sizeof(last)) || lib != seen_library || books != seen_books) {
         u64 now = time_now();
         n = 0;
         for (int i = 0; i < (s == SHELF_TRASH ? nbin : nall); i++) {
-            const LibItem *it = (s == SHELF_TRASH ? bin : all)[i];
-            if ((s == SHELF_TRASH || book_on_shelf(it->book, s, now)) && (!query[0] || matches(it, query)) && (!type[0] || of_type(it, type))) K_PUSH(list, n, cap, it);
+            const LibItem *it = of_section(s, i, now);
+            if (it && passes(it, f)) K_PUSH(list, n, cap, it);
         }
         ordering = s;
         sorting = sort;
         backwards = reversed;
         if (n) qsort(list, (size_t)n, sizeof(*list), compare);
         last_shelf = s, last_sort = sort, last_reversed = reversed, lib = seen_library, books = seen_books;
-        k_strlcpy(last_query, query, sizeof(last_query));
-        k_strlcpy(last_type, type, sizeof(last_type));
+        last = *f;
     }
     *v = list;
     return n;
