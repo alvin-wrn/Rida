@@ -287,7 +287,7 @@ int main(int argc, char **argv) {
         find_sources(&u->src, "app/src", ".c");
         strcpy(u->flags, "-Iapp/src");
         strcpy(u->link_flags, "-mwindows -municode");
-        strcpy(u->libs, "-lwinhttp -lole32 -loleaut32 -lshell32 -ldwmapi -lgdi32 -luuid -lws2_32 " SYSTEM_LIBS);
+        strcpy(u->libs, "-lwinhttp -lole32 -loleaut32 -lshell32 -lshlwapi -ldwmapi -lgdi32 -luuid -lws2_32 " SYSTEM_LIBS);
     }
     static const char *const kinds[] = {"formats", "extensions"};
     for (int k = 0; k < 2; k++) {

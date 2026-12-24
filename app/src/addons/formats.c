@@ -3,6 +3,7 @@
 #include "addons/addons.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "platform/defaults.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -52,6 +53,7 @@ void formats_update(void) {
         k_free(dir);
     }
     ReleaseSRWLockExclusive(&lock);
+    defaults_formats_changed();
 }
 
 static const Entry *find(const char *ext) {

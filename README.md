@@ -38,6 +38,8 @@ you can also [build it yourself](#building).
   included. Let it only look, or also take part: ask about a passage or a part of the
   page, and it answers beside it, with formulas, tables and code if needed, highlights
   and leaves notes.
+- **Your default reader, if you want.** Settings shows what opens each format and leads to
+  [the page of Windows](docs/using.md#opening-documents-with-rīdā-by-default) where you choose.
 - **Remembers.** Position, bookmarks, highlights, notes, reading time. All of it
   stays on your computer, and highlights follow their text when the file changes.
 - **Extensible.** Themes, languages, formats and extensions are found, installed,

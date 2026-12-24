@@ -528,6 +528,12 @@
     X(FORMULA_BROKEN, "This formula is not complete or not valid: its LaTeX is shown. Click to copy it") \
     X(ABOUT, "About")                                                                  \
     X(ABOUT_TEXT, "R\xC4\xAB" "d\xC4\x81 {0}. Free software under the MIT licence.") \
+    X(DEFAULTS, "Default reader") \
+    X(DEFAULTS_HINT, "To open your documents with R\xC4\xAB" "d\xC4\x81 when you double-click them. Windows only lets you make that choice yourself: this adds R\xC4\xAB" "d\xC4\x81 to its list and opens the page where you choose.") \
+    X(DEFAULTS_CHOOSE, "Choose in Windows") \
+    X(DEFAULTS_FORGET, "Remove from the list of Windows") \
+    X(DEFAULTS_NONE, "No program") \
+    X(DEFAULTS_FAILED, "Windows did not allow it") \
     X(ABOUT_WHAT, "A light document reader for Windows, written in C without dependencies: EPUB, PDF, DjVu, Word, Markdown and HTML, alone or in the company of your own AI agent.") \
     X(ABOUT_PRIVATE, "Without accounts or advertising, and nothing about you is sent.") \
     X(ABOUT_CODE, "Source code") \

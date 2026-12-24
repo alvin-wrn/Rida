@@ -99,6 +99,7 @@ static float reading(R r, float y) {
     y = option(r, y, "set.titles", T(FILE_TITLES), T(FILE_TITLES_HINT), &titles, &changed);
     if (titles != was) setting_set_num("file_titles", titles), books_changed();
     if (changed) style_save();
+    y = settings_defaults(r, y + 14);
     y = settings_heading(r, y + 14, T(READING_STYLE), T(READING_STYLE_HINT));
     return style_controls(r_make(r.x, y, K_MIN(r.w, 420), r.h), y, 1);
 }

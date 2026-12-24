@@ -45,6 +45,17 @@ switches: one to stop looking, and one to be told instead of having it installed
 If the folder of `Rida.exe` cannot be written, as some of Windows, you are told and
 the page to download it opens. Keep it in a folder of yours for it to update by itself.
 
+## Opening documents with Rīdā by default
+
+Settings > Reading > *Default reader* lists each format you have installed and the
+program that opens it now. Windows does not let a program choose itself, so *Choose in
+Windows* adds Rīdā to its list and opens the page where you choose, format by format.
+On versions of Windows without a page for each program, look for Rīdā in the general one.
+
+Nothing is written in Windows until you press it, and then only for your user. If you move
+`Rida.exe` or install other formats, the list is put right the next time it opens. *Remove
+from the list of Windows* takes it all back.
+
 ## New versions of the add-ons
 
 Rīdā reads the public list of add-ons when it opens, and once a day. What is new is

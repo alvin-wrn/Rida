@@ -24,6 +24,7 @@
 #include "core/settings.h"
 #include "library/inspect.h"
 #include "library/library.h"
+#include "platform/defaults.h"
 #include "platform/watcher.h"
 #include "platform/window.h"
 #include "program/program.h"
@@ -93,6 +94,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, wchar_t *cmd, int show) {
     window_claim(id);
     jobs_init();
     app_log("%d workers", jobs_workers());
+    if (!data) defaults_start(); /* a profile for tests leaves Windows as it is */
     if (!gfx_init(window_handle(), mode >= 0 ? (GfxMode)mode : (GfxMode)(int)setting_num("renderer", GFX_AUTO), setting("renderer.gpu", NULL))) return 1;
     window_translucency((float)setting_num("opacity", 1), setting_num("blur", 0) != 0);
     if (!setup) {

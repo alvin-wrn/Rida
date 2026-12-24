@@ -38,6 +38,8 @@ código que ves aquí; también puedes [compilarlo tú](#compilar).
   libros escaneados. Déjale solo mirar, o también participar: pregunta sobre un pasaje o
   una parte de la página, y te responde al lado, con fórmulas, tablas y código si hace
   falta, subraya y deja notas.
+- **Tu lector predeterminado, si quieres.** Ajustes muestra qué abre cada formato y te lleva
+  a la página de Windows donde se elige.
 - **Recuerda.** Posición, marcadores, subrayados, notas y tiempo de lectura. Todo
   se queda en tu equipo, y los subrayados siguen a su texto si el archivo cambia.
 - **Ampliable.** Temas, idiomas, formatos y extensiones se buscan, instalan,
