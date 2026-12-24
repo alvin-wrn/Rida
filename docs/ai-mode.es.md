@@ -34,6 +34,7 @@ ni el prompt ni la contraseña. Está al final de la misma página de ajustes:
 |---|---|
 | Claude Code | *Copiar el comando* y pegarlo en una terminal |
 | Claude Desktop | *Copiar la configuración* y añadirla a `claude_desktop_config.json` (*Settings > Developer > Edit config*). Después, vuelve a abrir el programa |
+| ChatGPT (la aplicación de Windows) y Codex | *Copiar para ChatGPT y Codex* y añadirlo al final de `config.toml`, en la carpeta `.codex` de tu usuario. Después, vuelve a abrir el programa |
 | Otros | Un servidor local («stdio»): el comando es `Rida.exe` y su argumento, `--mcp` |
 
 Si mueves `Rida.exe` de carpeta, vuelve a conectarlo. Para hablar en la página, pídele
@@ -138,6 +139,7 @@ quitarlas en el panel lateral se quitan del disco.
 | Qué pasa | Por qué |
 |---|---|
 | El agente dice que no puede conectarse | Rīdā está cerrada, o el modo desactivado. Si funciona dentro de un contenedor, una máquina virtual o la nube, `127.0.0.1` es otro equipo: usa uno que funcione en este Windows |
+| Lo mismo, con Rīdā abierto, el modo activado y *Ningún agente ha preguntado todavía* | Su terminal no tiene red. ChatGPT y Codex ejecutan sus comandos [aislados](https://learn.chatgpt.com/docs/agent-approvals-security), y desde ahí no se llega ni a este mismo equipo. Dile: «haz la petición fuera del sandbox» y dale permiso; o conéctalo por MCP |
 | «wrong_password» | La has renovado: copia el prompt otra vez |
 | Responde en su chat y no en la página | Dile: «responde en Rīdā, con reply» |
 | No está escuchando | Terminó su turno. Dile: «sigue escuchando» |

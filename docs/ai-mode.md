@@ -35,6 +35,7 @@ the prompt or the password. It is at the end of the same page of settings:
 |---|---|
 | Claude Code | *Copy the command*, and paste it in a terminal |
 | Claude Desktop | *Copy the configuration*, and add it to `claude_desktop_config.json` (*Settings > Developer > Edit config*). Then open the program again |
+| ChatGPT (the app for Windows) and Codex | *Copy for ChatGPT and Codex*, and add it at the end of `config.toml`, in the folder `.codex` of your user. Then open the program again |
 | Others | A local server ("stdio"): the command is `Rida.exe`, and its argument `--mcp` |
 
 If you move `Rida.exe` to another folder, connect it again. To talk on the page,
@@ -138,6 +139,7 @@ Removing them in the side panel removes them from the disk.
 | What happens | Why |
 |---|---|
 | The agent says that it cannot connect | Rīdā is closed, or the mode is off. If it runs inside a container, a virtual machine or the cloud, `127.0.0.1` is another computer: use one that runs in this Windows |
+| The same, with Rīdā open, the mode on and *No agent has asked yet* | Its terminal has no network. ChatGPT and Codex run their commands [isolated](https://learn.chatgpt.com/docs/agent-approvals-security), and not even this computer can be reached from there. Tell it: "make the request outside the sandbox", and give it the permission; or connect it by MCP |
 | "wrong_password" | You renewed it: copy the prompt again |
 | It answers in its chat and not on the page | Tell it: "answer in Rīdā, with reply" |
 | *Not listening* | It ended its turn. Tell it: "go on listening" |

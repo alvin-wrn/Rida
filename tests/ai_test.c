@@ -397,6 +397,24 @@ static void together(void) {
     CHECK(ai_agent() == AGENT_THINKING);
 }
 
+/* ---- how to connect ---- */
+
+static void connecting(void) {
+    KBuf b = {0};
+    ai_connection(&b, CONNECT_TOML);
+    const char *s = k_buf_cstr(&b), *command = strstr(s, "command = \""), *end = command ? strchr(command, 0x0A) : NULL;
+    CHECK(!strncmp(s, "\n[mcp_servers.rida]\n", 20));
+    CHECK(end && end[-1] == 0x22 && strstr(command, ":\\\\")); /* the bars of the path, twice */
+    CHECK(strstr(s, "args = [\"--mcp\"") && strstr(s, "]\ntool_timeout_sec = 660\n"));
+    k_buf_free(&b);
+    ai_connection(&b, CONNECT_JSON);
+    KArena a = {0};
+    const KJson *j = k_json_get(k_json_get(k_json_parse(&a, k_buf_cstr(&b), b.len), "mcpServers"), "rida");
+    CHECK(strstr(k_json_str(j, "command", ""), ".exe"));
+    k_arena_free(&a);
+    k_buf_free(&b);
+}
+
 /* ---- taking it back ---- */
 
 static void taking_back(void) {
@@ -511,7 +529,8 @@ int main(void) {
         tools_told();
         only_look();
         together();
-        taking_back();
+        connecting();
+    taking_back();
         pipes();
     }
     printf("%d checks, %d failed\n", checks, bad);

@@ -13,11 +13,11 @@ static float line(R r, float y, const char *icon, const char *text) {
     return y + h + 10;
 }
 
-static float copy(R r, float y, const char *name, const char *label, const char *hint, int json) {
+static float copy(R r, float y, const char *name, const char *label, const char *hint, AiConnection how) {
     y += ui_text_wrap(r_make(r.x, y, r.w, 0), hint, FONT_SMALL, theme.muted, 0) + 8;
     if (ui_button(ui_id(name, 0), r_make(r.x, y, ui_button_width(label), 36), label, BTN_NORMAL, 1)) {
         KBuf b = {0};
-        ai_connection(&b, json);
+        ai_connection(&b, how);
         clipboard_set(k_buf_cstr(&b));
         k_buf_free(&b);
         ui_toast(T(COPIED));
@@ -57,7 +57,7 @@ static float prompt(R r, float y) {
     r_left(&row, 8);
     if (ui_button(ui_id("ai.renew", 0), r_left(&row, ui_button_width(T(AI_RENEW))), T(AI_RENEW), BTN_NORMAL, 1)) ui_ask(T(AI_RENEW), T(AI_RENEW_TEXT), T(AI_RENEW), 0, renew, NULL);
     k_buf_free(&b);
-    return y + 36;
+    return y + 46 + ui_text_wrap(r_make(r.x, y + 46, r.w, 0), T(AGENT_CANNOT_CONNECT), FONT_SMALL, theme.muted, 0);
 }
 
 float settings_ai(R r, float y) {
@@ -86,6 +86,7 @@ float settings_ai(R r, float y) {
     y = settings_heading(r, y + 24, T(AI_PRIVACY), NULL);
     y += ui_text_wrap(r_make(r.x, y, r.w, 0), T(AI_PRIVACY_TEXT), FONT_BODY, theme.text, 0);
     y = settings_heading(r, y + 34, T(AI_CONNECT), T(AI_CONNECT_HINT));
-    y = copy(r, y, "ai.copy.command", T(AI_COPY_COMMAND), T(AI_COMMAND_HINT), 0);
-    return copy(r, y, "ai.copy.json", T(AI_COPY_JSON), T(AI_JSON_HINT), 1);
+    y = copy(r, y, "ai.copy.command", T(AI_COPY_COMMAND), T(AI_COMMAND_HINT), CONNECT_COMMAND);
+    y = copy(r, y, "ai.copy.toml", T(COPY_FOR_CHATGPT), T(FOR_CHATGPT_HINT), CONNECT_TOML);
+    return copy(r, y, "ai.copy.json", T(AI_COPY_JSON), T(AI_JSON_HINT), CONNECT_JSON);
 }

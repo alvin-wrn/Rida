@@ -208,14 +208,20 @@ void ai_prompt(KBuf *out) {
     k_buf_str(out, tr_fill(s, sizeof(s), on == AI_PART ? T(AI_PROMPT_PART) : T(AI_PROMPT_LOOK), address, password));
 }
 
-void ai_connection(KBuf *out, int json) {
+void ai_connection(KBuf *out, AiConnection how) {
     wchar_t exe[1024], own[1024];
     GetModuleFileNameW(NULL, exe, K_COUNT(exe));
     char *u = k_wide_to_utf8(exe), *dir = NULL;
     DWORD n = GetEnvironmentVariableW(L"APPDATA", own, K_COUNT(own) - 8);
     if (n && n < K_COUNT(own) - 8) wcscat(own, L"\\Rida");
     if (_wcsicmp(own, path_data_dir())) dir = k_wide_to_utf8(path_data_dir());
-    if (json) {
+    if (how == CONNECT_TOML) { /* its strings between quotes are written as those of JSON */
+        k_buf_str(out, "\n[mcp_servers.rida]\ncommand = ");
+        k_json_quote(out, u);
+        k_buf_str(out, "\nargs = [\"--mcp\"");
+        if (dir) k_buf_str(out, ", \"--data\", "), k_json_quote(out, dir);
+        k_buf_str(out, "]\ntool_timeout_sec = 660\n"); /* `listen` waits up to 600 */
+    } else if (how == CONNECT_JSON) {
         k_buf_str(out, "{\n  \"mcpServers\": {\n    \"rida\": {\n      \"command\": ");
         k_json_quote(out, u);
         k_buf_str(out, ",\n      \"args\": [\"--mcp\"");

@@ -32,8 +32,10 @@ void ai_new_password(void); /* those who had the old one are out */
 long ai_pass(void); /* another number: what was allowed before no longer is */
 void ai_address(char *out, size_t n); /* http://127.0.0.1:PORT; "" if it could not be opened */
 void ai_prompt(KBuf *out); /* what to paste to an agent for it to know what to do */
-/* How to connect by MCP: a command for the terminal, or the JSON other programs want. */
-void ai_connection(KBuf *out, int json);
+/* How to connect by MCP: a command for the terminal of Claude Code, the JSON that
+ * most programs want, or the TOML of Codex and the app of ChatGPT. */
+typedef enum { CONNECT_COMMAND, CONNECT_JSON, CONNECT_TOML } AiConnection;
+void ai_connection(KBuf *out, AiConnection how);
 
 int ai_bridge(void); /* the whole of `--mcp`: returns the exit code */
 
