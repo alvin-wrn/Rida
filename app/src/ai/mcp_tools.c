@@ -140,7 +140,8 @@ const char *const tools[] = {
     ACT("listen", "Listen to the person",
          "Waits until the person writes to you from the page, and returns at once if there is something already. Call it in a loop, always: when it returns, answer each question with `reply` and call it again. "
          "If `questions` is empty and `look` is null, the time went by: call it again and say nothing.\\n"
-         "Returns moment, document, questions and look. Each question is a conversation: conversation (its number, for `reply`), about (text, region or page), page, quote, region, opened_by, earlier_messages and messages; the last message is what awaits your answer. "
+         "Returns moment, document, questions, other_conversations and look. Each question is a conversation: conversation (its number, for `reply`), about (text, region or page), page, quote, region, opened_by, earlier_messages and messages; the last message is what awaits your answer. "
+         "In messages, `by` tells who wrote each one: if it was another agent, you take over from it. If earlier_messages is not 0, or they refer to something that is not there and other_conversations is not 0, read it with `conversations` before you answer: do not guess what was said.\\n"
          "If about is region, see it with `see` what=region and that conversation. `look` is only given with changes=true, when they moved and there are no questions.\\n"
          "Without other calls at the same time by MCP: they would wait for this one.",
          "\"seconds\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":600,\"default\":50,\"description\":\"How long to wait at most. The longest that your own limit for a tool allows\"},"
@@ -154,7 +155,8 @@ const char *const tools[] = {
          "\"replace\":{\"type\":\"boolean\",\"default\":false,\"description\":\"Instead of your last message, to correct it, if they have not written after it\"}", "false"),
     ACT("conversations", "Every conversation",
          "All the marks and conversations between the person and any agent in the open document, by page, as `listen` gives them: to know what has been said, or to find what was left without an answer (waiting_for_you true) or has not been read (seen_by_person false). "
-         "Returns conversation_count, conversations (at most 40 in each call) and next_offset.", A_NEXT),
+         "Each comes with its last 12 messages; with `conversation`, only that one, from its first message. "
+         "Returns conversation_count, conversations (at most 40 in each call, or 40 messages) and next_offset.", A_CONVERSATION "," A_NEXT),
     ACT("mark", "Highlight or annotate",
          "Highlights a passage (`quote`), frames a part of a page (`area`) or, with neither, comments a whole page. With `text`, your note is attached, and the person can answer it: their answer comes by `listen`. "
          "Returns the number of the conversation and `quote`: exactly what was marked; check it. If times_in_page is more than 1, make sure that it is the right one, with `which`.",

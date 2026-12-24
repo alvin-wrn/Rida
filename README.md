@@ -61,16 +61,17 @@ Every view, one by one: [a tour of Rīdā](docs/tour.md).
 
 ## Good to know about AI Mode
 
-- **ChatGPT for Windows does not connect with the prompt, but it does by MCP.** It runs its commands isolated, without
-  network, not even to your own computer. It is a limit of that program and not of the
-  connection: [how to connect it](docs/ai-mode.md#chatgpt-and-codex). Other agents that use a
+- **In the ChatGPT app, use Codex and not a ChatGPT chat.** The chat runs its commands isolated,
+  without network, not even to your own computer: it is a limit of that program and not of the
+  connection. Codex can connect, depending on its permissions, and so can both by MCP:
+  [how to do it](docs/ai-mode.md#chatgpt-and-codex). Other agents that use a
   terminal, such as Antigravity or Claude Code, connect with the prompt alone.
 - **How long an answer takes depends on your agent.** Your question reaches it at once, since
   everything happens inside your computer. If it takes a while, it is thinking, or reading more
   of the book to answer you better.
 - **Several boxes, one conversation.** Behind them all there is the same agent in the same
   session. Ask in a new one about "what we said before" and it will usually know; that depends
-  on the agent.
+  on the agent. You can also go on with a different agent: it gets what was said before in that box.
 - **Say goodbye before you close it:** "Thank you for everything! That is all for today. Stop listening,
   and close the server and whatever you have opened". So it ends well what it started. The server
   of Rīdā closes by itself, with Rīdā.

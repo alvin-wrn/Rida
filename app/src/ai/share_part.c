@@ -37,9 +37,10 @@ static void day(KBuf *b, const char *name, u64 time) {
 
 /* ---- conversations ---- */
 
-static void conversation(Share *s, KBuf *b, Talk *t) {
+/* With `most` messages, starting at `from`. */
+static void conversation(Share *s, KBuf *b, Talk *t, int from, int most) {
     static const char *const about[] = {"page", "text", "region"};
-    int page = t->page_a, from = K_MAX(t->n - LAST, 0);
+    int page = t->page_a, to = K_MIN(from + most, t->n);
     R q;
     k_buf_byte(b, '{');
     whole(b, "conversation", t->id);
@@ -56,7 +57,7 @@ static void conversation(Share *s, KBuf *b, Talk *t) {
     whole(b, "earlier_messages", from);
     key(b, "messages");
     k_buf_byte(b, '[');
-    for (int i = from; i < t->n; i++) {
+    for (int i = from; i < to; i++) {
         k_buf_str(b, i > from ? ", {" : "{");
         text(b, "by", t->v[i].who ? t->v[i].who : "person");
         text(b, "text", t->v[i].text);
@@ -66,20 +67,26 @@ static void conversation(Share *s, KBuf *b, Talk *t) {
     k_buf_str(b, "]}");
 }
 
+static void conversation_end(Share *s, KBuf *b, Talk *t) { conversation(s, b, t, K_MAX(t->n - LAST, 0), LAST); }
+
 static void listen(Share *s) {
     KBuf *b = &s->text;
-    int news = s->waited == 2 && share_yes(s->args, "changes", 0) && share_moment() != (long)k_json_num(s->args, "since", -1), some = 0;
+    int news = s->waited == 2 && share_yes(s->args, "changes", 0) && share_moment() != (long)k_json_num(s->args, "since", -1), some = 0, others = 0;
     k_buf_byte(b, '{');
     whole(b, "moment", share_moment());
     key(b, "questions");
     k_buf_byte(b, '[');
     for (int i = 0; i < talk_count(); i++) {
         TalkMessage *m = talk_waiting(talk_at(i));
-        if (!m || m->given > 1) continue;
+        if (!m || m->given > 1) {
+            others += talk_at(i)->n > 0;
+            continue;
+        }
         k_buf_str(b, some++ ? ",\n" : "\n");
-        conversation(s, b, talk_at(i));
+        conversation_end(s, b, talk_at(i));
     }
     k_buf_byte(b, ']');
+    whole(b, "other_conversations", others);
     text(b, "document", rd.doc ? rd.title : NULL);
     key(b, "look");
     if (news && !some) share_look(s, b);
@@ -96,13 +103,31 @@ static void listen(Share *s) {
 static void conversations(Share *s) {
     KBuf *b = &s->text;
     int from = (int)k_json_num(s->args, "offset", 0), to = K_MIN(from + ENTRIES, talk_count());
+    if (share_given(s->args, "conversation")) { /* only that one, from its first message */
+        Talk *t = talk_find((int)k_json_num(s->args, "conversation", 0));
+        if (!t) {
+            share_refuse(s, "no_such_conversation", "The open document has no conversation with that number. Without it, `conversations` lists those there are.");
+            return;
+        }
+        from = K_MIN(from, t->n);
+        k_buf_byte(b, '{');
+        whole(b, "conversation_count", talk_count());
+        key(b, "conversations");
+        k_buf_byte(b, '[');
+        conversation(s, b, t, from, ENTRIES);
+        k_buf_byte(b, ']');
+        if (from + ENTRIES < t->n) whole(b, "next_offset", from + ENTRIES);
+        else nothing(b, "next_offset");
+        k_buf_byte(b, '}');
+        return;
+    }
     k_buf_byte(b, '{');
     whole(b, "conversation_count", talk_count());
     key(b, "conversations");
     k_buf_byte(b, '[');
     for (int i = from; i < to; i++) {
         k_buf_str(b, i > from ? ",\n" : "\n");
-        conversation(s, b, talk_at(i));
+        conversation_end(s, b, talk_at(i));
     }
     k_buf_byte(b, ']');
     if (to < talk_count()) whole(b, "next_offset", to);

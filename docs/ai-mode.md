@@ -38,7 +38,7 @@ the prompt or the password. It is at the end of the same page of settings:
 | ChatGPT (the app for Windows) and Codex | *Copy for ChatGPT and Codex*, and add it at the end of `config.toml`, in the folder `.codex` of your user. Then open the program again |
 | Others | A local server ("stdio"): the command is `Rida.exe`, and its argument `--mcp` |
 
-For ChatGPT and Codex this is the way: see [why](#chatgpt-and-codex).
+With the ChatGPT app, read first [ChatGPT and Codex](#chatgpt-and-codex).
 
 If you move `Rida.exe` to another folder, connect it again. To talk on the page,
 ask it to stay listening: "keep me company in Rīdā and stay listening".
@@ -101,8 +101,12 @@ So you can ask about a formula, open another box two pages later and say "how do
 relate to what we said before?": it usually knows, although the box looks new. It
 depends on the agent, on how much it remembers in one session, not on Rīdā.
 
-If you begin a new session, or change agents, the new one was not there. It can still read
-the conversations that are saved with the document: ask it to.
+**You can go on with another agent** in a box that you began with a different one. Each
+message keeps the name of who wrote it, and the box takes the name of the last. With your
+question, the new agent gets the last 12 messages of that box, whoever wrote them, and it can
+read the ones before and the other boxes of the document. It does not get what you talked
+about outside Rīdā, in the window of the other agent. If you want it to look further back, say
+so: "read all that we have said in this document".
 
 ### When you finish
 
@@ -170,24 +174,27 @@ Removing them in the side panel removes them from the disk.
 
 ## ChatGPT and Codex
 
-The ChatGPT app for Windows and Codex run their commands
+**In short: in the ChatGPT app, use Codex and not a ChatGPT chat.** It takes the same prompt,
+and answers on the page like any other agent. What decides is the permission it has.
+
+A ChatGPT chat runs its commands
 [isolated](https://learn.chatgpt.com/docs/agent-approvals-security), without network, and
 not even this computer can be reached from there. That is why ChatGPT says that it cannot
 connect while Rīdā says that nobody has asked: both are right. It is a limit of that
 program. Others, such as Antigravity or Claude Code, connect with the prompt alone.
 
-What you can do:
+Codex does the same if its permissions are the restricted ones. What you can do:
 
-1. **Connect it by MCP**, with *Copy for ChatGPT and Codex*, as told [above](#the-other-way-mcp).
+1. **Use Codex with the prompt.** It has been seen to work with its permissions in *Full
+   access*, which takes the isolation away. Mind that this is for everything it does in your
+   computer and not only for Rīdā: choose it only if you already work like that.
+2. **Connect it by MCP**, with *Copy for ChatGPT and Codex*, as told [above](#the-other-way-mcp).
    It is done once, and it does not need the network that they lack.
-2. **Let it ask you.** In the [permissions](https://learn.chatgpt.com/codex/permission-modes)
+3. **Let it ask you.** In the [permissions](https://learn.chatgpt.com/codex/permission-modes)
    below the box where you write to it, choose *Ask for approval*, and tell it: "make the request
    outside the sandbox". With *Approve for me*, a reviewer of its own decides, and it may refuse
    without asking you.
-3. **Use another agent** for reading.
-
-*Full access* also takes the isolation away, but for everything it does in your computer: it
-is not worth it only for this.
+4. **Use another agent** for reading.
 
 ## If it does not work
 

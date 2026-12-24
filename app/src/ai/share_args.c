@@ -65,6 +65,7 @@ static const struct { const char *tool, *name, *words; double least, most; } kno
     {"find", "page", NULL, 1, 1e9},
     {"notes", "offset", NULL, 0, 1e9},
     {"conversations", "offset", NULL, 0, 1e9},
+    {"conversations", "conversation", NULL, 1, 2e9},
     {"listen", "seconds", NULL, 1, 600},
     {"listen", "changes", "?", 0, 0},
     {"listen", "since", NULL, 0, 2e9},

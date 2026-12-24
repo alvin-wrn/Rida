@@ -96,9 +96,12 @@ until they tell you to stop
   started for this: commands in the background, scripts, a server of your own. The server
   of the app is not yours to close: it goes with the app. If they close it first, `listen`
   answers `unavailable` and says so.
-- **All the boxes are one talk with you.** In a new one they may say "what we were
-  saying before", of another box or of another page. If you do not have it, because you
-  have just come, it is in `conversations`.
+- **All the boxes are one talk.** In a new one they may say "what we were saying before",
+  of another box or of another page.
+- **You may be taking over from another agent.** `by` tells who wrote each message. Go on from
+  what it said, and do not present it as yours. **Never guess what was said:** if
+  `earlier_messages` is not 0, or they refer to something you do not have and
+  `other_conversations` is not 0, read it with `conversations` before you answer.
 - **When you arrive,** `questions_waiting` in `look` tells if something is waiting.
 
 ### How to write on the page
@@ -720,13 +723,14 @@ already. Section 2 tells how to use it.
 
 ```json
 {"moment": 10, "questions": [
-{"conversation": 11, "waiting_for_you": true, "about": "region", "page": 1, "quote": null, "region": {"page": 1, "area": [17.3, 10.6, 44.5, 0.9], "text": "This is paragraph 8 of the sample book 1.", "text_cut": false, "in_sight": true}, "opened_by": "person", "color": "violet", "seen_by_person": true, "earlier_messages": 0, "messages": [{"by": "person", "text": "What is here?", "source": null}]}], "document": "Sample book 1", "look": null}
+{"conversation": 11, "waiting_for_you": true, "about": "region", "page": 1, "quote": null, "region": {"page": 1, "area": [17.3, 10.6, 44.5, 0.9], "text": "This is paragraph 8 of the sample book 1.", "text_cut": false, "in_sight": true}, "opened_by": "person", "color": "violet", "seen_by_person": true, "earlier_messages": 0, "messages": [{"by": "person", "text": "What is here?", "source": null}]}], "other_conversations": 2, "document": "Sample book 1", "look": null}
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
 | `moment` | integer | As in `look` |
 | `questions` | list of conversations | Those that wait for your answer. Empty: nobody has asked |
+| `other_conversations` | integer | How many more there are in the document with something said. `conversations` gives them |
 | `document` | text or null | Title of the open document. The conversations are of this one: those of another appear when it is opened |
 | `look` | object or null | The answer of `look`. Only with `changes`, when there is something new and no question |
 
@@ -744,7 +748,7 @@ Each **conversation**, here and in `conversations`:
 | `color` | word | `violet`, `yellow`, `green`, `blue` or `pink` |
 | `seen_by_person` | boolean | false: they have not opened what an agent wrote last |
 | `earlier_messages` | integer | How many there are before those given |
-| `messages` | list | The last 12, from the oldest to the newest. `by`: `person` or the name of the agent; `text`; `source`: the passage it leads to, or null |
+| `messages` | list | The last 12, from the oldest to the newest; the ones before, with `conversations`. `by`: `person` or the name of the agent; `text`; `source`: the passage it leads to, or null |
 
 By MCP with standard input and output, the calls of a connection are answered one
 after another: any other call waits until `listen` returns. By HTTP they are
@@ -787,13 +791,14 @@ been said, by you, by the person or by other agents.
 
 | Argument | Type | Without it | Meaning |
 |---|---|---|---|
-| `offset` | integer, from 0 | 0 | The `next_offset` of the previous part |
+| `conversation` | integer | all | Only that one, with its messages from the first, 40 at most in each call |
+| `offset` | integer, from 0 | 0 | The `next_offset` of the previous part: of conversations or, with `conversation`, of messages |
 
 Returns `conversation_count`, `conversations` (40 at most, with the fields told in
 `listen`) and `next_offset`. Asking for them does not count as having received the
 questions.
 
-Errors: `no_document`, `bad_argument`.
+Errors: `no_document`, `no_such_conversation`, `bad_argument`.
 
 ### `mark`
 

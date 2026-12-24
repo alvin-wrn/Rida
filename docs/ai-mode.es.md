@@ -37,7 +37,7 @@ ni el prompt ni la contraseña. Está al final de la misma página de ajustes:
 | ChatGPT (la aplicación de Windows) y Codex | *Copiar para ChatGPT y Codex* y añadirlo al final de `config.toml`, en la carpeta `.codex` de tu usuario. Después, vuelve a abrir el programa |
 | Otros | Un servidor local («stdio»): el comando es `Rida.exe` y su argumento, `--mcp` |
 
-Para ChatGPT y Codex, este es el camino: mira [por qué](#chatgpt-y-codex).
+Con la aplicación ChatGPT, lee antes [ChatGPT y Codex](#chatgpt-y-codex).
 
 Si mueves `Rida.exe` de carpeta, vuelve a conectarlo. Para hablar en la página, pídele
 que se quede escuchando: «acompáñame en Rīdā y quédate escuchando».
@@ -99,8 +99,12 @@ Puedes preguntar por una fórmula, abrir otra caja dos páginas después y decir
 tiene con lo anterior?»: por lo general lo sabrá, aunque la caja parezca nueva. Depende del
 agente, de cuánto recuerde dentro de una sesión, y no de Rīdā.
 
-Si empiezas una sesión nueva, o cambias de agente, el nuevo no estaba allí. Aun así puede leer
-las conversaciones que se guardan con el documento: pídeselo.
+**Puedes seguir con otro agente** en una caja que empezaste con uno distinto. Cada mensaje
+conserva el nombre de quien lo escribió, y la caja toma el del último. Con tu pregunta, el
+nuevo recibe los últimos 12 mensajes de esa caja, sean de quien sean, y puede leer los
+anteriores y las demás cajas del documento. No recibe lo que hablaste fuera de Rīdā, en la
+ventana del otro agente. Si quieres que mire más atrás, díselo: «lee todo lo que hemos hablado
+en este documento».
 
 ### Al terminar
 
@@ -169,24 +173,28 @@ quitarlas en el panel lateral se quitan del disco.
 
 ## ChatGPT y Codex
 
-La aplicación ChatGPT para Windows y Codex ejecutan sus comandos
+**En resumen: en la aplicación ChatGPT, usa Codex y no un chat de ChatGPT.** Sirve el mismo
+prompt, y responde en la página como cualquier otro agente. Lo que decide es el permiso que
+tiene.
+
+Un chat de ChatGPT ejecuta sus comandos
 [aislados](https://learn.chatgpt.com/docs/agent-approvals-security), sin red, y desde ahí no se
 llega ni a este mismo equipo. Por eso ChatGPT dice que no puede conectarse mientras Rīdā
 dice que nadie ha preguntado: los dos tienen razón. Es un límite de ese programa. Otros, como
 Antigravity o Claude Code, se conectan solo con el prompt.
 
-Qué puedes hacer:
+A Codex le pasa lo mismo si sus permisos son los restringidos. Qué puedes hacer:
 
-1. **Conéctalo por MCP**, con *Copiar para ChatGPT y Codex*, como se explica
+1. **Usa Codex con el prompt.** Se ha visto funcionar con sus permisos en *Full access*, que
+   quita el aislamiento. Ten en cuenta que eso vale para todo lo que haga en tu equipo y no solo
+   para Rīdā: elígelo solo si ya trabajas así.
+2. **Conéctalo por MCP**, con *Copiar para ChatGPT y Codex*, como se explica
    [arriba](#la-otra-forma-mcp). Se hace una vez, y no necesita la red que les falta.
-2. **Deja que te pregunte.** En los [permisos](https://learn.chatgpt.com/codex/permission-modes),
+3. **Deja que te pregunte.** En los [permisos](https://learn.chatgpt.com/codex/permission-modes),
    debajo del cuadro donde le escribes, elige *Ask for approval*, y dile: «haz la petición fuera
    del sandbox». Con *Approve for me* decide un revisor propio, que puede negarse sin
    preguntarte.
-3. **Usa otro agente** para leer.
-
-*Full access* también quita el aislamiento, pero para todo lo que haga en tu equipo: no vale la
-pena solo para esto.
+4. **Usa otro agente** para leer.
 
 ## Si no funciona
 
